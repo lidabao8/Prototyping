@@ -10,7 +10,12 @@ export function pickHardpoints(world) {
   const lim = world.barrierX * 0.6;
   const B = world.def.bounds;
   // hand-placed zones (maps whose middle isn't a box, like the Carousel's ring): first is the opener
-  if (world.def.hardpoints) return orderZones(world.def.hardpoints.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+  if (world.def.hardpoints) {
+    const pts = world.def.hardpoints.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    // the opener and the closer are a symmetric pair (the Carousel's two midfields): either can go first
+    if (world.def.randomFirstZone && Math.random() < 0.5) { const t = pts[0]; pts[0] = pts[pts.length - 1]; pts[pts.length - 1] = t; }
+    return orderZones(pts);
+  }
   // middle band of the volume: not hugging the ceiling / floor / side walls
   const ok = world.nav.filter((nd) => !nd.surf && Math.abs(nd.pos.x) < lim && Math.abs(nd.pos.y) < B[1] * 0.55 && Math.abs(nd.pos.z) < B[2] * 0.55 &&
     !world.inSpawn(nd.pos, 0) && !world.inSpawn(nd.pos, 1));

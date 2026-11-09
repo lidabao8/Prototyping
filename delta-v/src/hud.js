@@ -45,6 +45,14 @@ export class HUD {
     if ('letterSpacing' in g) g.letterSpacing = '0px';
   }
 
+  /** Width of text as spaced() draws it (letter spacing included). */
+  measure(t, size, weight = 700, spacing = 2, font = null) {
+    const g = this.g;
+    g.font = `${weight} ${size}px ${font || this.font}`;
+    if ('letterSpacing' in g) { g.letterSpacing = spacing + 'px'; const w = g.measureText(t).width; g.letterSpacing = '0px'; return w; }
+    return g.measureText(t).width + spacing * t.length;
+  }
+
   num(t, x, y, size, color, align = 'left') {
     const g = this.g;
     if (this.glow) { g.shadowColor = color; g.shadowBlur = 8; }
@@ -193,6 +201,7 @@ export class HUD {
       this.drawWeapon();
       this.drawDamage(cx, cy, dt);
       this.drawHints(cx, cy);
+      this.drawHelp(dt);
       this.drawBounds(cx, cy);
       this.drawImpact(dt);
     } else {
@@ -298,10 +307,8 @@ export class HUD {
       const kc = f.killer ? css(TEAM_COLORS[f.killer.team]) : '#c9d3dc';
       const vc = css(TEAM_COLORS[f.victim.team]);
       const tag = f.cause.toUpperCase();
-      g.font = `700 14px ${this.font}`;
-      const vw = g.measureText(f.victim.name).width, kw = f.killer ? g.measureText(f.killer.name).width : 0;
-      g.font = `700 10px ${this.font}`;
-      const tw = g.measureText(tag).width + 14 + (f.head ? 14 : 0);
+      const vw = this.measure(f.victim.name, 14, 700, 0.5), kw = f.killer ? this.measure(f.killer.name, 14, 700, 0.5) : 0;
+      const tw = this.measure(tag, 10, 700, 1.5) + 14 + (f.head ? 14 : 0);
       const w = vw + kw + tw + 34, x = this.W - 18 - w;
       const mine = (f.killer && f.killer.isPlayer) || f.victim.isPlayer;
       this.plate(x, y - 11, w, 22, 6, mine ? 'rgba(255,204,77,0.14)' : 'rgba(6,10,16,0.6)', mine ? 'rgba(255,204,77,0.45)' : null);
@@ -679,8 +686,8 @@ export class HUD {
     // readouts
     const integ = Math.round(hpSum / 120 * 100);
     this.spaced('SUIT / RCS', ox, oy - 56, 9, '#8996a1', 'center', 700, 3);
-    this.spaced(`QUADS ${integ}%`, ox - 50, oy + 52, 9, integ > 60 ? '#8996a1' : WARN, 'left', 700, 1.5);
-    this.spaced(`RCS ${Math.round(Math.min(1, thrSum / 8) * 100)}%`, ox + 50, oy + 52, 9, thrSum > 0.1 ? '#cfe8ff' : '#8996a1', 'right', 700, 1.5);
+    this.spaced(`QUADS ${integ}%`, ox - 64, oy + 52, 9, integ > 60 ? '#8996a1' : WARN, 'left', 700, 1);
+    this.spaced(`RCS ${Math.round(Math.min(1, thrSum / 8) * 100)}%`, ox + 64, oy + 52, 9, thrSum > 0.1 ? '#cfe8ff' : '#8996a1', 'right', 700, 1);
     g.lineWidth = 1.5;
   }
 
@@ -800,6 +807,32 @@ export class HUD {
         this.text(rv > 4.5 ? `TOO FAST TO GRAB (${rv.toFixed(1)} m/s)` : `[${game.keyLabel('grab')}] GRAB`, cx, cy + 120, 13, rv > 4.5 ? DANGER : OK, 'center', 700);
       }
     }
+  }
+
+  /** Quick controls card on the left for the first match of a session; fades out after 12 s. */
+  drawHelp(dt) {
+    if (!(this.helpT > 0)) return;
+    this.helpT -= dt;
+    const game = this.game, g = this.g, k = (a) => game.keyLabel(a);
+    const rows = [
+      ['TRANSLATE', `${k('forward')} ${k('left')} ${k('back')} ${k('right')} · ${k('up')} / ${k('down')}`],
+      ['ROLL', `${k('rollLeft')} / ${k('rollRight')}`],
+      ['BRAKE · KILL SPIN', `${k('brake')} · ${k('killRot')}`],
+      ['GRAB / RELEASE', k('grab')],
+      ['GRENADE · HAMMER', `${k('grenade')} · ${k('melee')}`],
+      ['FLIGHT ASSIST', k('mode')],
+      ['SCOREBOARD', k('board')],
+    ];
+    const x = 22, w = 260, h = 34 + rows.length * 19, y = Math.round(this.H * 0.42 - h / 2);
+    g.globalAlpha = clamp(this.helpT, 0, 1) * clamp((12 - this.helpT) * 3, 0, 1);
+    this.plate(x, y, w, h, 10);
+    this.spaced('QUICK CONTROLS', x + 14, y + 20, 10, '#9fe8ff', 'left', 700, 3);
+    rows.forEach(([label, keys], i) => {
+      const ry = y + 42 + i * 19;
+      this.spaced(label, x + 14, ry, 10, '#8996a1', 'left', 700, 1.5);
+      this.spaced(keys.toUpperCase(), x + w - 14, ry, 12, '#e9eef2', 'right', 700, 1);
+    });
+    g.globalAlpha = 1;
   }
 
   drawMessages(cx, dt) {

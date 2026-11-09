@@ -39,13 +39,14 @@ The station is a 72 m-diameter, 140 m-long drum spinning about its long axis at 
 A habitat wheel 120 m across and 28 m deep, spinning about its axle at 1.7 rpm (Ω ≈ 0.18 rad/s). The teams spawn on opposite sides of the rim.
 
 * **Gravity:** about 0.2 g on the rim, 0.15 g on the ceiling deck, 0.11 g on the core's decks and zero at the hub. A fall from the hub lands at about 10.8 m/s, just inside what legs absorb. Coriolis drift is gentler than on the Spin Drum, because the wheel spins slower.
-* **The rim street (r 46–60 m):** it runs all the way round, so there are two routes between the bays: the amber north street and the teal south street. The south street is the north one turned over (its buildings stand against the other wall), and every street and core piece is mirrored between the teams.
+* **The rim street (r 46–60 m):** it runs all the way round, so there are two routes between the bays: the amber north street and the teal south street. On each team's side, the south quarter is the north one turned over, so its buildings stand against the other wall.
   * The floor curving up into the ceiling limits any view along the street to about 77 m. Standing on the floor, the ground ahead rises out of sight after about 14 m.
   * Each half of a street has barricades, a two-storey block with a walkable roof, crates, a bulkhead frame with two 6 m doors, and a team-coloured bulkhead just outside each bay.
 * **Skylights:** openings in the ceiling deck at the midfields, halfway along each street and above each bay. Their rims glow, and they're the only way between the street and the core. A ladder spoke runs from the hub down through each midfield skylight to the floor.
 * **The core (r < 44 m):** a zero-g hub with four spokes, a rail hoop to crawl round, low-g decks facing the axle, fins and drifting crates. Each bay has three exits: both ways along the street, and up through its skylight.
 * **Orientation:** the north half is lit amber and the south half teal, on the floor strips, the blocks, the skylight rims and the glyphs on the solid end cap. The other end cap is a window ring onto the wheeling stars.
-* **Hardpoint:** hand-placed zones. The first is on the north street, then one on each team's side of the core, then the south street.
+* **Fairness:** the two teams' halves are a half turn of each other about the axle, not mirror images. A mirrored wheel would spin the other way, so the Coriolis force would push the two teams differently. With a mirrored layout, orange won 9 of 10 Hardpoint bot matches.
+* **Hardpoint:** hand-placed zones. One street midfield opens, chosen at random, then one zone on each team's side of the core, then the other midfield.
 
 ### The Warren
 
@@ -203,7 +204,7 @@ There are also options for infinite gas and enemy outlines.
 * Exposure.
 * Dynamic resolution (on by default): drops the render scale in steps while frames run slow, and climbs back when there's headroom.
 
-**Performance:** bot path planning shares a team-wide line-of-sight cache, reuses its search buffers, is limited to two plans per frame, and caps raycasts per frame. Bots' thinking is staggered. This removed the 150–280 ms hitches that caused stutter. Particle uploads only send live particles.
+**Performance:** bot path planning shares a team-wide line-of-sight cache, reuses its search buffers, is limited to two plans per frame, and caps raycasts per frame. The cap counts sight-line rays (240 a frame), not nodes. Each node checks every known enemy, so a single search could previously cast nearly 1,000 rays. This cut the average search from 0.7–2.2 ms to 0.3–0.7 ms and the slowest from about 31 ms to 15 ms. Bots' thinking is staggered. This removed the 150–280 ms hitches that caused stutter. Particle uploads only send live particles.
 
 **Models and textures:**
 
@@ -235,14 +236,15 @@ There are also options for infinite gas and enemy outlines.
 * **Settings:** player, graphics and physics.
 * **Controls:** keybinds.
 
-A sticky footer shows a match summary and the Deploy button (Enter also deploys).
+A sticky footer shows a match summary and the Deploy button (Enter also deploys). When you deploy onto a different map, the button shows LOADING and the map's name while the map builds, which takes up to a second.
 
 **In-game HUD:** clipped-corner glass plates and Orbitron numerals.
 
 * A team score header with a timer.
 * A vitals cluster: Δv ring gauge, segmented health, O₂, and a suit / RCS schematic. The schematic shows the suit silhouette, each quad's health, all six nozzles per quad lighting with throttle, venting breaches, and quad-integrity and RCS percentages.
 * A weapon cluster with ammo pips and grenade icons.
-* Kill-feed chips and banner messages.
+* Kill-feed chips and banner messages. The opening banner names the mode and the map.
+* A quick-controls card for the first match of a session, showing your current bindings. It fades out after 12 s.
 * A redesigned death screen.
 
 **Thruster plumes:** each nozzle's cold-gas jet is a soft, widening plume. It's brightest at the throat and fades along its length and toward its edges, with a gentle shimmer and a smooth flutter, plus faint gas puffs. They're no longer solid cones.
@@ -306,6 +308,7 @@ Bots fly the same suit through the same thruster allocation, with the same gas b
   * Far from the zone and with no enemy within 14 m, they keep pushing toward it and shoot on the way.
   * When the zone moves, everyone re-plans. In the last 10 s, rushers and flankers head to the next zone early.
   * In bot-only test matches the zone is held about two-thirds of the time, with even scores (e.g. 62–56 after 3 minutes in the hangar).
+* **Roles:** anchors, rushers and flankers are dealt from one sequence for both teams, and the human holds the first slot on blue. Previously, blue's bots were anchor-heavy and orange's were rusher-heavy, which favoured orange in Hardpoint.
 * **Perception:** a view cone with line-of-sight checks. They also notice bright thruster plumes, hear gunfire and explosions with position error, share callouts with their team, and turn towards whoever damaged them.
 * **Aim:** they lead with relative velocity, using a lagging and noisy velocity estimate, so targets that accelerate are harder for them to hit. They have a reaction delay before they start tracking a new target. Their aim error starts out large and settles over time, and grows while they are spinning. They turn their aim at a limited rate, fire in bursts at long range, and won't shoot through teammates.
 * **Tactics:**

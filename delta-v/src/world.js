@@ -17,8 +17,9 @@ export const MAPS = {
     enclosed: true, drum: 60, spinAxis: 1, omega: 0.1808, bounds: [60, 14, 60], navStep: [6, 6], navR: 9.5,
     spawnX: 56, barrierX: 52, spawnY: [-9, -3, 3, 9], spawnZ: [-14, -5, 5, 14], floorRows: [-10, -3.5, 3.5, 10], floorNodes: 64,
     patrolAny: true, menuK: 0.6, pods: [],
-    pickups: [[0, -9, 57], [0, 9, -57], [26, 6, 12], [-26, 6, 12], [26, -6, -12], [-26, -6, -12]],
-    hardpoints: [[0, -6, 53], [-26, 5, -14], [26, 5, -14], [0, 6, -53]],
+    // depots and zones come in pairs swapped by the half turn (x, y, z) -> (-x, y, -z)
+    pickups: [[0, -9, 57], [0, -9, -57], [26, 6, 12], [-26, 6, -12], [26, -6, -12], [-26, -6, 12]],
+    hardpoints: [[0, -6, 53], [-26, 5, -14], [26, 5, 14], [0, -6, -53]], randomFirstZone: true,
   },
   // Close quarters: a 112 m hall packed with a 3D grid of blocks. Six-metre lanes on all three axes, a
   // junction every 16 m, two hollow rooms beside a central reactor chamber.
@@ -1419,10 +1420,10 @@ export class World {
     if (v < 0) {
       // spread the raycasts over frames: unknown nodes count as unexposed until their turn
       if ((this.expBudget || 0) <= 0) return 0;
-      this.expBudget--;
       v = 0;
       const p = this.nav[i].pos;
-      for (const tp of c.threats) if (tp.distanceToSquared(p) < 120 * 120 && this.los(p, tp, true)) v++;
+      // the budget counts sight-line rays (one per threat in range), so a search can't stall a frame
+      for (const tp of c.threats) if (tp.distanceToSquared(p) < 120 * 120) { this.expBudget--; if (this.los(p, tp, true)) v++; }
       c.vals[i] = v;
     }
     return v;
@@ -1550,15 +1551,19 @@ export class World {
     const half = (south) => (south ? hullTeal : hullAmber);   // north street amber, south street teal
     const team = (s) => (s > 0 ? M.hullOrange : M.hullBlue);
     const C = [M.cRed, M.cTeal, M.cYel, M.cGrey];
-    // Four-fold placement by quadrant angle phi (0 = midfield, 90 = spawn bay). The x-mirror swaps the
-    // teams (theta -> -theta). The south street is the north one turned 180 degrees about x (theta ->
-    // 180 - theta, y -> -y), so the two streets differ but both teams see the same map.
+    // Four-fold placement by quadrant angle phi (0 = midfield, 90 = spawn bay). The teams swap by a half
+    // turn about the axle (x, z -> -x, -z), not a mirror: a mirrored wheel would spin the other way, so
+    // Coriolis would push one team differently from the other (a mirrored layout lost 9 Hardpoint bot
+    // matches in 10 for blue). On orange's side the south quarter is the north one turned over (theta ->
+    // 180 - theta, y -> -y); blue's quarters are orange's turned half round, which puts their cover on
+    // the opposite wall from the mirror image.
     const quads = [[1, false], [-1, false], [1, true], [-1, true]];
+    const flipY = (s, south) => south !== (s < 0);
     const Q = (p0, p1, r0, r1, y0, y1, mat, opts) => {
       for (const [s, south] of quads) {
-        const a0 = south ? 180 - p1 : p0, a1 = south ? 180 - p0 : p1;
+        const a0 = south ? 180 - p1 : p0, a1 = south ? 180 - p0 : p1, f = flipY(s, south);
         const m = typeof mat === 'function' ? mat(s, south) : mat;
-        this.addArc(s > 0 ? a0 : -a1, s > 0 ? a1 : -a0, r0, r1, south ? -y1 : y0, south ? -y0 : y1, m, opts);
+        this.addArc(s > 0 ? a0 : -a1, s > 0 ? a1 : -a0, r0, r1, f ? -y1 : y0, f ? -y0 : y1, m, opts);
       }
     };
     // pieces straddling the midfield lines (phi = 0 north, 180 south)
@@ -1570,7 +1575,7 @@ export class World {
     const QB = (phi, r, y, h, mat) => {
       for (const [s, south] of quads) {
         const th = (south ? 180 - phi : phi) * Math.PI / 180;
-        const x = s * Math.sin(th) * r, z = Math.cos(th) * r, yy = south ? -y : y;
+        const x = s * Math.sin(th) * r, z = Math.cos(th) * r, yy = flipY(s, south) ? -y : y;
         this.addBox([x - h, yy - h, z - h], [x + h, yy + h, z + h], typeof mat === 'function' ? mat(s, south) : mat, { tile: 3 });
       }
     };

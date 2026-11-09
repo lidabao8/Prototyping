@@ -293,7 +293,7 @@ class Game {
     const inv = $('optInv'); if (inv) { inv.checked = st.invertY; inv.addEventListener('change', () => { st.invertY = inv.checked; this.saveSettings(); }); }
     $('modeDesc').textContent = MODE_DESC[st.mode];
     $('optMode').addEventListener('change', () => { $('modeDesc').textContent = MODE_DESC[st.mode]; });
-    $('btnDeploy').addEventListener('click', () => { this.audio.init(); this.newMatch(); });
+    $('btnDeploy').addEventListener('click', () => this.deploy());
     $('btnResume').addEventListener('click', () => this.resume());
     $('btnQuit').addEventListener('click', () => this.toMenu());
     $('btnAgain').addEventListener('click', () => this.newMatch());
@@ -378,7 +378,7 @@ class Game {
     for (const id of ['optMap', 'optDiff', 'optTeam', 'optScore', 'optPri', 'optSec']) { const el = $(id); if (el) el.addEventListener('change', summary); }
     this.refreshSummary = summary;
     summary();
-    window.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code === 'NumpadEnter') && this.state === 'menu' && !this.input.capture && !(e.target && e.target.tagName === 'INPUT')) { e.preventDefault(); this.audio.init(); this.newMatch(); } });
+    window.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code === 'NumpadEnter') && this.state === 'menu' && !this.input.capture && !(e.target && e.target.tagName === 'INPUT')) { e.preventDefault(); this.deploy(); } });
   }
 
   setupLoadoutUI() {
@@ -612,6 +612,24 @@ class Game {
     this.netSoldiers = new Map();
   }
 
+  /**
+   * Deploy from the menu. Building a different map takes up to a second, so the button shows what's
+   * loading and the build waits a frame for that to paint instead of freezing on the menu.
+   */
+  deploy() {
+    if (this.deploying) return;
+    this.audio.init();
+    if (this.world.mapId === this.settings.map) { this.newMatch(); return; }
+    this.deploying = true;
+    const btn = document.getElementById('btnDeploy'), lbl = btn.querySelector('span'), sm = btn.querySelector('small');
+    const was = [lbl.textContent, sm.textContent];
+    lbl.textContent = 'LOADING'; sm.textContent = MAPS[this.settings.map].name.toUpperCase();
+    btn.classList.add('busy');
+    requestAnimationFrame(() => setTimeout(() => {
+      try { this.newMatch(); } finally { [lbl.textContent, sm.textContent] = was; btn.classList.remove('busy'); this.deploying = false; }
+    }, 0));
+  }
+
   newMatch() {
     this.clearMatch();
     const st = this.settings;
@@ -645,14 +663,16 @@ class Game {
         const s = new Soldier(this, team, names[ni++ % names.length]);
         s.mode = 2;
         this.soldiers.push(s);
-        this.bots.push(new Bot(this, s, st.difficulty, i + team));
+        // both teams draw roles from the same sequence; on blue the human holds the first slot
+        this.bots.push(new Bot(this, s, st.difficulty, team === 0 ? i + 1 : i));
       }
     }
     for (const s of this.soldiers) this.respawn(s, true);
     this.state = 'playing';
     this.show(null);
     this.hud.feed = []; this.hud.msgs = [];
-    this.hud.message(this.hardpoint ? 'HARDPOINT – ZERO-G' : 'TEAM DEATHMATCH – ZERO-G', '#9fe8ff', 3, true);
+    this.hud.message(`${this.hardpoint ? 'HARDPOINT' : 'TEAM DEATHMATCH'} · ${this.world.def.name.toUpperCase()}`, '#9fe8ff', 3, true);
+    if (!this.helpShown) { this.helpShown = true; this.hud.helpT = 12; } // quick controls card, first match of the session
     if (this.hardpoint) this.hud.message('CAPTURE AND HOLD THE ZONE', '#ffcc4d', 3);
     this.hud.message(`RCS MODE: ${MODES[this.player.mode]}`, '#ffcc4d', 3);
     this.lock();
@@ -1149,7 +1169,7 @@ class Game {
   tick(dt) {
     this.frameDt = dt;
     this.planBudget = 2;
-    if (this.world) this.world.expBudget = 300;
+    if (this.world) this.world.expBudget = 240; // sight-line rays per frame for bot threat-aware paths
     if (this.net.isClient && this.simulating) this.clientTick(dt);
     else if (this.simulating) {
       this.time += dt;

@@ -105,6 +105,9 @@
   .deploy { margin-left:auto; position:relative; background:linear-gradient(90deg, #ffcc4d, #ffdd85); color:#1a1200; border:0; padding:16px 44px 16px 36px; font-size:22px; font-weight:800; letter-spacing:0.32em; clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px); display:flex; align-items:center; gap:16px; box-shadow:0 0 30px rgba(255,204,77,0.25); }
   .deploy small { font-size:11px; letter-spacing:0.2em; border:1px solid rgba(26,18,0,0.45); padding:2px 6px; }
   .deploy:hover { filter:brightness(1.08); }
+  .deploy.busy { cursor:progress; filter:saturate(0.6) brightness(0.9); animation:busyPulse 0.9s ease-in-out infinite alternate; }
+  @keyframes busyPulse { from { box-shadow:0 0 12px rgba(255,204,77,0.15); } to { box-shadow:0 0 34px rgba(255,204,77,0.45); } }
+  @media (prefers-reduced-motion: reduce) { .deploy.busy { animation:none; } }
   .btn { background:var(--panel2); color:var(--text); border:1px solid var(--line2); padding:12px 22px; font-size:15px; font-weight:700; letter-spacing:0.24em; clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px); }
   .btn:hover { border-color:var(--hud); background:rgba(159,232,255,0.1); }
   .btn.primary { background:var(--hud); color:#021018; border-color:var(--hud); }
