@@ -7,7 +7,7 @@
 
 const MW = {
   SLOTS: 256, F: 24,          // floats in one part
-  STATE: { ok: 1, busy: 2, building: 3, idle: 4, night: 4, empty: 4, nometal: 4, nolift: 5, noring: 5, full: 6, power: 6, hot: 7 },
+  STATE: { ok: 1, busy: 2, building: 3, idle: 4, deep: 1, glare: 2, nolight: 4, night: 4, empty: 4, nometal: 4, nolift: 5, noring: 5, full: 6, power: 6, hot: 7 },
   HULL: [0.17, 0.178, 0.19], DARK: [0.055, 0.058, 0.066], PALE: [0.30, 0.295, 0.28], RUST: [0.27, 0.115, 0.04], GOLD: [0.40, 0.235, 0.06],
   WARM: [1, 0.66, 0.30], COOL: [0.55, 0.80, 1], HOT: [1, 0.24, 0.06],
   M: { hull: 0, lamp: 1, solar: 2, hot: 3, pulse: 4, beacon: 5, mirror: 6, weld: 7 },
@@ -554,7 +554,7 @@ class MercWorks {
     const near = (p, r) => { const v = [p[0] - O[0], p[1] - O[1], p[2] - O[2]], t = V3.dot(v, D); if (t <= 0 || t > tG + r) return Infinity; const d = Math.sqrt(Math.max(0, V3.dot(v, v) - t * t)); return d < Math.max(r, t * 0.006) ? t : Infinity; };
     let best = 0, bt = Infinity; const take = (id, t) => { if (t < bt) { bt = t; best = id; } };
     for (const w of sim.works) {
-      if (w.geom === 'hung') { const s = this.spot(w, sim); if (!s) continue; const y = w.type === 'yard'; for (let i = -2; i <= 2; i++) take(w.id, near(V3.mad(MercWorks.at(s.d, s.r + (y ? 5 : 0)), 1, s.ax, i * (y ? 3.4 : 5.5)), y ? 4 : 3.6) - 4); }
+      if (w.geom === 'hung') { const s = this.spot(w, sim); if (!s) continue; const y = w.type === 'yard' || w.type === 'receiver'; for (let i = -2; i <= 2; i++) take(w.id, near(V3.mad(MercWorks.at(s.d, s.r + (y ? 5 : 0)), 1, s.ax, i * (y ? 3.4 : 5.5)), y ? 4 : 3.6) - 4); }
       if (w.type === 'ring') { const z = this.ringSize(w), n = V3.dot(D, w.axis), done = Merc.ringDone(w); if (Math.abs(n) > 0.03) { const t = -V3.dot(O, w.axis) / n, p = V3.mad(O, 1, D, t), r = Math.hypot(...p); if (t > 0 && t < tG && Math.abs(r - z.r) < 1.6 + t * 0.006 && Math.abs(Merc.ringAngle(w, V3.norm(p))) <= done + 0.03) take(w.id, t); } for (let i = 0; i < 180; i++) { const g = -done + (i + 0.5) / 180 * done * 2; take(w.id, near(MercWorks.at(Merc.ringPoint(w, g), z.r), z.wide * 0.6)); } }
       if (w.type === 'splitter') { const h = (this.have.get(w.id) || {}).alt || 128; for (let i = 0; i <= 30; i++) take(w.id, near(MercWorks.at(V3.slerp(w.p, w.q, i / 30), h - 1), 2.6)); }
     }

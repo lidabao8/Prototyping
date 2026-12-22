@@ -2,7 +2,7 @@
 
 // Tools, input, saves and the frame loop of the Mercury test.
 
-const MERC_SAVE = 'longburn.mercury.v1';
+const MERC_SAVE = 'longburn.mercury.v2';
 
 class MercApp {
   constructor() {
@@ -24,7 +24,7 @@ class MercApp {
   // ---------------- what the panels ask for ----------------
   setSpeed(v) { this.speed = v; if (v) this.was = v; }
   setOverlay(v) { this.overlay = this.overlay === v ? '' : v; }
-  setTool(k) { this.tool = k; this.drag = null; this.spec = null; if (k) { this.selected = 0; if (this.view.look() === 'sun') this.view.goto('mercury'); } MercUI.$('view').classList.toggle('aim', !!k); if (!k) MercUI.tip(''); }
+  setTool(k) { if (k && WORKS[k].stage > this.sim.stage) { MercUI.say(`${WORKS[k].name} opens with stage ${WORKS[k].stage + 1}, ${STAGES[WORKS[k].stage].name}`); return; } this.tool = k; this.drag = null; this.spec = null; if (k) { this.selected = 0; if (this.view.look() === 'sun') this.view.goto('mercury'); } MercUI.$('view').classList.toggle('aim', !!k); if (!k) MercUI.tip(''); }
   toggleSun() { this.setTool(null); this.view.goto(this.view.look() === 'sun' ? 'mercury' : 'sun'); }
   act(what, v) {
     const s = this.sim;
@@ -32,6 +32,7 @@ class MercApp {
     else if (what === 'sun') { MercUI.close(); this.view.goto('sun'); }
     else if (what === 'quality') { MercGfx.preset(v); MercUI.menu(); }
     else if (what === 'gfx') { MercUI.close(); MercGfx.open(this.view); }
+    else if (what === 'advance') { const r = s.advance(v); if (r.err) MercUI.say(r.err, 'bad'); MercUI.advances(); }
     else if (what === 'restart') { this.sim = new Merc(); this.view.setSim(this.sim); this.selected = 0; this.setTool(null); this.save(); MercUI.close(); MercUI.intro(); }
     else if (what === 'remove' && this.selected) { const r = s.remove(this.selected); if (!r.err) MercUI.say(`${U.num(r.back)} Pt of metal came back`); this.selected = 0; }
     else if (what === 'upgrade') { const r = s.upgrade(this.selected); if (r.err) MercUI.say(r.err, 'bad'); }
@@ -115,8 +116,9 @@ class MercApp {
       if (k === ' ') { e.preventDefault(); this.setSpeed(this.speed ? 0 : this.was || 1); }
       else if (k === 'tab') { if (document.activeElement === c || document.activeElement === document.body) { e.preventDefault(); this.toggleSun(); } }
       else if (k === 'delete' || k === 'backspace') this.act('remove');
+      else if (k === 'a') MercUI.advances();
       else if (k === 'm') this.setOverlay('metal'); else if (k === 'h') this.setOverlay('heat');
-      else if (k >= '1' && k <= String(WORK_KEYS.length)) this.setTool(WORK_KEYS[k - 1]);
+      else if (k >= '0' && k <= '9') this.setTool(WORK_KEYS[(+k + 9) % 10]);
     });
     addEventListener('beforeunload', () => this.save());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
@@ -128,10 +130,9 @@ class MercApp {
     for (const e of s.events.splice(0)) {
       const n = e.work ? WORKS[e.work].name : '';
       if (e.type === 'built' && ['ring', 'splitter', 'track'].includes(e.work)) MercUI.say(`${n} finished`);
-      if (e.type === 'spent') MercUI.say(`A mine has used up its crust. ${U.num(e.back)} Pt came back`);
-      if (e.type === 'lost') { MercUI.say(`${n} lost: the ground gave way`, 'bad'); this.view.shake(0.4); }
-      if (e.type === 'goal' && !['engine', 'gone'].includes(e.goal.id)) MercUI.say(`${e.goal.name}: done`, 'good');
-      if (e.type === 'broken') { MercUI.say('Mercury is breaking up. Only works in orbit remain', 'bad'); this.view.shake(1); }
+      if (e.type === 'advance') MercUI.say(`${e.name}: in use everywhere`, 'good');
+      if (e.type === 'stage' && STAGES[e.stage]) MercUI.say(`Stage ${e.stage + 1}: ${STAGES[e.stage].name}.${e.open.length ? ` New: ${e.open.join(', ').toLowerCase()}` : ''}`, 'good');
+      if (e.type === 'broken') { MercUI.say('Mercury is coming apart. Your works hold on to what is left'); this.view.shake(1); }
       if (e.type === 'engine' || e.type === 'gone') { this.view.shake(0.6); MercUI.result(e.type); this.save(); }
     }
     if (this.selected && !s.work(this.selected)) this.selected = 0;

@@ -65,6 +65,18 @@ kbd { font: inherit; font-size: 11px; color: var(--dim); }
 .bar.sun i { background: var(--sun); }
 #goal { top: 62px; left: 10px; width: 250px; padding: 10px 12px; }
 #goal b { display: block; font-size: 15px; margin-bottom: 3px; }
+#goal .btn { width: 100%; margin-top: 9px; text-align: left; }
+#goal p { margin-top: 7px; }
+.btn.ready { border-color: var(--sun); color: var(--sun); }
+.aim { margin-top: 7px; }
+.aim.met .row { color: var(--good); }
+.aim.met .bar i { background: var(--good); }
+.work.shut { opacity: 0.45; }
+.adv { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 5px 0; }
+.adv b, .adv span.dim { display: block; }
+.adv.shut { opacity: 0.5; }
+.adv .own { color: var(--good); }
+#sheet .adv .btn { margin: 0; min-width: 84px; }
 #flow { left: 10px; bottom: 86px; width: 250px; padding: 10px 12px; }
 #flow label { display: block; margin-top: 9px; }
 #flow input[type=range] { width: 100%; accent-color: var(--sun); display: block; margin: 5px 0 2px; }
@@ -77,7 +89,7 @@ kbd { font: inherit; font-size: 11px; color: var(--dim); }
 #side .btn { width: 100%; margin-top: 7px; text-align: left; display: flex; justify-content: space-between; }
 #side canvas { width: 100%; height: 74px; display: block; margin: 2px 0 8px; }
 #build { left: 50%; width: max-content; bottom: 10px; transform: translateX(-50%); display: flex; padding: 5px; gap: 4px; }
-.work { background: none; border: 1px solid transparent; border-radius: 4px; padding: 5px 9px; text-align: center; min-width: 92px; }
+.work { background: none; border: 1px solid transparent; border-radius: 4px; padding: 5px 7px; text-align: center; min-width: 88px; }
 .work b { display: block; font-weight: 600; white-space: nowrap; }
 .work span { color: var(--dim); font-size: 12px; }
 .work:hover { background: var(--panel2); }
@@ -102,4 +114,4 @@ kbd { font: inherit; font-size: 11px; color: var(--dim); }
 #sheet td:last-child { text-align: right; }
 @media (max-width: 1240px) { .work { min-width: 74px; padding: 4px 5px; } .work b { font-size: 12px; } .stat { min-width: 92px; padding-right: 6px; } .stat b { font-size: 16px; } .stat span { font-size: 11px; } #mtop .btn, #mtop .seg { padding: 4px 6px; } #mtop .date { min-width: 58px; } }
 @media (max-width: 1000px) { .work svg { display: none; } #mtop, #build { flex-wrap: wrap; } #build { width: 96vw; justify-content: center; } }
-@media (max-height: 640px) { #goal p { display: none; } .work svg { display: none; } }
+@media (max-height: 640px) { #goal p { display: none; } #flow h3 + .row ~ h3, #flow .prio { display: none; } #flow .row:has(.prio) { display: none; } .work svg { display: none; } }
