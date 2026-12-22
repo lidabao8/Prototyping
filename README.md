@@ -6,12 +6,12 @@ A sandbox factory builder. A nearby supernova is coming, so you build industry a
 
 **Status:** the whole plan is built, in 3D. The worlds are round, and you can look at them from any side. The game can be played from a first mine to moving the Sun and seeing the supernova, on eight worlds and with your own settings.
 
-- [PLAN.md](PLAN.md): the approved design and technical plan
-- [CLAUDE.md](CLAUDE.md): instructions for coding sessions
+- [PLAN.md](PLAN.md): the approved design and technical plan. Section 14 covers the round worlds and the 3D drawing
+- [CLAUDE.md](CLAUDE.md): instructions for coding sessions: what every file does, the rules, known rough spots, commands
 - [docs/physics.md](docs/physics.md): numbers and formulas for the engine code and its tests
 - [reference/breachline](reference/breachline): an earlier prototype whose code style and helpers are reused
 
-Open `index.html` in a browser, or run `npm start` and open http://localhost:8461. Run tests with `npm test`. There is nothing to install beyond Node and Python 3. It needs a browser with WebGL 2, which every current one has.
+Open `index.html` in a browser, or run `npm start` and open http://localhost:8461. Run tests with `npm test`. After a change to balance or transport, also run `npm run play -- polar` and `npm run play -- fusion`, which play a whole game each. After a change to a script, raise the number at the end of the script lines in `index.html` and `gallery.html`, so that browsers load the new one. There is nothing to install beyond Node and Python 3. It needs a browser with WebGL 2, which every current one has.
 
 The page `gallery.html` shows every model in the game from all sides.
 

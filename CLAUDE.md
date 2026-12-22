@@ -9,8 +9,15 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 - Milestone 4 (scale tools): done. Replicators, saved blueprints, heat and radiators, warehouses, full technology web.
 - Milestone 5 (more freedom): done. Mars, Jupiter and gas scoops, cyclers, star tug, settings for a new game.
 - Milestone 6 (polish): done. Balance checked by scripted games, first light and supernova scenes, sound that never stops, traffic and trouble views, pointers for the first steps.
-
 - Milestone 7 (round worlds in 3D): done. The grid on a ball, 3D models for everything, ground, sky, light, free camera. See `PLAN.md` section 14.
+
+### Known rough spots
+- The 3D picture was only checked in a software renderer, never in a real browser with a graphics card. Frame rate, loading time and sound there are unknown.
+- If 3D cannot start, the page shows the cause in small gray text. Later graphics errors show as a message in the game.
+- Saves from the flat version do not load. The new ones use another key (`longburn.save.3d`).
+- A belt that crosses another right beside a building makes a steep little bridge there.
+- With thousands of buildings in view the graphics card draws about 2.5 million triangles. A fourth, simpler model level would help if that is slow.
+- Not started, but the owner allows them: cargo ships, inserters, image and sound files.
 
 Update this section as work goes on.
 
