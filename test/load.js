@@ -1,7 +1,7 @@
 'use strict';
 // Loads the simulation scripts into one context, the way the page does.
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const FILES = ['util', 'data', 'world', 'belts', 'network', 'transport', 'engine', 'blueprint', 'fields', 'sim', 'save', 'burn'];
+const FILES = ['util', 'data', 'grid', 'world', 'belts', 'network', 'transport', 'engine', 'blueprint', 'fields', 'sim', 'save', 'burn'];
 module.exports = function load() {
   const ctx = vm.createContext({ console, performance });
   for (const f of FILES) {

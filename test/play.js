@@ -3,7 +3,7 @@
 // a person: nothing is free and nothing is known at the start. Too slow for the
 // ordinary tests. Run it with:  npm run play -- polar   or   npm run play -- fusion
 const fs = require('node:fs'), path = require('node:path');
-const FILES = ['util', 'data', 'world', 'belts', 'network', 'transport', 'engine', 'blueprint', 'fields', 'sim', 'save', 'burn'];
+const FILES = ['util', 'data', 'grid', 'world', 'belts', 'network', 'transport', 'engine', 'blueprint', 'fields', 'sim', 'save', 'burn'];
 const read = (f) => fs.readFileSync(f, 'utf8').replace(/^'use strict';/, '');
 const js = FILES.map(f => read(path.join(__dirname, '..', 'js', f + '.js'))).join('\n;\n') + '\n;\n' + read(path.join(__dirname, 'bot.js'));
 
@@ -87,8 +87,8 @@ class Player {
     const e = Bot.dig(s, w, item, type, m.hub.x + 2, m.hub.y + 2);
     if (e.err) throw new Error(item + ' ' + e.err);
     // stand the station on the hub's side of the mine
-    const dx = m.hub.x + 2 - e.x, dy = m.hub.y + 2 - e.y, d = Math.hypot(dx, dy) || 1;
-    const st = Bot.put(s, w, 'station', e.x + dx / d * 6, e.y + dy / d * 6, { slots: [{ item, mode: 'supply' }], gap: 1 });
+    const [ex, ey] = Bot.toward(m, e, m.hub, 7);
+    const st = Bot.put(s, w, 'station', ex - 1, ey - 1, { slots: [{ item, mode: 'supply' }], gap: 1 });
     const list = [e];
     this.link(w, st, e, [], [item]);
     for (let i = 1; i < (n || 1); i++) { const q = Bot.dig(s, w, item, type, st.x + 1, st.y + 1); if (q.err) break; this.link(w, st, q, [], [item]); list.push(q); }
@@ -96,9 +96,9 @@ class Player {
     Bot.wire(s, w, st);
     // hop back to the hub if it is far
     let far = st;
-    for (let guard = 0; guard < 12 && U.dist(far.x, far.y, m.hub.x, m.hub.y) > 28; guard++) {
-      const D = U.dist(far.x, far.y, m.hub.x, m.hub.y), k = 22 / D;
-      far = Bot.put(s, w, 'station', far.x + (m.hub.x - far.x) * k, far.y + (m.hub.y - far.y) * k, { slots: [], gap: 1 });
+    for (let guard = 0; guard < 12 && m.dist(far, m.hub) > 28; guard++) {
+      const [fx, fy] = Bot.toward(m, far, m.hub, 22);
+      far = Bot.put(s, w, 'station', fx - 1, fy - 1, { slots: [], gap: 1 });
       Bot.wire(s, w, far);
     }
     const q = { w, type, recipe: item, st, list };

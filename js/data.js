@@ -185,36 +185,37 @@ const LINKS = {
 };
 
 // ---------------------------------------------------------------- worlds
-// kind: surface or orbit. sun: sunlight compared with Earth's orbit. fuel: rocket
+// kind: surface, orbit or sun. n: tiles round the equator, see grid.js. start:
+// latitude and longitude of the first landing. sea and rough: share of the ground
+// under water, and too steep to build on. relief: height of mountains and roll:
+// height of plains, in tiles. deposits: how many for every 262,144 tiles. sun: sunlight compared with Earth's orbit. fuel: rocket
 // propellant to leave (and to land, for airless worlds). cable: composites for
 // an elevator, 0 where none can stand.
 const WORLDS = {
-  earth: { name: 'Earth', body: 'earth', size: 512, sun: 0.7, air: 1, gravity: 1, seed: 23, fuel: 40, cable: 6000, cableTech: 'cable',
-    theme: { base: '#33402f', lo: '#232d25', hi: '#56633f', rock: '#6a6656', sea: '#142f47' }, water: 0.36, rough: 0.66, start: [256, 256],
-    deposits: { ore: 60, carbon: 40, ice: 26, rare: 14 }, poor: 0.75, near: { ore: 3, carbon: 1, ice: 1, rare: 1 },
+  earth: { name: 'Earth', body: 'earth', n: 900, sun: 0.7, air: 1, gravity: 1, seed: 23, fuel: 40, cable: 6000, cableTech: 'cable',
+    sea: 0.42, seaScale: 95, rough: 0.12, relief: 9, roll: 1.1, start: [5, 20],
+    deposits: { ore: 78, carbon: 52, ice: 34, rare: 18 }, poor: 0.75, near: { ore: 3, carbon: 1, ice: 1, rare: 1 },
     desc: 'Everything is here in modest amounts, and leaving is expensive.' },
-  moon: { name: 'Moon', body: 'moon', size: 512, sun: 1, air: 0, cool: 9000, gravity: 0.17, seed: 11, fuel: 8, cable: 500,
-    theme: { base: '#2b2e36', lo: '#1d2027', hi: '#454955', rock: '#5d616e' },
-    rough: 0.62, crater: 70, start: [256, 408],
+  moon: { name: 'Moon', body: 'moon', n: 700, sun: 1, air: 0, cool: 9000, gravity: 0.17, seed: 11, fuel: 8, cable: 500,
+    rough: 0.16, relief: 6, roll: 1.3, crater: 90, start: [-6, 40],
     deposits: { ore: 90, rare: 26 }, polar: { ice: 60, band: 0.2 }, near: { ore: 3, ice: 1, rare: 1 },
     desc: 'Low gravity, no air, metal everywhere, and ice in the shadowed polar craters.' },
-  mercury: { name: 'Mercury', body: 'mercury', size: 512, sun: 6.7, air: 0, cool: 4500, gravity: 0.38, seed: 37, fuel: 14, cable: 0,
-    theme: { base: '#39342f', lo: '#26221f', hi: '#5c544b', rock: '#756a5e' }, rough: 0.63, crater: 95, start: [256, 420],
+  mercury: { name: 'Mercury', body: 'mercury', n: 760, sun: 6.7, air: 0, cool: 4500, gravity: 0.38, seed: 37, fuel: 14, cable: 0,
+    rough: 0.17, relief: 7, roll: 1.2, crater: 120, start: [-5, 0],
     deposits: { ore: 120, rare: 30 }, rich: 1.8, polar: { ice: 24, band: 0.12 }, near: { ore: 4, rare: 1, ice: 1 },
     desc: 'Fierce sunlight and more metal than anywhere. The best place to build a swarm.' },
-  ceres: { name: 'Ceres', body: 'ceres', size: 384, sun: 0.13, air: 0, cool: 14000, gravity: 0.03, seed: 53, fuel: 3, cable: 120,
-    theme: { base: '#2e2d2b', lo: '#1f1e1d', hi: '#4a4845', rock: '#64615c' }, rough: 0.64, crater: 60, start: [192, 192],
-    deposits: { ice: 70, carbon: 40, ore: 34, rare: 22 }, rich: 1.3, near: { ice: 2, carbon: 1, ore: 2, rare: 1 },
+  ceres: { name: 'Ceres', body: 'ceres', n: 560, sun: 0.13, air: 0, cool: 14000, gravity: 0.03, seed: 53, fuel: 3, cable: 120,
+    rough: 0.16, relief: 6, roll: 1.8, crater: 100, start: [4, 0],
+    deposits: { ice: 124, carbon: 71, ore: 60, rare: 39 }, rich: 1.3, near: { ice: 2, carbon: 1, ore: 2, rare: 1 },
     desc: 'The largest asteroid: half ice, with carbon and metal, and almost no gravity to climb out of.' },
-  mars: { name: 'Mars', body: 'mars', size: 512, sun: 0.4, air: 0.01, cool: 30000, gravity: 0.38, seed: 41, fuel: 18, cable: 1200,
-    theme: { base: '#5a3324', lo: '#3f241b', hi: '#8a5337', rock: '#8b6350' }, rough: 0.65, crater: 40, start: [256, 256],
+  mars: { name: 'Mars', body: 'mars', n: 800, sun: 0.4, air: 0.01, cool: 30000, gravity: 0.38, seed: 41, fuel: 18, cable: 1200,
+    rough: 0.15, relief: 10, roll: 1.4, crater: 46, start: [5, 0],
     deposits: { ore: 80, carbon: 60, ice: 44, rare: 20 }, near: { ore: 3, carbon: 2, ice: 1, rare: 1 },
     desc: 'Carbon, water and room to spread out. The thin air stops mass drivers, but an elevator stands easily here.' },
-  jupiter: { name: 'Jupiter', body: 'jupiter', size: 384, sun: 0.03, air: 1, gravity: 2.5, seed: 67, fuel: 90, cable: 0, start: [192, 192],
-    theme: { base: '#a9805c', lo: '#6d4a35', hi: '#d9bd97', rock: '#8a6448' }, bands: ['#a9805c', '#cfae86', '#8a5c42', '#d9c3a0', '#b08a66', '#74503b', '#c8a47c'],
+  jupiter: { name: 'Jupiter', body: 'jupiter', n: 1200, sun: 0.03, air: 1, gravity: 2.5, seed: 67, fuel: 90, cable: 0, start: [4, 0], gas: true,
     desc: 'Factories hung from balloons in the cloud tops. Nothing here but hydrogen and helium, without end, and a very long way up.' },
-  sun: { name: 'The Sun', body: 'sun', kind: 'sun', space: true, size: 320, sun: 60, air: 0, cool: 6e19, gravity: 0, seed: 1, fuel: 2, disc: 40, start: [160, 74],
-    theme: {}, desc: 'Close orbit, seen from the side, with the poles at the top and bottom. Engines go here. Where you put one decides which way it pushes.' },
+  sun: { name: 'The Sun', body: 'sun', kind: 'sun', space: true, n: 900, sun: 60, air: 0, cool: 6e19, gravity: 0, seed: 1, fuel: 2, start: [0, 7],
+    desc: 'Close orbit, a shell of open space round the Sun. Engines go here. Where you put one decides which way it pushes.' },
   earth_o: { name: 'Earth orbit', body: 'earth', orbit: true },
   moon_o: { name: 'Moon orbit', body: 'moon', orbit: true },
   mercury_o: { name: 'Mercury orbit', body: 'mercury', orbit: true },
@@ -222,10 +223,12 @@ const WORLDS = {
   mars_o: { name: 'Mars orbit', body: 'mars', orbit: true },
   jupiter_o: { name: 'Jupiter orbit', body: 'jupiter', orbit: true },
 };
+// An orbit is a shell round its world, this much wider than the ground.
+const ORBIT_SHELL = 1.35;
 for (const k of Object.keys(WORLDS)) {
   const w = WORLDS[k];
   w.kind = w.kind || (w.orbit ? 'orbit' : 'surface');
-  if (w.orbit) Object.assign(w, { space: true, size: 256, sun: Math.max(w.body === 'earth' ? 1 : 0, WORLDS[w.body].sun) * 1.3, air: 0, cool: 9000, gravity: 0, seed: 1, fuel: 1, theme: {}, desc: `Open space above ${WORLDS[w.body].name}. No ground, no weather, steady sunlight.` });
+  if (w.orbit) Object.assign(w, { space: true, n: Math.round(WORLDS[w.body].n * ORBIT_SHELL / 20) * 20, start: WORLDS[w.body].start, sun: Math.max(w.body === 'earth' ? 1 : 0, WORLDS[w.body].sun) * 1.3, air: 0, cool: 9000, gravity: 0, seed: 1, fuel: 1, desc: `Open space above ${WORLDS[w.body].name}. No ground, no weather, steady sunlight.` });
 }
 // a: distance from the Sun in AU (or from the parent, in km), years per orbit, radius in km
 const BODIES = {

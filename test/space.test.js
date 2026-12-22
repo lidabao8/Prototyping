@@ -17,7 +17,7 @@ test('a rocket founds a site on the Moon and keeps it supplied', () => {
   const run = load();
   run(BASE);
   const r = run(`
-    const early = s.expedition('moon', 200, 400).err;
+    const early = s.expedition('moon', s.addMap('moon').landing.x, s.addMap('moon').landing.y).err;
     const pad = P('earth', 'pad', 8, 0);
     s.run(30); give(E);
     const L = s.addMap('moon').landing, q = s.expedition('moon', L.x, L.y);
@@ -68,7 +68,7 @@ test('saving and loading changes nothing', () => {
     const mi = Bot.dig(s, 'earth', 'ore', 'mine'), sm = P('earth', 'smelter', 8, 8), fa = P('earth', 'fabricator', 14, 8), pad = P('earth', 'pad', -12, 0), st = P('earth', 'station', 8, 14);
     Bot.wire(s, 'earth', mi);
     Bot.join(s, 'earth', mi, sm); const g = Bot.join(s, 'earth', sm, fa); Bot.join(s, 'earth', fa, E.hub);
-    Bot.join(s, 'earth', { x: g.path[1][0], y: g.path[1][1] }, st);
+    Bot.join(s, 'earth', { x: g.path[0][0], y: g.path[0][1] }, st);
     s.startResearch('overclock'); P('earth', 'lab', -8, 8);
     s.run(25); give(E);
     const L = s.addMap('moon').landing; const q = s.expedition('moon', L.x, L.y); if (q.err) throw new Error(q.err);

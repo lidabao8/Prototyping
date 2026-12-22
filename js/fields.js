@@ -16,19 +16,19 @@ const Fields = {
   of(e) { return e.fid ? this.get(e.map, e.fid) : null; },
 
   // ---------------- choosing a block ----------------
-  // everything that lies wholly inside a tile rectangle, or why it will not do
+  // everything that lies wholly inside a box, or why it will not do
   block(map, x0, y0, x1, y1) {
-    const inside = (x, y) => x >= x0 && y >= y0 && x <= x1 && y <= y1;
+    const box = Box.of(map, x0, y0, x1, y1), g = map.grid;
     const ents = [], segs = [], ids = new Set();
     for (const e of map.ents.values()) {
-      if (e.type === 'hub' || !inside(e.x, e.y) || !inside(e.x + e.w - 1, e.y + e.h - 1)) continue;
+      if (e.type === 'hub' || !box.holds(e.x, e.y, e.w, e.h)) continue;
       if (e.fid) return { field: this.of(e) };
       ents.push(e); ids.add(e.id);
     }
     if (!ents.length) return { err: 'Drag a box round some buildings' };
     const own = new Set(), juncs = new Set();
     for (const s of map.segs.values()) {
-      if (!s.path.every(p => inside(p[0], p[1])) || (!s.path.length && !(s.from && ids.has(s.from.m)))) continue;
+      if (!s.path.every(p => box.has(p[0], p[1])) || (!s.path.length && !(s.from && ids.has(s.from.m)))) continue;
       if ((s.from && s.from.m && !ids.has(s.from.m)) || (s.to && s.to.m && !ids.has(s.to.m))) continue;
       segs.push(s); own.add(s.id);
       for (const q of [s.from, s.to]) if (q && q.j) juncs.add(q.j);
@@ -38,9 +38,12 @@ const Fields = {
       for (const q of [s.from, s.to]) if (q && (ids.has(q.m) || juncs.has(q.j))) return { err: 'A line leads out of this block. Goods have to come and go through a station inside it', at: s };
     }
     let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
-    const see = (x, y) => { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); };
+    const x0_ = ents[0].x, row = ents[0].y;
+    let split = false;
+    const see = (x, y) => { if (g.band[y] !== g.band[row]) split = true; x = x0_ + g.delta(x - x0_, y); a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); };
     for (const e of ents) { see(e.x, e.y); see(e.x + e.w - 1, e.y + e.h - 1); }
     for (const s of segs) for (const p of s.path) see(p[0], p[1]);
+    if (split) return { err: 'The grid shifts inside this block. Choose one that lies on one side of the line' };
     return { map, x: a, y: b, w: c - a + 1, h: d - b + 1, ents: ents.map(e => e.id), segs: segs.map(s => s.id) };
   },
 
@@ -52,29 +55,41 @@ const Fields = {
       if (map.blocked(e.type, e.x + dx, e.y + dy, e.rot)) return false;
       if (e.d.extract && map.yieldAt(e.type, e.x + dx, e.y + dy, e.rot).item !== e.dig) return false;
     }
-    const D = map.def.disc;
+    const band = map.grid.band, B = mem.ents.length ? band[mem.ents[0].y + dy] : -1;
+    if (mem.ents.some(e => band[e.y + dy] !== B)) return false;
     for (const s of mem.segs) for (const p of s.path) {
       const x = p[0] + dx, y = p[1] + dy;
-      if (!map.inb(x, y)) return false;
+      if (!map.inb(x, y) || band[y] !== B) return false;
       const i = map.ix(x, y);
       if (map.terrain[i] || map.occ[i]) return false;
-      if (D && U.dist(x + 0.5, y + 0.5, map.w / 2, map.h / 2) < D + 1) return false;
     }
     return true;
   },
 
-  // where copies would go in an area: the block's own grid, nearest first
+  // Where copies would go in an area, nearest first. They keep the block's own
+  // spacing; past a shift line they start again from the edge of the new band.
   cells(map, b, x0, y0, x1, y1) {
-    const mem = this.members(map, b), out = [];
-    const have = new Set((b.cells || []).map(c => c[0] + ',' + c[1]));
-    const i0 = Math.ceil((x0 - b.x - b.w / 2) / b.w), i1 = Math.floor((x1 + 1 - b.x - b.w / 2) / b.w);
-    const j0 = Math.ceil((y0 - b.y - b.h / 2) / b.h), j1 = Math.floor((y1 + 1 - b.y - b.h / 2) / b.h);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      if ((!i && !j) || have.has(i * b.w + ',' + j * b.h)) continue;
-      if (this.fits(map, mem, i * b.w, j * b.h)) out.push([i * b.w, j * b.h]);
+    const box = Box.of(map, x0, y0, x1, y1), mem = this.members(map, b), out = [], g = map.grid, home = g.band[b.y];
+    const taken = new Set([b.x + ',0']);
+    for (const c of b.cells || []) taken.add(g.wrap(b.x + c[0], b.y + c[1]) + ',' + c[1]);
+    for (const [r0, r1, n] of g.bands) {
+      if (r1 <= box.y0 || r0 > box.y1) continue;
+      const own = g.band[r0] === home, mid = (b.x + b.w / 2) / g.cols[b.y] * n;
+      const x = own ? b.x : Math.round(mid - b.w / 2), base = own ? b.y : r0 > b.y ? r0 : r1 - b.h;
+      // columns either way from the block's own, half the way round at most
+      const lead = box.lon * n / TAU - x, wide = box.span * n / TAU, most = Math.floor((n / 2 - b.w) / b.w);
+      for (let y = base + Math.ceil((Math.max(r0, box.y0) - base) / b.h - 0.5) * b.h; y + b.h / 2 <= box.y1 + 1; y += b.h) {
+        if (y < r0 || y + b.h > r1 || y + b.h / 2 < box.y0) continue;
+        for (let i = -most; i <= most; i++) {
+          const q = i * b.w + b.w / 2 - lead, at = g.wrap(x + i * b.w, y), key = at + ',' + (y - b.y);
+          if (((q % n) + n) % n > wide || taken.has(key)) continue;
+          taken.add(key);
+          if (this.fits(map, mem, x + i * b.w - b.x, y - b.y)) out.push([x + i * b.w - b.x, y - b.y]);
+        }
+      }
     }
-    out.sort((p, q) => p[0] * p[0] + p[1] * p[1] - q[0] * q[0] - q[1] * q[1]);
-    return out.slice(0, this.LIMIT);
+    const far = (c) => g.dist(g.unitIn(b.x + c[0], b.y + c[1], b.y + c[1]), g.unitIn(b.x, b.y, b.y));
+    return out.map(c => [far(c), c]).sort((p, q) => p[0] - q[0]).slice(0, this.LIMIT).map(p => p[1]);
   },
 
   // ---------------- making a field ----------------
@@ -206,12 +221,12 @@ const Fields = {
   dissolve(sim, map, f) { if (f) this.drop(sim, map, f, f.cells.map((_, i) => i)); },
   release(sim, map, o) { if (o.fid) this.dissolve(sim, map, this.get(map, o.fid)); },
 
-  // copies whose ground meets a rectangle, as [field, indexes]
+  // copies whose ground meets a box, as [field, indexes]
   under(map, x0, y0, x1, y1) {
-    const out = [];
+    const out = [], box = Box.of(map, x0, y0, x1, y1);
     for (const f of map.fields) {
       const L = [];
-      f.cells.forEach((c, i) => { const x = f.x + c[0], y = f.y + c[1]; if (x <= x1 && y <= y1 && x + f.w > x0 && y + f.h > y0) L.push(i); });
+      f.cells.forEach((c, i) => { if (box.meets(f.x + c[0], f.y + c[1], f.w, f.h)) L.push(i); });
       if (L.length) out.push([f, L]);
     }
     return out;
@@ -261,13 +276,12 @@ const Fields = {
   // ---------------- geometry for other parts ----------------
   // distance between two stations over all their copies: [nearest, average]
   reach(a, b) {
-    const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
-    if (a.mult < 2 && b.mult < 2) { const d = U.dist(ax, ay, bx, by); return [d, d]; }
-    if (a.fid && a.fid === b.fid) { const d = U.dist(ax, ay, bx, by); return [d, d]; }
-    const spots = (e) => { const f = e.mult > 1 ? this.of(e) : null, o = [[0, 0]]; if (f) for (let i = 0; i < f.n; i++) o.push(f.cells[i]); return o; };
+    const g = a.map.grid;
+    if ((a.mult < 2 && b.mult < 2) || (a.fid && a.fid === b.fid)) { const d = a.map.dist(a, b); return [d, d]; }
+    const spots = (e) => (this.spots(e) || [[0, 0]]).map(c => a.map.middle({ x: e.x + c[0], y: e.y + c[1], w: e.w, h: e.h }));
     const A = spots(a), B = spots(b), sa = Math.ceil(A.length / 60), sb = Math.ceil(B.length / 60);
     let lo = Infinity, sum = 0, n = 0;
-    for (let i = 0; i < A.length; i += sa) for (let j = 0; j < B.length; j += sb) { const d = U.dist(ax + A[i][0], ay + A[i][1], bx + B[j][0], by + B[j][1]); if (d < lo) lo = d; sum += d; n++; }
+    for (let i = 0; i < A.length; i += sa) for (let j = 0; j < B.length; j += sb) { const d = g.dist(A[i], B[j]); if (d < lo) lo = d; sum += d; n++; }
     return [lo, sum / n];
   },
 

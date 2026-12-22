@@ -7,7 +7,7 @@ const BASE = `
   m.terrain.fill(0); m.dep.fill(ITEM_IX.ore + 1); m.rich.fill(10);
   for (const k of ITEM_KEYS) m.stock[k] = 900;
   const at = (t, x, y) => { const e = s.place('moon', t, x, y, 0); if (e.err) throw new Error(t + e.err); return e; };
-  const X = m.landing.x + 10, Y = m.landing.y - 40;
+  const X = m.landing.x + 10, Y = m.landing.y - 20;
   const a = at('mine', X, Y), b = at('mine', X, Y + 4), c = at('smelter', X + 6, Y + 2), d = at('fabricator', X + 12, Y + 2);
   Bot.wire(s, 'moon', a); Bot.wire(s, 'moon', c); Bot.wire(s, 'moon', d);
   Bot.join(s, 'moon', a, c); Bot.join(s, 'moon', b, c); Bot.join(s, 'moon', c, d);

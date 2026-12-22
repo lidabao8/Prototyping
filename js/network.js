@@ -14,23 +14,22 @@ const Network = {
     const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
     const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[Math.max(a, b)] = Math.min(a, b); };
     // bucket the poles so large bases stay quick
-    const S = 24, grid = new Map(), key = (x, y) => x * 4096 + y;
+    const S = 24, grid = new Map(), R = map.R, key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512, cell = (v) => Math.floor(v * R / S);
     poles.forEach((p, i) => {
-      const k = key(Math.floor((p.x + p.w / 2) / S), Math.floor((p.y + p.h / 2) / S));
+      const k = key(cell(p.u[0]), cell(p.u[1]), cell(p.u[2]));
       if (!grid.has(k)) grid.set(k, []);
       grid.get(k).push(i);
     });
-    const near = (x, y, r, fn) => {
-      const x0 = Math.floor((x - r) / S), x1 = Math.floor((x + r) / S), y0 = Math.floor((y - r) / S), y1 = Math.floor((y + r) / S);
-      for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const g = grid.get(key(i, j)); if (g) for (const p of g) fn(p); }
+    const near = (u, r, fn) => {
+      const lo = u.map(v => Math.floor((v * R - r) / S)), hi = u.map(v => Math.floor((v * R + r) / S));
+      for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) { const g = grid.get(key(i, j, k)); if (g) for (const p of g) fn(p); }
     };
     map.wires = [];
     const maxLink = 46;
     poles.forEach((p, i) => {
-      const px = p.x + p.w / 2, py = p.y + p.h / 2;
-      near(px, py, maxLink, (j) => {
+      near(p.u, maxLink, (j) => {
         if (j <= i) return;
-        const q = poles[j], d = U.dist(px, py, q.x + q.w / 2, q.y + q.h / 2);
+        const q = poles[j], d = map.dist(p, q);
         if (d <= Math.max(p.d.link || p.d.reach, q.d.link || q.d.reach)) { map.wires.push([p, q, d]); }
       });
     });
@@ -48,10 +47,9 @@ const Network = {
     for (const e of list) {
       e.net = null;
       if (!e.d.power && !e.d.powered) continue;
-      const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
-      near(cx, cy, 24, (j) => {
+      near(e.u, 24, (j) => {
         const q = poles[j];
-        if (q !== e && !this.covers(q, e)) return;
+        if (q !== e && !this.covers(map, q, e)) return;
         if (own.has(e)) join(own.get(e), j); else own.set(e, j);
       });
     }
@@ -79,16 +77,12 @@ const Network = {
   },
 
   // does pole q reach building footprint e?
-  covers(q, e) {
-    const cx = q.x + q.w / 2, cy = q.y + q.h / 2;
-    const dx = Math.max(e.x - cx, 0, cx - (e.x + e.w)), dy = Math.max(e.y - cy, 0, cy - (e.y + e.h));
-    return dx * dx + dy * dy <= q.d.reach * q.d.reach;
-  },
+  covers(map, q, e) { return map.grid.rectDist(q.u, e.x, e.y, e.w, e.h) <= q.d.reach; },
 
   // would a building here have power? used by the build cursor
   poweredAt(map, x, y, w, h) {
     const e = { x, y, w, h };
-    for (const q of map.ents.values()) if (q.d.reach && this.covers(q, e)) return true;
+    for (const q of map.ents.values()) if (q.d.reach && this.covers(map, q, e)) return true;
     return false;
   },
 
@@ -114,14 +108,28 @@ const Network = {
   },
 
   // ---------------- heat ----------------
-  // The ground is cut into squares. Each loses some heat by itself, and
-  // radiators nearby carry off more. Copies of a block heat their own squares.
+  // The ground is cut into squares of about HEAT_CELL tiles, in rows like the
+  // building grid. Each loses some heat by itself, and radiators nearby carry off
+  // more. Copies of a block heat their own squares.
+  heatCells(map) {
+    if (map.hot0) return map.hot0;
+    const g = map.grid, rows = Math.ceil(g.h / HEAT_CELL), cols = [], start = [0], mid = [];
+    for (let j = 0; j < rows; j++) {
+      const y = Math.min(g.h - 1, j * HEAT_CELL + HEAT_CELL / 2), n = Math.max(1, Math.round(g.n * Math.sin((y + 0.5) * Math.PI / g.h) / HEAT_CELL)), t = (y + 0.5) * Math.PI / g.h;
+      cols.push(n); start.push(start[j] + n);
+      for (let i = 0; i < n; i++) { const l = (i + 0.5) * TAU / n; mid.push([Math.sin(t) * Math.sin(l), Math.cos(t), Math.sin(t) * Math.cos(l)]); }
+    }
+    return map.hot0 = { rows, cols, start, mid, n: start[rows] };
+  },
+  heatCell(map, x, y) {
+    const c = this.heatCells(map), j = U.clamp(Math.floor(y / HEAT_CELL), 0, c.rows - 1), n = map.grid.cols[U.clamp(Math.floor(y), 0, map.h - 1)];
+    return c.start[j] + Math.min(c.cols[j] - 1, Math.floor(((x % n + n) % n) / n * c.cols[j]));
+  },
   heatSetup(sim, map) {
-    const c = Math.ceil(map.w / HEAT_CELL);
-    map.hc = c;
-    if (!map.heat) { map.heat = new Float64Array(c * c); map.cool = new Float64Array(c * c); }
+    const c = this.heatCells(map);
+    if (!map.heat) { map.heat = new Float64Array(c.n); map.cool = new Float64Array(c.n); }
     map.rads = [];
-    const cellOf = (e, o) => U.clamp(Math.floor((e.y + o[1] + e.h / 2) / HEAT_CELL), 0, c - 1) * c + U.clamp(Math.floor((e.x + o[0] + e.w / 2) / HEAT_CELL), 0, c - 1);
+    const cellOf = (e, o) => this.heatCell(map, e.x + o[0] + e.w / 2, e.y + o[1] + e.h / 2);
     for (const e of map.list) {
       const spots = Fields.spots(e);
       e.cell = cellOf(e, [0, 0]);
@@ -129,10 +137,8 @@ const Network = {
       if (!e.d.radiate) continue;
       const cap = e.d.radiate * TIERS[e.tier].rate * sim.param('radiate'), R = e.d.range;
       for (const o of spots || [[0, 0]]) {
-        const cx = e.x + o[0] + e.w / 2, cy = e.y + o[1] + e.h / 2, cells = [];
-        for (let j = Math.floor((cy - R) / HEAT_CELL); j <= (cy + R) / HEAT_CELL; j++) for (let i = Math.floor((cx - R) / HEAT_CELL); i <= (cx + R) / HEAT_CELL; i++) {
-          if (i >= 0 && j >= 0 && i < c && j < c) cells.push(j * c + i);
-        }
+        const u = map.middle({ x: e.x + o[0], y: e.y + o[1], w: e.w, h: e.h }), own = cellOf(e, o), cells = [];
+        for (let k = 0; k < c.n; k++) if (k === own || map.grid.dist(u, c.mid[k]) <= R + HEAT_CELL * 0.62) cells.push(k);
         map.rads.push({ e, cells, cap });
       }
     }

@@ -73,6 +73,26 @@ const U = {
     for (let i = 0; i < out.length; i++) out[i] /= tot;
     return out;
   },
+  // smooth noise in space, about -0.7 to 0.7: P.at(x, y, z), P.fbm(x, y, z, octaves)
+  perlin(seed) {
+    const r = U.rng(seed ^ 0x5bd1e995), P = new Uint8Array(512), floor = Math.floor;
+    for (let i = 0; i < 256; i++) P[i] = i;
+    for (let i = 255; i > 0; i--) { const j = floor(r() * (i + 1)), t = P[i]; P[i] = P[j]; P[j] = t; }
+    for (let i = 0; i < 256; i++) P[256 + i] = P[i];
+    const grad = (h, x, y, z) => { h &= 15; const u = h < 8 ? x : y, v = h < 4 ? y : h === 12 || h === 14 ? x : z; return ((h & 1) ? -u : u) + ((h & 2) ? -v : v); };
+    const at = (x, y, z) => {
+      const x0 = floor(x), y0 = floor(y), z0 = floor(z), X = x0 & 255, Y = y0 & 255, Z = z0 & 255;
+      x -= x0; y -= y0; z -= z0;
+      const u = x * x * x * (x * (x * 6 - 15) + 10), v = y * y * y * (y * (y * 6 - 15) + 10), w = z * z * z * (z * (z * 6 - 15) + 10);
+      const A = P[X] + Y, B = P[X + 1] + Y, AA = P[A] + Z, AB = P[A + 1] + Z, BA = P[B] + Z, BB = P[B + 1] + Z;
+      const a = grad(P[AA], x, y, z), b = grad(P[BA], x - 1, y, z), c = grad(P[AB], x, y - 1, z), d = grad(P[BB], x - 1, y - 1, z);
+      const e = grad(P[AA + 1], x, y, z - 1), f = grad(P[BA + 1], x - 1, y, z - 1), g = grad(P[AB + 1], x, y - 1, z - 1), h = grad(P[BB + 1], x - 1, y - 1, z - 1);
+      const p = a + (b - a) * u, q = c + (d - c) * u, s = e + (f - e) * u, t = g + (h - g) * u, m = p + (q - p) * v;
+      return m + (s + (t - s) * v - m) * w;
+    };
+    const fbm = (x, y, z, n) => { let o = 0, k = 1, t = 0; for (let i = 0; i < n; i++) { o += k * at(x, y, z); t += k; k *= 0.5; x = x * 2.03 + 17.1; y = y * 2.03 + 5.3; z = z * 2.03 + 9.7; } return o / t; };
+    return { at, fbm };
+  },
   rgba(hex, a) {
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;

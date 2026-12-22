@@ -162,6 +162,7 @@ class Sim {
     if (why) return { err: why };
     if (!opt.force && !this.unlockedMachine(type)) return { err: 'Not researched yet' };
     const [w, h] = map.size(type, rot || 0);
+    x = map.grid.wrap(x, y);
     const moved = this.makeWay(map, { x, y, w, h });
     if (!moved) return { err: 'A line is in the way' };
     const e = {
@@ -171,6 +172,7 @@ class Sim {
       ins: [], outs: [], rr: 0, rrItem: 0, mult: 1, cond: 1, fed: 1, flow: 0, lack: '', cooling: 1, net: null, on: opt.on !== false,
     };
     if (e.id >= this.nextId) this.nextId = e.id + 1;
+    e.u = map.middle(e);
     if (d.slots) { e.slots = opt.slots ? opt.slots.map(s => ({ item: s.item, mode: s.mode, n: 0 })) : []; }
     if (d.fuel1 && !e.slots.length) e.slots.push({ item: d.fuel1, mode: 'request', n: 0 });
     if (d.slots || type === 'hub') { e.no = opt.no || 1 + [...map.ents.values()].filter(o => o.type === type).reduce((n, o) => Math.max(n, o.no || 0), 0); e.name = opt.name || ''; e.transit = {}; e.coming = {}; e.away = 0; e.waits = {}; }
@@ -353,6 +355,7 @@ class Sim {
   // work out kind and path without building anything (also used for the preview)
   planLine(map, from, to, opt) {
     opt = opt || {};
+    for (const q of [from, to]) if (!q.m && map.inb(q.x, q.y)) q.x = map.grid.wrap(q.x, q.y);
     const A = from.m ? this.ent(from.m) : null, B = to.m ? this.ent(to.m) : null;
     if (A && A === B) return { err: 'Drag to another building' };
     if (A && !this.outMask(A)) return { err: `${A.d.name} has nothing to send` };
@@ -375,7 +378,7 @@ class Sim {
     if (A && B && this.touching(A, B)) return { path: [], kind, fromSeg, toSeg };
     if (!A && !B && from.x === to.x && from.y === to.y) return { err: 'Drag to draw a line' };
     const open = (t) => [[t.x, t.y]];
-    const src = A ? ringTiles(A) : open(from), dst = B ? ringTiles(B) : open(to);
+    const src = A ? map.ring(A) : open(from), dst = B ? map.ring(B) : open(to);
     const path = map.route(src, dst, { blockRect: opt.blockRect });
     if (!path) return { err: 'No way through' };
     if (path.length < 2 && !A && !B) return { err: 'Too short' };
@@ -383,8 +386,7 @@ class Sim {
   }
 
   touching(a, b) {
-    const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-    return (ox === 0 && oy > 0) || (oy === 0 && ox > 0);
+    return a.map.ring(a).some(t => a.map.inside(b, t[0], t[1]));
   }
 
   // belt or pipe? whichever carries something the target still lacks
@@ -464,7 +466,7 @@ class Sim {
 
   // reroute lines around a new building; false if one cannot be moved
   makeWay(map, rect) {
-    const inside = (x, y) => x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
+    const inside = (x, y) => map.inside(rect, x, y);
     let any = false;
     for (let j = rect.y; j < rect.y + rect.h && !any; j++) for (let i = rect.x; i < rect.x + rect.w; i++) if (map.lines[map.ix(i, j)]) { any = true; break; }
     if (!any) return true;
@@ -474,7 +476,7 @@ class Sim {
     for (const s of map.segs.values()) {
       if (!s.path.some(p => inside(p[0], p[1]))) continue;
       if (s.fid) return false;
-      const end = (q, t) => q ? (q.m ? ringTiles(map.ents.get(q.m)) : [[map.juncs.get(q.j).x, map.juncs.get(q.j).y]]) : [t];
+      const end = (q, t) => q ? (q.m ? map.ring(map.ents.get(q.m)) : [[map.juncs.get(q.j).x, map.juncs.get(q.j).y]]) : [t];
       if ((!s.from && inside(s.path[0][0], s.path[0][1])) || (!s.to && inside(...s.path[s.path.length - 1]))) return false;
       const path = map.route(end(s.from, s.path[0]), end(s.to, s.path[s.path.length - 1]), { blockRect: rect });
       if (!path) return false;
@@ -504,10 +506,10 @@ class Sim {
     if (!this.known(L.tech)) return { err: 'Not researched yet' };
     if (type !== 'train') return this.planHop(type, L, a, b);
     if (a.map !== b.map) return { err: 'A train stays on one world' };
-    const path = a.map.route(ringTiles(a), ringTiles(b), { diag: true, turn: 0.9, limit: 400000 });
+    const path = a.map.route(a.map.ring(a), a.map.ring(b), { diag: true, turn: 0.9, limit: 400000 });
     if (!path) return { err: 'No way through' };
     let len = 0;
-    for (let i = 1; i < path.length; i++) len += U.dist(path[i][0], path[i][1], path[i - 1][0], path[i - 1][1]);
+    for (let i = 1; i < path.length; i++) len += path[i][1] !== path[i - 1][1] && path[i][0] !== path[i - 1][0] && !a.map.grid.adjacent(path[i - 1], path[i]) ? 1.414 : 1;
     return { path, len: Math.max(1, len), time: Math.max(1.5, len / (L.speed * this.param('trainSpeed'))) };
   }
 
@@ -986,7 +988,7 @@ class Sim {
     map.queue = map.queue.filter(i => i !== id);
     map.dirtyBelts = true; map.version++;
     for (const end of [s.from, s.to]) if (end && end.j) Belts.tidy(this, map, end.j);
-    this.emit('line', { map: map.id, x: s.pts[0][0], y: s.pts[0][1] });
+    this.emit('line', { map: map.id, seg: s.id });
   }
 
   trickle(map) {

@@ -31,7 +31,7 @@ class Burn {
   begin() {
     const c = this.copy;
     this.launched0 = c.star.launched;
-    this.F = [0, 0]; this.flow = 0; this.n = 0;
+    this.F = [0, 0, 0]; this.flow = 0; this.n = 0;
     this.acc = new Map();
     const m = c.maps.sun;
     if (m) for (const e of m.ents.values()) if (e.built && (e.d.wear || e.d.mirror)) this.acc.set(e, { fed: 0, foil: 0 });
@@ -49,7 +49,8 @@ class Burn {
         if (e.d.wear) a.fed += e.lack ? 0 : 1;
         if (e.d.mirror) a.foil += Math.max(0, (e.data ? e.data.foil : 0) - a.last * (1 - TICK * YEARS_PER_SEC / STAR.FOIL_LIFE));
       }
-      this.F[0] += c.star.push[0]; this.F[1] += c.star.push[1]; this.flow += c.star.flow; this.n++;
+      for (const k of [0, 1, 2]) this.F[k] += c.star.push[k];
+      this.flow += c.star.flow; this.n++;
       if (++this.ticks >= BURN_ROUND_SECS * 10) this.endRound();
       if (performance.now() - t0 > ms) break;
     }
@@ -65,7 +66,7 @@ class Burn {
       if (e.d.mirror) { const cap = e.d.mirror * TIERS[e.tier].rate; (e.data || (e.data = {})).foil = Math.min(cap, a.foil / secs * STAR.FOIL_LIFE / YEARS_PER_SEC); }
     }
     this.round++;
-    const F = [this.F[0] / this.n, this.F[1] / this.n], flow = this.flow / this.n;
+    const F = this.F.map(v => v / this.n), flow = this.flow / this.n;
     this.ticks = 0;
     if (this.round < BURN_ROUNDS) { this.begin(); return; }
     this.finish(F, flow, rate);
@@ -73,7 +74,7 @@ class Burn {
 
   finish(F, flow, rate) {
     const c = this.copy, now = this.sim.star, st = c.star, why = [];
-    const now0 = Math.hypot(now.push[0], now.push[1]), then = Math.hypot(F[0], F[1]);
+    const now0 = Math.hypot(...now.push), then = Math.hypot(...F);
     if (st.swarm < now.swarm * 0.95) why.push(`The swarm can only be kept at ${U.num(st.swarm)} of ${U.num(now.swarm)} collectors. Launch more, faster.`);
     const lack = {}, dry = {};
     for (const [e] of this.acc) {

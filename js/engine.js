@@ -1,9 +1,11 @@
 'use strict';
 
 // The Sun: its swarm, the engines around it, and how far it has moved.
-// The map of the Sun is a side view with north at the top. Vectors here are
-// [east, north]. A twin-jet or polar jet pushes the Sun away from itself, a
-// mirror pulls the Sun towards itself.
+// Vectors here are [east, north, out]: north is the Sun's north pole, and the
+// planets go round in the plane of the other two. The grid round the Sun lies on
+// its side, with its own poles in the planets' plane, so that the widest, most
+// even part of it runs over the Sun's north and south poles. A twin-jet or polar
+// jet pushes the Sun away from itself, a mirror pulls the Sun towards itself.
 
 const TICK_SECONDS = TICK * YEARS_PER_SEC * PHYS.YEAR; // calendar seconds in one step
 
@@ -12,9 +14,9 @@ class Star {
     this.sim = sim;
     const o = sim.opts;
     this.swarm = 0; this.launched = 0;
-    this.pos = [0, 0]; this.vel = [0, 0];
+    this.pos = [0, 0, 0]; this.vel = [0, 0, 0];
     this.mass = PHYS.MSUN;
-    this.push = [0, 0];              // newtons, smoothed over about a second
+    this.push = [0, 0, 0];             // newtons, smoothed over about a second
     this.jets = 0; this.flow = 0;    // engines firing, units thrown per second
     this.beamShare = 0; this.starShare = 0;
     this.deadline = o.endless ? Infinity : (o.deadline || STAR.DEADLINE);
@@ -26,30 +28,26 @@ class Star {
   }
 
   // ---------------- geometry ----------------
-  static dir(map, e) {
-    const x = e.x + e.w / 2 - map.w / 2, y = map.h / 2 - (e.y + e.h / 2), l = Math.hypot(x, y) || 1;
-    return [x / l, y / l];
-  }
+  // from a point on the grid (see grid.js) to the Sun's own directions
+  static turn(u) { return [u[0], u[2], -u[1]]; }
+  static dir(map, e) { return Star.turn(map.middle(e)); }
   // average direction over every copy of an engine
   static aim(map, e) {
     const L = Fields.spots(e);
     if (!L) return Star.dir(map, e);
-    const o = [0, 0];
-    for (const c of L) { const d = Star.dir(map, { x: e.x + c[0], y: e.y + c[1], w: e.w, h: e.h }); o[0] += d[0] / L.length; o[1] += d[1] / L.length; }
+    const o = [0, 0, 0];
+    for (const c of L) { const d = Star.dir(map, { x: e.x + c[0], y: e.y + c[1], w: e.w, h: e.h }); for (const k of [0, 1, 2]) o[k] += d[k] / L.length; }
     return o;
   }
-  static inPlane(map, cx, cy) {
-    const x = Math.abs(cx - map.w / 2), y = Math.abs(cy - map.h / 2);
-    return Math.atan2(y, x) * 180 / Math.PI < STAR.BAND;
-  }
+  static inPlane(map, e) { return Math.asin(Math.min(1, Math.abs(Star.dir(map, e)[1]))) * 180 / Math.PI < STAR.BAND; }
 
   // ---------------- physics ----------------
   coverage() { return Math.min(1, this.swarm / STAR.FULL); }
-  accel() { return Math.hypot(this.push[0], this.push[1]) / this.mass; }
-  moved() { return Math.hypot(this.pos[0], this.pos[1]); }
-  speed() { return Math.hypot(this.vel[0], this.vel[1]); }
-  blastPos() { return [Math.sin(this.blastAngle) * this.blast, Math.cos(this.blastAngle) * this.blast]; }
-  gap(pos) { const b = this.blastPos(), p = pos || this.pos; return Math.hypot(b[0] - p[0], b[1] - p[1]) / PHYS.PC; }
+  accel() { return Math.hypot(...this.push) / this.mass; }
+  moved() { return Math.hypot(...this.pos); }
+  speed() { return Math.hypot(...this.vel); }
+  blastPos() { return [Math.sin(this.blastAngle) * this.blast, Math.cos(this.blastAngle) * this.blast, 0]; }
+  gap(pos) { const b = this.blastPos(), p = pos || this.pos; return Math.hypot(b[0] - p[0], b[1] - p[1], b[2] - (p[2] || 0)) / PHYS.PC; }
   yearsLeft() { return this.deadline - this.sim.time * YEARS_PER_SEC; }
 
   static jetForce(units, v) { return units * STAR.UNIT * v; }
@@ -64,8 +62,8 @@ class Star {
     const n = steps || 1, dt = seconds / n;
     for (let i = 0; i < n; i++) {
       const m = this.mass - massFlow * dt / 2;
-      for (const k of [0, 1]) {
-        const a = force[k] / m;
+      for (const k of [0, 1, 2]) {
+        const a = (force[k] || 0) / m;
         this.pos[k] += this.vel[k] * dt + a * dt * dt / 2;
         this.vel[k] += a * dt;
       }
@@ -104,16 +102,16 @@ class Star {
   tick() {
     const sim = this.sim, years = TICK * YEARS_PER_SEC;
     this.swarm -= this.swarm * years / (STAR.SWARM_LIFE * sim.param('swarmLife'));
-    const map = sim.maps.sun, F = [0, 0];
+    const map = sim.maps.sun, F = [0, 0, 0];
     let jets = 0, flow = 0;
     if (map) for (const e of map.engines || []) {
       const f = this.forceOf(e);
       if (!f) continue;
       const d = Star.aim(map, e), s = e.d.pull ? 1 : -1;
-      F[0] += d[0] * f * s; F[1] += d[1] * f * s;
+      for (const k of [0, 1, 2]) F[k] += d[k] * f * s;
       if (e.d.jet) { jets += e.mult; flow += e.flow * e.mult; }
     }
-    for (const k of [0, 1]) this.push[k] += (F[k] - this.push[k]) * 0.1;
+    for (const k of [0, 1, 2]) this.push[k] += (F[k] - this.push[k]) * 0.1;
     this.jets = jets; this.flow += (flow - this.flow) * 0.1;
     this.coast(F, TICK_SECONDS, flow * STAR.UNIT);
     if (!this.nova && sim.time * YEARS_PER_SEC >= this.deadline) this.explode();

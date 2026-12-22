@@ -6,10 +6,12 @@ const Bot = {
     const [w, h] = m.size(type, 0), g = gap === undefined ? 1 : gap;
     for (let r = 0; r < 60; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
       if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
-      const px = Math.round(x) + i, py = Math.round(y) + j;
+      const y0 = Math.max(0, Math.min(m.h - 1, Math.round(y))), py = y0 + j;
+      if (!m.inb(0, py)) continue;
+      const px = m.grid.across(Math.round(x), y0, py) + i;
       if (m.blocked(type, px, py, 0)) continue;
       let ok = true;
-      for (let b = py - g; b < py + h + g && ok; b++) for (let a = px - g; a < px + w + g; a++) if (!m.inb(a, b) || m.occ[m.ix(a, b)]) { ok = false; break; }
+      for (let b = py - g; b < py + h + g && ok; b++) for (let a = px - g; a < px + w + g; a++) if (!m.inb(a, b) || m.occ[m.ix(m.grid.across(a, py, b), b)]) { ok = false; break; }
       if (ok) return [px, py];
     }
     return null;
@@ -26,17 +28,23 @@ const Bot = {
     const m = s.maps[map];
     x = x === undefined ? m.landing.x : x; y = y === undefined ? m.landing.y : y;
     let best = null, bs = -1e9;
-    for (let j = 2; j < m.h - 5; j++) for (let i = 2; i < m.w - 5; i++) {
-      if (m.dep[m.ix(i + 1, j + 1)] !== ITEM_IX[item] + 1) continue;
-      const d = U.dist(i, j, x, y);
-      if (d > 220 || -d < bs - 40) continue;
-      if (m.blocked(type, i, j, 0)) continue;
-      const yv = m.yieldAt(type, i, j, 0);
-      const sc = yv.item === item ? Math.min(1.4, yv.factor) * 25 - d : -1e9;
-      if (sc > bs) { bs = sc; best = [i, j]; }
+    for (const far of [45, 90, 220]) {
+      if (best) break;
+      m.each(m.grid.unit(x, y), far, (i, j, d) => {
+        if (m.dep[m.ix(i, j)] !== ITEM_IX[item] + 1 || -d < bs - 40) return;
+        i--; j--;
+        if (m.blocked(type, i, j, 0)) return;
+        const yv = m.yieldAt(type, i, j, 0), sc = yv.item === item ? Math.min(1.4, yv.factor) * 25 - d : -1e9;
+        if (sc > bs) { bs = sc; best = [i, j]; }
+      });
     }
     if (!best) throw new Error('no ' + item);
     return s.place(map, type, best[0], best[1], 0);
+  },
+  // the point some tiles from one building towards another
+  toward(m, a, b, tiles) {
+    const d = m.dist(a, b) || 1, t = Math.min(1, tiles / d);
+    return m.grid.locate([0, 1, 2].map(k => a.u[k] + (b.u[k] - a.u[k]) * t));
   },
   join(s, map, a, b, opt) {
     const r = s.connect(map, a.id ? { m: a.id } : a, b.id ? { m: b.id } : b, opt);
@@ -45,13 +53,13 @@ const Bot = {
   },
   // a chain of pylons so that a building has power
   wire(s, map, e) {
-    const m = s.maps[map], cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+    const m = s.maps[map];
     for (let guard = 0; guard < 40; guard++) {
       if (Network.poweredAt(m, e.x, e.y, e.w, e.h)) return;
       let q = null, bd = 1e9;
-      for (const p of m.ents.values()) if (p.d.reach) { const d = U.dist(p.x + p.w / 2, p.y + p.h / 2, cx, cy); if (d < bd) { bd = d; q = p; } }
-      const step = Math.min(bd, q.type === 'hub' ? 13 : 15), px = q.x + q.w / 2, py = q.y + q.h / 2;
-      this.put(s, map, 'pylon', px + (cx - px) / bd * step, py + (cy - py) / bd * step, { gap: 0 });
+      for (const p of m.ents.values()) if (p.d.reach) { const d = m.dist(p, e); if (d < bd) { bd = d; q = p; } }
+      const [x, y] = this.toward(m, q, e, Math.min(bd, q.type === 'hub' ? 13 : 15));
+      this.put(s, map, 'pylon', x, y, { gap: 0 });
     }
     throw new Error('cannot wire ' + e.type);
   },

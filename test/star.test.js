@@ -5,7 +5,8 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= Math.abs(b) * tol
 
 const SUN = `
   const s = new Sim({ seed: 3, start: 'sun', creative: true }), m = s.maps.sun, st = s.star;
-  const C = m.w / 2;
+  // column 0 of row H stands over the north pole; half the way round is the south pole
+  const C = 0, H = m.h / 2 - 40, S = m.grid.n / 2;
   const at = (t, x, y, o) => { const e = s.place('sun', t, x, y, 0, o); if (e.err) throw new Error(t + ' ' + e.err); return e; };
 `;
 
@@ -33,9 +34,9 @@ test('engines push the way they should, add up, and cancel', () => {
   run(SUN);
   const r = run(`
     const f = (e) => { e.flow = 100; const d = Star.dir(m, e), k = st.forceOf(e) * (e.d.pull ? 1 : -1); return [d[0] * k, d[1] * k]; };
-    const n = at('twinjet', C - 3, 20), so = at('twinjet', C - 3, m.h - 20 - 7), e2 = at('polarjet', C - 60, 40);
-    const mi = at('mirror', C - 3, 60, {}); mi.data = { foil: 1000 };
-    const bad = s.place('sun', 'twinjet', 20, C - 4, 0).err;
+    const n = at('twinjet', C - 3, H + 37), so = at('twinjet', S - 3, H + 37), e2 = at('polarjet', C - 60, H + 40);
+    const mi = at('mirror', C - 3, H + 60, {}); mi.data = { foil: 1000 };
+    const bad = s.place('sun', 'twinjet', S / 2 - 3, H + 20, 0).err;
     const a = f(n), b = f(so), c = f(mi);
     m.engines = [n, so]; Network.rebuild(s, m); n.flow = so.flow = 100; st.pos = [0, 0]; st.vel = [0, 0];
     const F = [a[0] + b[0], a[1] + b[1]];
@@ -60,9 +61,9 @@ test('a polar jet runs on swarm light alone', () => {
   run(SUN); run(RIG);
   const r = run(`
     st.swarm = STAR.FULL * 0.5;
-    const jet = at('polarjet', C - 2, 40, { tier: 2 }), it = at('intake', C - 3, 60, { tier: 2 });
-    const rc = []; for (let i = 0; i < 1; i++) rc.push(at('sreceiver', C + 10, 50 + i * 6, { tier: 3 }));
-    at('sradiator', C + 4, 44, { tier: 2 });
+    const jet = at('polarjet', C - 2, H + 40, { tier: 2 }), it = at('intake', C - 3, H + 60, { tier: 2 });
+    const rc = []; for (let i = 0; i < 1; i++) rc.push(at('sreceiver', C + 10, H + 50 + i * 6, { tier: 3 }));
+    at('sradiator', C + 4, H + 44, { tier: 2 });
     [jet, it, ...rc].forEach(wire);
     J(it, jet);
     feedHub({ parts: 5, sc: 5 });
@@ -77,10 +78,10 @@ test('a fusion engine lifts its own fuel and outgrows the sunlight it started wi
   run(SUN); run(RIG);
   const r = run(`
     st.swarm = STAR.FULL * 0.02;
-    const jet = at('twinjet', C - 3, 20, { tier: 2 }), it = at('intake', C - 3, 60, { tier: 2 }), it2 = at('intake', C + 14, 50, { tier: 2 });
-    const sp = at('separator', C + 24, 40, { tier: 2, recipe: 'separation' }), re = at('sreactor', C + 32, 38, { tier: 2 }), rc = at('sreceiver', C - 20, 40, { tier: 2 });
+    const jet = at('twinjet', C - 3, H + 20, { tier: 2 }), it = at('intake', C - 3, H + 60, { tier: 2 }), it2 = at('intake', C + 14, H + 50, { tier: 2 });
+    const sp = at('separator', C + 24, H + 40, { tier: 2, recipe: 'separation' }), re = at('sreactor', C + 32, H + 38, { tier: 2 }), rc = at('sreceiver', C - 20, H + 40, { tier: 2 });
     jet.data = { v: 0.5 }; s.refresh(jet);
-    at('sradiator', C + 38, 46, { tier: 3 }); at('sradiator', C + 6, 20, { tier: 3 });
+    at('sradiator', C + 38, H + 46, { tier: 3 }); at('sradiator', C + 6, H + 20, { tier: 3 });
     [jet, it, it2, sp, re, rc].forEach(wire);
     J(it, jet); J(it2, sp); J(sp, re); J(sp, jet);
     feedHub({ parts: 8, sc: 8, cores: 1 });
@@ -97,7 +98,7 @@ test('burn time finds the same thrust as a long stretch of build time', () => {
   const r = run(`
     // a swarm kept up by launches at a fixed rate, and engines on short rations
     st.swarm = 0;
-    const jet = at('polarjet', C - 2, 40, { tier: 2 }), it = at('intake', C - 3, 60, { tier: 2 }), rc = at('sreceiver', C + 10, 50, { tier: 3 }), mi = at('mirror', C - 3, m.h - 60);
+    const jet = at('polarjet', C - 2, H + 40, { tier: 2 }), it = at('intake', C - 3, H + 60, { tier: 2 }), rc = at('sreceiver', C + 10, H + 50, { tier: 3 }), mi = at('mirror', S - 3, H + 60);
     [jet, it, rc].forEach(wire); J(it, jet);
     const LR = 0.02; // collectors a second: about a twentieth of what is needed for full thrust
     const patch = (q) => { const t = q.tick.bind(q), M = () => q.maps.sun; q.tick = () => { q.star.swarm += LR * TICK; q.star.launched += LR * TICK; for (const k of ['parts', 'sc']) M().stock[k] += 0.05 * TICK; const u = q.maps.sun.ents.get(mi.id); u.inb.foil = Math.min(40, (u.inb.foil || 0) + 0.1 * TICK); t(); }; };
@@ -139,7 +140,7 @@ test('a star tug pulls the Sun towards itself, but only as hard as its ballast a
   run(SUN); run(RIG);
   const r = run(`
     st.swarm = STAR.FULL; s.opts.noHeat = true;
-    const tug = at('startug', C - 3, 20), it = at('intake', C - 3, 60), rc = at('sreceiver', C + 10, 40, { tier: 3 });
+    const tug = at('startug', C - 3, H + 20), it = at('intake', C - 3, H + 60), rc = at('sreceiver', C + 10, H + 40, { tier: 3 });
     [tug, it, rc].forEach(wire); J(it, tug);
     feedHub({ parts: 5, sc: 5 });
     s.run(30); const none = [tug.flow, tug.st, tug.why];

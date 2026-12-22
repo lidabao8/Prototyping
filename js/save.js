@@ -3,7 +3,7 @@
 // Versioned saves. Terrain comes back from the seed; everything else is stored
 // exactly, so a loaded game carries on step for step like the one that was saved.
 
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;   // 1 was the flat game
 
 const Save = {
   // plain fields copied both ways
@@ -42,7 +42,7 @@ const Save = {
       }
       for (const s of m.segs.values()) {
         this.settle(s);
-        const q = { id: s.id, k: s.kind === 'pipe' ? 1 : 0, t: s.tier, p: this.packPath(s.path), f: s.from, o: s.to };
+        const q = { id: s.id, k: s.kind === 'pipe' ? 1 : 0, t: s.tier, p: this.packPath(s.path, m.grid), f: s.from, o: s.to };
         if (!s.built) q.plan = s.paid; if (s.upTo) { q.u = s.upTo; q.up = s.upPaid; }
         if (s.n) { q.i = []; for (let i = 0; i < s.n; i++) { const a = (s.head + i) % s.cap; q.i.push(s.gap[a], s.typ[a], s.cnt[a]); } }
         for (const k of ['rt', 'stray', 'flow', 'moved']) if (s[k]) q[k] = s[k];
@@ -65,26 +65,36 @@ const Save = {
     s.sum = sum; s.jam = 1;
   },
 
-  // paths as a start and runs of steps: "120,44,r5d3"
-  packPath(p) {
+  // Paths as a start and runs of steps: "120,44,r5d3". Where a step to the next
+  // row could go two ways, at a shift line, D and U stand for the second.
+  packPath(p, g) {
     if (!p.length) return '';
     let o = p[0][0] + ',' + p[0][1] + ',', run = 0, last = '';
     for (let i = 1; i <= p.length; i++) {
-      const c = i < p.length ? (p[i][0] > p[i - 1][0] ? 'r' : p[i][0] < p[i - 1][0] ? 'l' : p[i][1] > p[i - 1][1] ? 'd' : 'u') : '';
+      let c = '';
+      if (i < p.length) {
+        const [x, y] = p[i - 1], [nx, ny] = p[i];
+        if (ny === y) c = g.wrap(x + 1, y) === nx ? 'r' : 'l'; else { const k = g.next(x, y, ny - y).indexOf(nx); c = ny > y ? 'dDs'[k] : 'uUw'[k]; }
+      }
       if (c === last) run++; else { if (last) o += last + run; last = c; run = 1; }
     }
     return o;
   },
-  unpackPath(t) {
+  unpackPath(t, g) {
     if (!t) return [];
     const [x0, y0, runs] = t.split(','), p = [[+x0, +y0]];
     let x = +x0, y = +y0;
-    for (const m of (runs || '').matchAll(/([rlud])(\d+)/g)) for (let i = 0; i < +m[2]; i++) { if (m[1] === 'r') x++; else if (m[1] === 'l') x--; else if (m[1] === 'd') y++; else y--; p.push([x, y]); }
+    for (const m of (runs || '').matchAll(/([rldusDUw])(\d+)/g)) for (let i = 0; i < +m[2]; i++) {
+      if (m[1] === 'r') x = g.wrap(x + 1, y); else if (m[1] === 'l') x = g.wrap(x - 1, y);
+      else { const k = 'dDs'.indexOf(m[1]), dy = k >= 0 ? 1 : -1; x = g.next(x, y, dy)[k >= 0 ? k : 'uUw'.indexOf(m[1])]; y += dy; }
+      p.push([x, y]);
+    }
     return p;
   },
 
   unpack(o, like) {
     if (!o || !o.v || !o.maps) throw new Error('This is not a Long Burn save');
+    if (o.v < 2) throw new Error('This save is from the flat version of the game. Its maps do not exist any more');
     if (o.v > SAVE_VERSION) throw new Error('This save is from a newer version of the game');
     const sim = new Sim(Object.assign({}, o.opts, { bare: true }));
     if (like) sim.like = like;
@@ -105,6 +115,7 @@ const Save = {
         const e = { id: q.id, type: q.t, d, map: m, x: q.x, y: q.y, w: bw, h: bh, rot: q.rot || 0, tier: q.tier || 1,
           clock: 1, recipe: null, built: true, paid: {}, bt: 0, inb: {}, outb: {}, prog: 0, active: false, draw: 0, out: 0, speed: 0, util: 0, st: '', why: '',
           ins: [], outs: [], rr: 0, rrItem: 0, mult: 1, cooling: 1, cond: 1, fed: 1, flow: 0, lack: '', net: null, on: true };
+        e.u = m.middle(e);
         if (d.slots) e.slots = [];
         if (d.slots || q.t === 'hub') { e.transit = {}; e.coming = {}; e.away = 0; e.waits = {}; }
         for (const k of this.ENT) if (q[k] !== undefined) e[k] = q[k];
@@ -119,8 +130,8 @@ const Save = {
       m.hub = w.hub ? m.ents.get(w.hub) || null : null;
       for (const j of w.juncs) m.juncs.set(j[0], { id: j[0], x: j[1], y: j[2], kind: j[3] ? 'pipe' : 'belt', ins: j[4], outs: j[5], rr: j[6], turn: j[7], prioIn: j[8], prioOut: j[9] });
       for (const q of w.segs) {
-        const s = new Seg(q.id, q.k ? 'pipe' : 'belt', q.t, this.unpackPath(q.p), q.f, q.o);
-        s.shape(q.f && q.f.m ? m.ents.get(q.f.m) : null, q.o && q.o.m ? m.ents.get(q.o.m) : null);
+        const s = new Seg(q.id, q.k ? 'pipe' : 'belt', q.t, this.unpackPath(q.p, m.grid), q.f, q.o);
+        s.measure();
         s.alloc();
         s.built = q.plan === undefined; s.paid = s.built ? 1 : q.plan;
         if (q.u) { s.upTo = q.u; s.upPaid = q.up || 0; }
@@ -151,7 +162,7 @@ const Save = {
   parse(t) { return this.unpack(JSON.parse(t)); },
 
   // ---------------- browser storage ----------------
-  KEY: 'longburn.save',
+  KEY: 'longburn.save.3d',
   store(sim) {
     try { localStorage.setItem(this.KEY, this.text(sim)); return null; } catch (e) { return 'The browser would not store the save. Use Export to keep a file.'; }
   },

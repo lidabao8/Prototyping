@@ -59,23 +59,28 @@ const Blueprint = {
   },
 
   // ---------------- copying ----------------
-  // everything inside a tile rectangle, moved to start at 0, 0
+  // everything inside a box, moved to start at 0, 0
   capture(map, x0, y0, x1, y1) {
-    const inside = (x, y) => x >= x0 && y >= y0 && x <= x1 && y <= y1;
+    const box = Box.of(map, x0, y0, x1, y1);
     const ents = [], ids = new Set();
     for (const e of map.ents.values()) {
       if (e.type === map.def.hubType || e.type === 'hub') continue;
-      if (inside(e.x, e.y) && inside(e.x + e.w - 1, e.y + e.h - 1)) { ents.push(this.ent(e)); ids.add(e.id); }
+      if (box.holds(e.x, e.y, e.w, e.h)) { ents.push(this.ent(e)); ids.add(e.id); }
     }
     const lines = [];
     for (const s of map.segs.values()) {
-      if (!s.path.every(p => inside(p[0], p[1]))) continue;
+      if (!s.path.every(p => box.has(p[0], p[1]))) continue;
       const l = this.line(map, s);
       if (l.from && l.from.m && !ids.has(l.from.m)) l.from = null;
       if (l.to && l.to.m && !ids.has(l.to.m)) l.to = null;
       if (!s.path.length && !(l.from && l.to)) continue;
       lines.push(l);
     }
+    if (!ents.length) return null;
+    // columns are counted from the meridian through the first building
+    const g = map.grid, r = ents[0], far = (x, y) => r.x + g.delta(x - g.across(r.x, r.y, y), y), mv = (q) => q && !q.m ? Object.assign({}, q, { x: far(q.x, q.y) }) : q;
+    for (const e of ents) if (e !== r) e.x = far(e.x, e.y);
+    for (const l of lines) { l.path = l.path.map(p => [far(p[0], p[1]), p[1]]); l.from = mv(l.from); l.to = mv(l.to); }
     return this.shift({ ents, lines, kind: map.def.kind || 'surface' });
   },
 
@@ -115,11 +120,14 @@ const Blueprint = {
     return c;
   },
 
+  // the tile dx, dy into a blueprint laid down at x, y
+  spot(map, x, y, dx, dy) { const q = Math.max(0, Math.min(map.h - 1, y + dy)), r = Math.max(0, Math.min(map.h - 1, y)); return [map.grid.across(x, r, q) + dx, y + dy]; },
+
   // reasons each building would not fit, by index
   conflicts(sim, map, bp, x, y) {
     const out = {};
     bp.ents.forEach((e, i) => {
-      const why = map.blocked(e.type, x + e.x, y + e.y, e.rot || 0) || (sim.unlockedMachine(e.type) ? null : 'Not researched yet');
+      const p = this.spot(map, x, y, e.x, e.y), why = map.blocked(e.type, p[0], p[1], e.rot || 0) || (sim.unlockedMachine(e.type) ? null : 'Not researched yet');
       if (why) out[i] = why;
     });
     return out;
@@ -129,14 +137,21 @@ const Blueprint = {
   place(sim, map, bp, x, y) {
     const ids = {}, made = [];
     for (const e of bp.ents) {
-      if (map.blocked(e.type, x + e.x, y + e.y, e.rot || 0)) continue;
-      const r = sim.place(map.id, e.type, x + e.x, y + e.y, e.rot || 0, Object.assign({}, e, { id: 0, name: '', tier: Math.min(e.tier || 1, sim.opts.creative ? 3 : sim.tierMax) }));
+      const p = this.spot(map, x, y, e.x, e.y);
+      if (map.blocked(e.type, p[0], p[1], e.rot || 0)) continue;
+      const r = sim.place(map.id, e.type, p[0], p[1], e.rot || 0, Object.assign({}, e, { id: 0, name: '', tier: Math.min(e.tier || 1, sim.opts.creative ? 3 : sim.tierMax) }));
       if (!r.err) { ids[e.id] = r.id; made.push(r); }
     }
-    const mv = (q) => !q ? null : q.m ? { m: ids[q.m] } : Object.assign({}, q, { x: q.x + x, y: q.y + y });
+    const g = map.grid, at = (i, j) => { const p = this.spot(map, x, y, i, j); return map.inb(p[0], p[1]) ? [g.wrap(p[0], p[1]), p[1]] : p; };
+    const mv = (q) => { if (!q) return null; if (q.m) return { m: ids[q.m] }; const p = at(q.x, q.y); return Object.assign({}, q, { x: p[0], y: p[1] }); };
     for (const l of bp.lines) {
       if ((l.from && l.from.m && !ids[l.from.m]) || (l.to && l.to.m && !ids[l.to.m])) continue;
-      const path = l.path.map(p => [p[0] + x, p[1] + y]);
+      const path = l.path.map(p => at(p[0], p[1]));
+      // over a shift line the tiles may no longer meet, so such a line finds its own way
+      if (path.some((p, i) => i && !(map.inb(p[0], p[1]) && map.inb(path[i - 1][0], path[i - 1][1]) && g.adjacent(path[i - 1], p)))) {
+        if (l.from && l.from.m && l.to && l.to.m) sim.connect(map.id, { m: ids[l.from.m] }, { m: ids[l.to.m] }, { kind: l.kind, tier: l.tier });
+        continue;
+      }
       if (path.some(p => !map.inb(p[0], p[1]) || map.terrain[map.ix(p[0], p[1])] || map.occ[map.ix(p[0], p[1])])) continue;
       this.addLine(sim, map, { kind: l.kind, tier: l.tier, path, from: mv(l.from), to: mv(l.to) });
     }

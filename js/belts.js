@@ -19,44 +19,16 @@ class Seg {
     this.n = 0; this.head = 0; this.sum = 0; this.jam = 1;
     this.wants = 0; this.carries = 0; this.lock = 0; this.need = null; this.sent = null;
     this.stray = 0; this.flow = 0; this.moved = 0;
-    this.pts = null; this.len = 0;
+    this.len = 0;
   }
 
   spec() { return BELTS[this.kind][this.tier]; }
 
-  // corner points and total length, given the buildings at each end
-  shape(a, b) {
-    const pts = [], p = this.path;
-    if (!p.length) {
-      // two buildings standing side by side
-      const x0 = Math.max(a.x, b.x), x1 = Math.min(a.x + a.w, b.x + b.w);
-      const y0 = Math.max(a.y, b.y), y1 = Math.min(a.y + a.h, b.y + b.h);
-      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-      const hor = x0 === x1, s = hor ? Math.sign(b.x - a.x) : Math.sign(b.y - a.y);
-      this.pts = hor ? [[cx - 0.4 * s, cy], [cx + 0.4 * s, cy]] : [[cx, cy - 0.4 * s], [cx, cy + 0.4 * s]];
-      this.len = 0.8;
-      return;
-    }
-    const edge = (e, t) => {
-      let x = t[0] + 0.5, y = t[1] + 0.5;
-      if (t[0] < e.x) x += 0.5; else if (t[0] >= e.x + e.w) x -= 0.5; else if (t[1] < e.y) y += 0.5; else y -= 0.5;
-      return [x, y];
-    };
-    if (a) pts.push(edge(a, p[0]));
-    for (const t of p) pts.push([t[0] + 0.5, t[1] + 0.5]);
-    if (b) pts.push(edge(b, p[p.length - 1]));
-    // keep only corners
-    const out = [pts[0]];
-    for (let i = 1; i < pts.length - 1; i++) {
-      const q = out[out.length - 1], c = pts[i], r = pts[i + 1];
-      if ((q[0] === c[0] && c[0] === r[0]) || (q[1] === c[1] && c[1] === r[1])) continue;
-      out.push(c);
-    }
-    out.push(pts[pts.length - 1]);
-    this.pts = out;
-    let L = 0;
-    for (let i = 1; i < out.length; i++) L += Math.abs(out[i][0] - out[i - 1][0]) + Math.abs(out[i][1] - out[i - 1][1]);
-    this.len = L;
+  // Length in tiles: from the edge of the building at each end, through the middle
+  // of every tile. Two buildings standing side by side pass goods straight over.
+  measure() {
+    const n = this.path.length;
+    this.len = n ? n - 1 + (this.from && this.from.m ? 0.5 : 0) + (this.to && this.to.m ? 0.5 : 0) : 0.8;
   }
 
   alloc() {
@@ -173,25 +145,12 @@ class Seg {
     for (const k of Object.keys(c)) o[k] = c[k] * this.len;
     return o;
   }
-
-  // point at a distance from the start
-  at(d) {
-    const p = this.pts;
-    for (let i = 1; i < p.length; i++) {
-      const dx = p[i][0] - p[i - 1][0], dy = p[i][1] - p[i - 1][1], l = Math.abs(dx) + Math.abs(dy);
-      if (d <= l || i === p.length - 1) { const t = l ? Math.min(1, d / l) : 0; return [p[i - 1][0] + dx * t, p[i - 1][1] + dy * t]; }
-      d -= l;
-    }
-    return p[0];
-  }
 }
 
 const Belts = {
   // ---------------- topology edits ----------------
   attach(sim, map, seg) {
-    const a = seg.from && seg.from.m ? map.ents.get(seg.from.m) : null;
-    const b = seg.to && seg.to.m ? map.ents.get(seg.to.m) : null;
-    seg.shape(a, b);
+    seg.measure();
     if (!seg.gap) seg.alloc();
     map.segs.set(seg.id, seg);
     for (const [x, y] of seg.path) map.lines[map.ix(x, y)]++;

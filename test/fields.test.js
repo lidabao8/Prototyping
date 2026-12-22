@@ -11,13 +11,14 @@ const BLOCK = `
     for (const k of Object.keys(TECHS)) s.techs[k] = true;
     s.applyTechs();
     for (const k of ITEM_KEYS) m.stock[k] = 1000;
+    m.terrain.fill(0); m.dep.fill(0);
     return s;
   };
   // a clear rectangle near the hub for a grid of blocks
   const room = (m, w, h) => {
     for (let r = 8; r < 120; r++) for (let a = 0; a < 40; a++) {
       const x = Math.round(m.landing.x + Math.cos(a / 6.4) * r), y = Math.round(m.landing.y + Math.sin(a / 6.4) * r);
-      let ok = true;
+      let ok = m.grid.whole(y, h);
       for (let j = y; j < y + h && ok; j++) for (let i = x; i < x + w; i++) if (!m.inb(i, j) || m.terrain[m.ix(i, j)] || m.occ[m.ix(i, j)] || m.dep[m.ix(i, j)]) { ok = false; break; }
       if (ok) return [x, y];
     }

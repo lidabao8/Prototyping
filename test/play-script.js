@@ -37,7 +37,7 @@ function play(route, log, stop) {
   // ---- Mercury: sunlight and metal
   const Q = 'mercury';
   for (const k of Object.keys(SITE_KIT.cost)) p.until('goods for a hub: ' + k, () => m.stock[k] >= SITE_KIT.cost[k] + 20);
-  const x = s.expedition(Q, WORLDS.mercury.start[0], WORLDS.mercury.start[1]);
+  const land = s.addMap(Q).landing, x = s.expedition(Q, land.x, land.y);
   if (x.err) throw new Error(x.err);
   p.until('landed on Mercury', () => p.map(Q).hub);
   const q = p.map(Q), qh = q.hub, r = s.planLink('rocket', pad, qh);
@@ -74,7 +74,7 @@ function play(route, log, stop) {
   const S = 'sun', qpad = Bot.put(s, Q, 'pad', qh.x + 14, qh.y - 12, { gap: 2 }), drv = Bot.put(s, Q, 'driver', qh.x - 18, qh.y + 4, { gap: 2, slots: [] });
   Bot.wire(s, Q, qpad); Bot.wire(s, Q, drv); p.settle('a pad and a mass driver', Q);
   for (const k of Object.keys(SITE_KIT.cost)) p.until('goods for the Sun: ' + k, () => q.stock[k] >= SITE_KIT.cost[k] + 20);
-  const y = s.expedition(S, 172, 60); if (y.err) throw new Error(y.err);
+  const y = s.expedition(S, s.addMap(S).landing.x, s.addMap(S).landing.y); if (y.err) throw new Error(y.err);
   p.until('a hub at the Sun', () => p.map(S).hub);
   const sun = p.map(S), sh = sun.hub, cat = Bot.put(s, S, 'catcher', sh.x + 8, sh.y, { slots: [] }); Bot.wire(s, S, cat);
   p.settle('a catcher', S);
@@ -112,7 +112,7 @@ function third(p, Q) {
 
 // jets over the north pole, each with its own intake
 function polar(p, c) {
-  const s = p.s, { Q, S, q, sun, sh } = c, C = sun.w / 2;
+  const s = p.s, { Q, S, q, sun, sh } = c, C = 0, H = sun.h / 2 - 34;
   p.learn(['lifting', 'nozzles']);
   more(p, c);
   p.learn(['swarmlife', 'mk3', 'belts3'], 6000);
@@ -122,10 +122,10 @@ function polar(p, c) {
   s.upgrade(c.drv, 2); s.upgrade(c.cat, 2);
   const jets = [], pairs = 7;
   for (const k of ['parts', 'sc']) sun.keep[k] = 2000;
-  for (let i = 0; i < 9; i++) Bot.wire(s, S, Bot.put(s, S, 'sreceiver', C + 40, 30, { tier: 3 }));
+  for (let i = 0; i < 9; i++) Bot.wire(s, S, Bot.put(s, S, 'sreceiver', C + 40, H + 30, { tier: 3 }));
   p.settle('stellar receivers', S, 9000);
   for (let i = 0; i < pairs; i++) {
-    const j = Bot.put(s, S, 'polarjet', C - 40 + i * 14, 24, { tier: 3, gap: 2 }), t = Bot.put(s, S, 'intake', j.x, j.y + 14, { tier: 3, gap: 2 });
+    const j = Bot.put(s, S, 'polarjet', C - 40 + i * 14, H + 24, { tier: 3, gap: 2 }), t = Bot.put(s, S, 'intake', j.x, j.y + 14, { tier: 3, gap: 2 });
     Bot.join(s, S, t, j, { tier: 3 }); Bot.wire(s, S, j); Bot.wire(s, S, t);
     for (const y of [4, 11]) Bot.put(s, S, 'sradiator', j.x + 6, j.y + y, { tier: 2, gap: 0 });
     p.settle('jet ' + (i + 1), S, 9000); jets.push(j);
@@ -155,7 +155,7 @@ function burn(p, c) {
 
 // twin-jet engines on their own helium
 function fusion(p, c) {
-  const s = p.s, { Q, S, E, sun } = c, C = sun.w / 2;
+  const s = p.s, { Q, S, E, sun } = c, C = 0, H = sun.h / 2 - 34;
   p.learn(['fusion', 'lifting']);
   more(p, c);
   p.learn(['swarmlife', 'mk3', 'belts3'], 6000);
@@ -170,14 +170,14 @@ function fusion(p, c) {
   sun.keep.parts = 3000; sun.keep.sc = 3000; sun.keep.cores = 300;
   const put = (t, x, y, o) => { const e = Bot.put(s, S, t, x, y, Object.assign({ tier: 3, gap: 2 }, o)); if (e.d.power) Bot.wire(s, S, e); return e; };
   const pipe = (a, b) => Bot.join(s, S, a, b, { tier: 3, kind: 'pipe' });
-  put('sreceiver', C + 42, 30); put('sreceiver', C + 42, 38);
-  const re = put('sreactor', C + 30, 12), sp = put('separator', C + 22, 26, { recipe: 'separation' }), it = put('intake', C + 14, 36);
+  put('sreceiver', C + 42, H + 30); put('sreceiver', C + 42, H + 38);
+  const re = put('sreactor', C + 30, H + 12), sp = put('separator', C + 22, H + 26, { recipe: 'separation' }), it = put('intake', C + 14, H + 36);
   pipe(it, sp); pipe(sp, re); put('sradiator', re.x + 8, re.y, { gap: 0 });
   p.settle('the first reactor', S, 9000);
-  const re2 = put('sreactor', C - 40, 12), sp2 = put('separator', C - 28, 26, { recipe: 'separation' }), it2 = put('intake', C - 18, 36);
+  const re2 = put('sreactor', C - 40, H + 12), sp2 = put('separator', C - 28, H + 26, { recipe: 'separation' }), it2 = put('intake', C - 18, H + 36);
   pipe(it2, sp2); pipe(sp2, re2); put('sradiator', re2.x - 5, re2.y, { gap: 0 });
   for (let i = 0; i < 5; i++) {
-    const j = put('twinjet', C - 24 + i * 11, 10), t = put('intake', j.x, 24);
+    const j = put('twinjet', C - 24 + i * 11, H + 10), t = put('intake', j.x, H + 24);
     pipe(t, j); put('sradiator', j.x + 7, j.y + 8, { gap: 0 });
     p.settle('engine ' + (i + 1), S, 9000);
   }
