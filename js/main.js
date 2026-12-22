@@ -44,10 +44,11 @@ const App = {
 
   // ---------------- frame ----------------
   loop(t) {
-    const dt = Math.min(0.1, (t - this.last) / 1000 || 0);
+    // a frame is stamped when it was due, which can be before onClose() set the clock
+    const dt = U.clamp((t - this.last) / 1000 || 0, 0, 0.1);
     this.last = t;
+    requestAnimationFrame((q) => this.loop(q)); // first, so one bad frame cannot stop the game
     this.frame(dt);
-    requestAnimationFrame((q) => this.loop(q));
   },
 
   frame(dt) {
