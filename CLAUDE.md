@@ -17,7 +17,8 @@ The owner found the game too much like other factory games. The approved idea: f
 - Files are in `js/mercury/`; `CONTRACT.md` there says how they fit together. `rules.js` runs without a browser and holds all numbers. It uses its own style sheet, not `style.css`.
 - `test/mercury.test.js` includes `test/mercury-bot.js`, which plays a whole game (engine near day 920, Mercury gone near day 1070). Run it after any balance change.
 - One second is one day there, and `MIRROR_POWER` is a balance number: real mirrors would pay for themselves within hours.
-- Raise the `?v=` numbers in `mercury.html` when its scripts change.
+- Raise the `?v=` numbers in `mercury.html` when its scripts change. It shares `util`, `three`, `gfx/settings`, `camera`, `tex` and `post` with the full game.
+- `test/mercury-camera.test.js` drags the camera over rough ground and fails if the view shakes or tips.
 
 ### Known rough spots
 - The 3D picture was only checked in a software renderer, never in a real browser with a graphics card. Frame rate, loading time and sound there are unknown.
@@ -99,7 +100,7 @@ The owner did not choose these, so they are assumptions that can change: browser
 
 ## GitHub Pages
 - The game is published at https://lidabao8.github.io/longburn/ straight from the root of `main` (Settings > Pages > Deploy from a branch). There is no workflow or build. The owner plays only there, so never leave `main` half finished. `.nojekyll` makes GitHub copy the files unchanged.
-- Browsers may keep old scripts for about ten minutes after a push. `index.html` and `gallery.html` load every script with a number at the end (`?v=33`). Raise it in both files with every push to `main` that changes a script or the style, so that nobody gets a mix of old and new.
+- Browsers may keep old scripts for about ten minutes after a push. `index.html` and `gallery.html` load every script with a number at the end (`?v=34`). Raise it in both files with every push to `main` that changes a script or the style, so that nobody gets a mix of old and new.
 - It runs in a subfolder, so keep every path relative and match file name case exactly.
 - Every project on `lidabao8.github.io` shares one `localStorage`, so keep the `longburn.` prefix on every key.
 

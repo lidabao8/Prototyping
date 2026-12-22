@@ -189,18 +189,19 @@ class MercPlanet {
           for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
             ivec3 q = c + ivec3(i, j, k); vec3 a = h3(q + int(seed) * 97), b = h3(q + int(seed) * 97 + 411); vec3 m = vec3(q) + a; float l = length(m);
             if (b.x > keep || abs(l - f) > 0.5) continue;
-            float young = step(b.z, 0.16) * step(f, 40.0), R = mix(0.16, 0.62, b.y * b.y * b.y) * mix(1.0, 0.45, young), e = distance(p, m * f / l) / R;
+            float young = step(b.z, 0.10) * step(f, 40.0), R = mix(0.16, 0.62, b.y * b.y * b.y) * mix(1.0, 0.45, young), e = distance(p, m * f / l) / R;
             if (e * R > 1.0) continue;
             vec3 w = p - m * f / l; float wob = (vn(d * f * 2.2 + 7.0) - 0.5) * 0.24 + (vn(d * f * 6.0) - 0.5) * 0.1; e *= 1.0 + wob;
             float old = b.z, dep = R / f * mix(0.16, 0.05, old), floorr = -0.72, bowl = max(e * e * 1.25 - 1.0, floorr + 0.05 * e);
-            float h = e < 1.0 ? mix(bowl, 0.28, smoothstep(0.80, 1.0, e)) : 0.28 * exp(-(e - 1.0) * 3.2);
+            float h = e < 1.0 ? mix(bowl, 0.30, pow(clamp((e - 0.76) / 0.24, 0.0, 1.0), 1.7)) : 0.30 * exp(-(e - 1.0) * 4.6);
             h += (R > 0.42 ? 0.42 : 0.0) * exp(-e * e * 42.0);                      // middle peak
             h -= e < 1.0 ? 0.08 * smoothstep(0.62, 0.66, e) * (1.0 - smoothstep(0.76, 0.80, e)) : 0.0; // slumped steps
             o.x += h * dep * (1.0 - smoothstep(3.0, 3.6, e));
             // young ones throw bright rays
             if (young > 0.5) { vec3 n = m / l, tx = normalize(cross(n, vec3(0.31, 0.9, 0.2))), ty = cross(n, tx); float an = atan(dot(w, ty), dot(w, tx));
-              float ray = pow(vn(vec3(cos(an) * 5.5, sin(an) * 5.5, a.x * 40.0)), 3.0) * 2.4 + pow(vn(vec3(cos(an) * 14.0, sin(an) * 14.0, a.y * 40.0)), 4.0) * 1.6;
-              o.y += (0.6 + 2.0 * (0.16 - old)) * (exp(-max(0.0, e - 1.0) * 1.5) * 0.45 + ray * smoothstep(0.7, 1.3, e) * exp(-e * 0.30)) * (1.0 - smoothstep(0.55, 0.98, e * R)); }
+              an += (vn(d * f * 3.0) - 0.5) * 0.35; float ray = pow(vn(vec3(cos(an) * 7.0, sin(an) * 7.0, a.x * 40.0)), 4.0) * 2.0 + pow(vn(vec3(cos(an) * 21.0, sin(an) * 21.0, a.y * 40.0)), 5.0) * 2.2;
+              ray *= 0.35 + 1.1 * fb(d * f * 5.0);                                   // rays are broken up into patches
+              o.y += (0.45 + 3.0 * (0.10 - old)) * (exp(-max(0.0, e - 1.0) * 2.6) * 0.40 + ray * smoothstep(0.9, 1.4, e) * exp(-e * 0.34)) * (1.0 - smoothstep(0.45, 0.98, e * R)); }
             else o.y -= e < 0.75 ? 0.07 * (1.0 - e) : 0.0;
           }
           return o;
@@ -232,6 +233,26 @@ class MercPlanet {
       fragmentShader: `precision highp int; varying vec3 vP; uniform samplerCube tC; uniform sampler2D tSoil, tRock; uniform vec3 uSun; uniform float uTime, uHeat, uMetal, uMass, uPx; ${PLANET_NOISE} ${PLANET_MAPS} ${MercLight.GLSL}
         // a packed texture on three sides: x height, yz shade, w mask; bends the normal too
         vec4 tri(sampler2D t, vec3 p, vec3 w, inout vec3 b) { vec4 x = texture2D(t, p.zy), y = texture2D(t, p.xz), z = texture2D(t, p.xy); vec3 a = vec3(0.0, x.zy - 0.5), c = vec3(y.y - 0.5, 0.0, y.z - 0.5), e = vec3(z.yz - 0.5, 0.0); b += (a * w.x + c * w.y + e * w.z) * 2.0; return x * w.x + y * w.y + z * w.z; }
+#if RELIEF > 0
+        // small craters, one to a cell: how the ground leans, and how light it is
+        void pocks(vec3 d, float f, float keep, int seed, float k, inout vec3 lean, inout float tone) {
+          vec3 p = d * f; ivec3 c = ivec3(floor(p - 0.5));
+          for (int i = 0; i < 8; i++) { ivec3 q = c + ivec3(i & 1, (i >> 1) & 1, i >> 2); vec3 a = h3(q + seed); float l = length(vec3(q) + 0.3 + a * 0.4);
+            if (abs(l - f) > 0.5) continue; vec3 b = h3(q + seed + 411); if (b.x > keep) continue;
+            vec3 w = p - (vec3(q) + 0.3 + a * 0.4) * f / l; float R = mix(0.05, 0.27, b.y * b.y), r = length(w), e = r / R; if (e > 1.8) continue;
+            float dep = mix(0.60, 0.10, sqrt(b.z)); lean += w / max(r, 1e-5) * dep * k * (e < 1.0 ? 2.1 * e * e : -1.0 * exp(-(e - 1.0) * 3.5) * (1.0 - smoothstep(1.3, 1.8, e)));
+            tone += k * dep * (e < 1.0 ? -0.30 * (1.0 - e * e) : 0.0) + k * dep * 0.7 * exp(-abs(e - 1.0) * 7.0); }
+        }
+        // loose stones, each with its shadow; sd points along the ground to the Sun
+        void stones(vec3 d, float f, float keep, float k, vec3 sd, float len, inout vec3 lean, inout float tone, inout float dark) {
+          vec3 p = d * f; ivec3 c = ivec3(floor(p - 0.5));
+          for (int i = 0; i < 8; i++) { ivec3 q = c + ivec3(i & 1, (i >> 1) & 1, i >> 2) ; vec3 a = h3(q + 7001); float l = length(vec3(q) + 0.35 + a * 0.3);
+            if (abs(l - f) > 0.5) continue; vec3 b = h3(q + 9203); if (b.x > keep) continue;
+            vec3 w = p - (vec3(q) + 0.35 + a * 0.3) * f / l; float R = mix(0.03, 0.12, b.y * b.y * b.y), r = length(w) * (1.0 + 0.5 * (vn(p * 9.0) - 0.5)), e = r / R;
+            float in_ = (1.0 - smoothstep(0.86, 1.0, e)) * k; lean = mix(lean, -w / max(R, 1e-5) * 1.7, in_); tone += in_ * (0.10 + 0.35 * b.z);
+            float al = -dot(w, sd), L = min(R * len, 0.34); if (al > 0.0) dark = max(dark, k * (1.0 - in_) * step(al, L) * (1.0 - smoothstep(0.55, 1.0, length(w + sd * al) / (R * (1.0 - 0.55 * al / L))))); }
+        }
+        #endif
         vec3 fire(float t) { return vec3(1.0, 0.0, 0.0) * smoothstep(0.0, 0.5, t) * 0.9 + vec3(1.6, 0.52, 0.06) * smoothstep(0.25, 0.9, t) + vec3(1.3, 1.25, 0.65) * smoothstep(1.0, 2.1, t); }
         void main() {
           float R = length(vP); vec3 d = vP / R; vec2 uv = uvOf(d); vec4 A = texture2D(tA, uv), B = texture2D(tB, uv);
@@ -239,17 +260,18 @@ class MercPlanet {
           vec3 slope = A.xyz; float steep = length(slope) / max(r, 0.05), dist = length(cameraPosition - vP);
           // craters bend the light; the difference step grows with distance
           vec3 e1 = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(d, e1); float st = max(uPx * 1.5, dist * 0.000011);
-          vec4 C = textureCube(tC, d); float hx = textureCube(tC, d + e1 * st).r - textureCube(tC, d - e1 * st).r, hy = textureCube(tC, d + e2 * st).r - textureCube(tC, d - e2 * st).r;
+          vec4 C = textureCube(tC, d); vec4 h4 = vec4(textureCube(tC, d + e1 * st).r, textureCube(tC, d - e1 * st).r, textureCube(tC, d + e2 * st).r, textureCube(tC, d - e2 * st).r); float hx = h4.x - h4.y, hy = h4.z - h4.w, hsum = h4.x + h4.y + h4.z + h4.w;
           vec3 bump = (e1 * hx + e2 * hy) / (2.0 * st);
-          vec3 geo = normalize(d * r - slope), n = normalize(d * max(r, 0.05) - slope - bump * 1.35 * mix(0.16, 1.0, wild));
+          vec3 geo = normalize(d * r - slope), n = normalize(d * max(r, 0.05) - slope - bump * 1.75 * mix(0.16, 1.0, wild));
+          float ridge = clamp((C.r * 4.0 - hsum) / (st * 4.0) * 1.8, -0.55, 0.7) * wild;   // rims stand out, floors sink back
           // close ground
           vec3 w3 = pow(abs(geo), vec3(4.0)); w3 /= w3.x + w3.y + w3.z; vec3 bs = vec3(0.0), br = vec3(0.0), wide = vec3(0.0);
           float closeK = 1.0 - smoothstep(25.0, 160.0, dist);
           vec4 soil = tri(tSoil, vP * 0.21, w3, bs), rk = tri(tRock, vP * 0.115, w3, br), rw = tri(tRock, vP * 0.031, w3, wide);
           float rough = smoothstep(0.12, 0.6, steep), open = 1.0 - wild;
           // ---- crust
-          vec3 col = mix(vec3(0.085, 0.074, 0.066), vec3(0.235, 0.205, 0.176), smoothstep(0.25, 0.75, C.a)); col *= clamp(1.0 + C.r * 42.0, 0.6, 1.5); col = mix(col, vec3(0.255, 0.215, 0.170), C.b * 0.55);
-          col *= 0.80 + 0.45 * vn(d * 3.1 + 2.0); col = mix(col, col * vec3(1.20, 1.02, 0.80), smoothstep(0.38, 0.62, metal) * 0.6); col = mix(col, vec3(0.66, 0.655, 0.64), clamp(C.g, 0.0, 1.0) * 0.85); col *= 1.0 + min(C.g, 0.0) * 1.6;
+          vec3 col = mix(vec3(0.085, 0.074, 0.066), vec3(0.235, 0.205, 0.176), smoothstep(0.25, 0.75, C.a)); col *= clamp(1.0 + C.r * 26.0, 0.72, 1.35); col = mix(col, vec3(0.255, 0.215, 0.170), C.b * 0.55);
+          col *= 0.80 + 0.45 * vn(d * 3.1 + 2.0); col = mix(col, col * vec3(1.20, 1.02, 0.80), smoothstep(0.38, 0.62, metal) * 0.6); col = mix(col, vec3(0.66, 0.655, 0.64), (1.0 - exp(-max(C.g, 0.0) * 1.1)) * 0.72); col *= (1.0 + min(C.g, 0.0) * 1.2) * (1.0 + ridge);
           col *= mix(1.0, 0.72 + soil.a * 0.55, 0.35 + 0.65 * closeK);
           // ---- opened rock: fresh and brown near the top, dark toward the core, in beds
           float wv = (vn(d * 9.0) - 0.5) * 0.9 + (vn(d * 31.0) - 0.5) * 0.35, dep = clamp(cut / (1.0 - ${MERC.CORE.toFixed(3)}), 0.0, 1.0);
@@ -263,6 +285,23 @@ class MercPlanet {
           edge = mix(edge, 0.72, smoothstep(0.35, 1.1, fw)); lay *= mix(1.0, 0.66 + 0.42 * smoothstep(0.0, 1.0, fr) * edge + 0.14 * edge, mined); lay = mix(lay, lay * vec3(1.18, 1.04, 0.88) * (0.74 + 0.52 * h1(ivec3(int(floor(lev)), 3, 7))), mined);
           col = mix(col, lay, open);
           n = normalize(n - bs * 0.32 * closeK * (1.0 - rough * open) - (br * (0.30 + 0.55 * closeK) + wide * 0.55) * open * (0.35 + 0.65 * rough));
+          float dark = 0.0;
+          #if RELIEF > 0
+          { float ps = length(fwidth(d)); vec3 lean = vec3(0.0), sd = uSun - d * dot(uSun, d); float tone = 0.0, el = dot(uSun, d); sd /= max(length(sd), 1e-4);
+            float k1 = (1.0 - smoothstep(0.05, 0.16, ps * 330.0)) * wild, k2 = (1.0 - smoothstep(0.05, 0.16, ps * 900.0)) * mix(0.35, 1.0, wild), k3 = 1.0 - smoothstep(0.05, 0.11, ps * 620.0);
+            if (k1 > 0.0) pocks(d, 330.0, 0.8, 811, k1, lean, tone);
+            if (k2 > 0.0) pocks(d, 900.0, 0.8, 1723, k2, lean, tone);
+            #if RELIEF > 1
+            float k4 = (1.0 - smoothstep(0.05, 0.16, ps * 2400.0)) * wild; if (k4 > 0.0) pocks(d, 2400.0, 0.6, 2917, k4, lean, tone);
+            #endif
+            if (k3 > 0.0) stones(d, 620.0, 0.10 + 0.35 * smoothstep(0.45, 0.75, C.a) + 0.25 * open, k3, sd, 1.6 / max(el, 0.12), lean, tone, dark);
+            #if RELIEF > 1
+            float k5 = 1.0 - smoothstep(0.05, 0.11, ps * 2100.0); if (k5 > 0.0) stones(d, 2100.0, 0.30, k5, sd, 1.6 / max(el, 0.12), lean, tone, dark);
+            #endif
+            // the soil once more, much finer
+            float kf = 1.0 - smoothstep(5.0, 26.0, dist); vec3 bf = vec3(0.0); vec4 fine = tri(tSoil, vP * 1.37, w3, bf); col *= mix(1.0, 0.62 + 0.76 * fine.a, kf * 0.7);
+            n = normalize(n - lean * 0.85 - bf * 0.30 * kf); col *= clamp(1.0 + tone, 0.6, 1.5); }
+          #endif
           // ---- core: metal with a dark skin, cracked and glowing
           float core = 1.0 - smoothstep(0.004, 0.016, rockD + (rw.r - 0.5) * 0.02 + (vn(d * 44.0) - 0.5) * 0.012);
           float small = 1.0 - smoothstep(0.1, 0.5, uMass), flow = uTime * 0.012;
@@ -277,7 +316,11 @@ class MercPlanet {
           glow += fire(smoothstep(0.040, 0.0, rockD) * 0.75 * crk) * (1.0 - core) * open;
           // ---- light
           float nl = dot(n, uSun), lit = smoothstep(-0.02, 0.10, dot(geo, uSun)) * max(nl, 0.0);
+          lit *= 1.0 - 0.85 * dark;
           #if STEPS > 0
+          // crater walls throw shadows while the Sun is low
+          { float sa = dot(d, uSun); if (lit > 0.002 && sa < 0.55 && wild > 0.05) { vec3 ts = normalize(uSun - d * sa); float tn = sa / sqrt(1.0 - sa * sa), t = max(0.22, dist * 0.0022), sh = 1.0, lod = max(0.0, log2(dist * 0.0011 / (157.0 * uPx))), g = pow(11.0 / t, 1.0 / float(STEPS / 2)); t *= 0.75 + 0.5 * h1(ivec3(gl_FragCoord.xy, 5));
+            for (int i = 0; i < STEPS / 2; i++) { float over = (C.r - textureLod(tC, normalize(d + ts * t * 0.01), lod).r) * 100.0 + t * tn + t * t * 0.005; sh = min(sh, clamp(1.0 + (over - 0.02) / (0.05 * t + 0.05), 0.0, 1.0)); t *= g; } lit *= mix(1.0, sh, wild * (1.0 - smoothstep(0.40, 0.55, sa))); } }
           if (lit > 0.002 && uMass < 0.9999) { float sh = 1.0, t = 0.5, far = 70.0; float gr = pow(far / t, 1.0 / float(STEPS)); vec3 p0 = d * (r * 100.0 + 0.1) + geo * 0.35;
             for (int i = 0; i < STEPS; i++) { vec3 p = p0 + uSun * t; float l = length(p); if (l > 100.5) break; float hh = l - texture2D(tA, uvOf(p / l)).a * 100.0; sh = min(sh, clamp(0.5 + hh / (0.09 * t + 0.25), 0.0, 1.0)); t *= gr; } lit *= sh; }
           #endif
@@ -286,7 +329,7 @@ class MercPlanet {
           float round4 = (texture2D(tA, uvOf(normalize(d + e1 * 0.07))).a + texture2D(tA, uvOf(normalize(d - e1 * 0.07))).a + texture2D(tA, uvOf(normalize(d + e2 * 0.07))).a + texture2D(tA, uvOf(normalize(d - e2 * 0.07))).a) * 0.25, pit = clamp((round4 - r) * 9.0, 0.0, 0.7);
           vec3 V = normalize(cameraPosition - vP), H = normalize(V + uSun); float shine = pow(max(dot(n, H), 0.0), 34.0) * core * 1.1;
           vec3 light = vec3(1.0, 0.955, 0.89) * lit * 2.35; vec3 c = col * light * (1.0 - pit * 0.35) + shine * light * 0.5;
-          c += col * (vec3(0.045, 0.056, 0.080) * (0.35 + 0.65 * max(0.0, dot(n, V))) + vec3(0.02, 0.018, 0.016) * lit) * (1.0 - pit); // enough light to build by at night
+          c += col * (vec3(0.066, 0.080, 0.110) * (0.35 + 0.65 * max(0.0, dot(n, V))) + vec3(0.02, 0.018, 0.016) * lit) * (1.0 - pit); // enough light to build by at night
           c += col * vec3(3.6, 1.05, 0.18) * nearG * nearG * (1.0 - core) * (0.55 + 0.45 * rk.r) * open + col * vec3(1.6, 0.42, 0.07) * nearG * wild;
           c += glow * mix(1.0 - 0.75 * clamp(lit * 1.6, 0.0, 1.0), 1.0, core) * (0.8 + 0.4 * (1.0 - clamp(lit * 1.4, 0.0, 1.0)));
           // ---- overlays

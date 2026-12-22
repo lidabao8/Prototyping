@@ -132,7 +132,7 @@ const MercUI = {
   },
   menu() {
     this.open(`<h1>Mercury test</h1><p class="dim">The game saves itself in this browser every 20 seconds.</p>
-      <h3>Picture</h3><p><span class="segs">${Object.keys(QUALITY).map(k => `<button class="seg ${this.app.quality === k ? 'on' : ''}" data-do="quality" data-v="${k}">${QUALITY[k].name}</button>`).join('')}</span></p>
+      <h3>Picture</h3><p><span class="segs">${Object.keys(QUALITY).map(k => `<button class="seg ${MercGfx.now.q === k && !Object.keys(MercGfx.now.set).length ? 'on' : ''}" data-do="quality" data-v="${k}">${QUALITY[k]}</button>`).join('')}</span> <button class="btn" data-do="gfx">All graphics settings</button></p>
       <h3>Keys</h3><p class="dim">1 to 8 choose a work. Escape lets go. Delete takes down the selected work, with all of its metal back. Space pauses. Tab shows the Sun. M and H show metal and heat.</p>
       <p style="margin-top:18px"><button class="btn main" data-do="close">Go on</button><button class="btn danger" data-do="restart">Start again</button><a class="btn" href="index.html">The full game</a></p>`);
   },

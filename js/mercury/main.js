@@ -8,9 +8,8 @@ class MercApp {
   constructor() {
     this.sim = this.load() || new Merc();
     this.speed = 1; this.overlay = ''; this.tool = null; this.selected = 0; this.hover = 0; this.held = false;
-    this.quality = this.read('longburn.mercury.quality') || 'high'; if (!QUALITY[this.quality]) this.quality = 'high';
     this.drag = null; this.spec = null; this.mouse = [0, 0]; this.over = false; this.owed = 0; this.saved = 0; this.found = 0;
-    this.view = new MercView(MercUI.$('view'), this.sim); this.view.quality(this.quality);
+    this.view = new MercView(MercUI.$('view'), this.sim);
     MercUI.init(this); this.input();
     if (this.sim.time < 0.5) { const s = this.sim; this.view.lookAt([Math.cos(0.7), 0.25, Math.sin(0.7)]); if (s) MercUI.intro(); }
     this.last = performance.now(); this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
@@ -31,7 +30,8 @@ class MercApp {
     const s = this.sim;
     if (what === 'close') { MercUI.close(); }
     else if (what === 'sun') { MercUI.close(); this.view.goto('sun'); }
-    else if (what === 'quality') { this.quality = v; this.view.quality(v); this.write('longburn.mercury.quality', v); MercUI.menu(); }
+    else if (what === 'quality') { MercGfx.preset(v); MercUI.menu(); }
+    else if (what === 'gfx') { MercUI.close(); MercGfx.open(this.view); }
     else if (what === 'restart') { this.sim = new Merc(); this.view.setSim(this.sim); this.selected = 0; this.setTool(null); this.save(); MercUI.close(); MercUI.intro(); }
     else if (what === 'remove' && this.selected) { const r = s.remove(this.selected); if (!r.err) MercUI.say(`${U.num(r.back)} Pt of metal came back`); this.selected = 0; }
     else if (what === 'upgrade') { const r = s.upgrade(this.selected); if (r.err) MercUI.say(r.err, 'bad'); }

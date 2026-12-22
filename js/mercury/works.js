@@ -54,7 +54,7 @@ class MercWorks {
     this.group = new THREE.Group(); this.have = new Map(); this.free = []; for (let i = MW.SLOTS - 1; i > 0; i--) this.free.push(i);
     this.tabData = new Float32Array(MW.SLOTS * 2 * 4);
     this.tab = new THREE.DataTexture(this.tabData, MW.SLOTS, 2, THREE.RGBAFormat, THREE.FloatType); this.tab.needsUpdate = true;
-    this.u = { uTab: { value: this.tab }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uR: { value: 100 }, uSunK: { value: 2.7 }, uTime: { value: 0 }, uPx: { value: 900 }, uGhost: { value: new THREE.Color() }, ...MercLight.u };
+    this.u = { uTab: { value: this.tab }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uR: { value: 100 }, uSunK: { value: 2.7 }, uTime: { value: 0 }, uPx: { value: 900 }, uGhost: { value: new THREE.Color() }, uMany: { value: this.q.grains || 1 }, ...MercLight.u };
     this.shapes = [new THREE.BoxGeometry(1, 1, 1), new THREE.CylinderGeometry(0.5, 0.5, 1, 14), new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2)];
     this.solid = MercWorks.partMaterial(this.u, false); this.clear = MercWorks.partMaterial(this.u, true);
     this.meshes = this.shapes.map(g => this.partMesh(g, this.solid)); this.ghosts = this.shapes.map(g => this.partMesh(g, this.clear));
@@ -66,7 +66,7 @@ class MercWorks {
   }
 
   // q holds the settings of gfx.js
-  quality(q) { const was = this.q; this.q = q; if (q.grains !== was.grains) for (const h of this.have.values()) h.skey = null; }
+  quality(q) { const was = this.q; this.q = q; this.u.uMany.value = q.grains; if (q.grains !== was.grains) for (const h of this.have.values()) h.skey = null; }
 
   // ---------------- materials ----------------
   static partMaterial(u, ghost) {
@@ -86,28 +86,49 @@ class MercWorks {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
       fragmentShader: `varying vec3 vP, vN, vL, vS, vC; varying vec4 vM; varying vec4 vT; ${MW_GLSL} ${MercLight.GLSL} uniform vec3 uGhost;
         float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        // how wide a line of half width a is seen, spread over at least a pixel
+        float ln2(float d, float a, float w) { return (1.0 - smoothstep(a - w * 0.5, a + w, d)) * min(1.0, a * 2.0 / max(w, 1e-5) + 0.15); }
+        // what a shiny part mirrors: dark sky with a faint band of stars, and the planet below, lit by the Sun
+        vec3 around(vec3 r, float blur) {
+          float l = max(length(vP), uR + 0.6), b = dot(vP, r) / l, edge = -sqrt(1.0 - uR * uR / (l * l)), w = smoothstep(edge + 0.03 + blur, edge - 0.02 - blur, b); vec3 up = vP / l, h = up; if (b < 0.0) { float q = b * b * l * l - l * l + uR * uR, t = -b * l - sqrt(max(q, 0.0)); h = normalize(vP + r * t); }
+          float band = dot(r, vec3(0.48, 0.78, 0.40)); vec3 sky = vec3(0.010, 0.012, 0.019) + vec3(0.030, 0.032, 0.044) * exp(-band * band * 14.0);
+          return mix(sky, vec3(0.200, 0.168, 0.138) * uSunK * smoothstep(-0.06, 0.9, dot(h, uSun)) * 0.62 + vec3(0.006, 0.007, 0.010), w); }
         vec3 stateCol(float s) { return s < 2.5 ? vec3(0.15, 1.0, 0.45) : s < 3.5 ? vec3(1.0, 0.72, 0.2) : s < 4.5 ? vec3(0.35, 0.5, 0.8) : s < 5.5 ? vec3(1.0, 0.45, 0.05) : s < 6.5 ? vec3(1.0, 0.75, 0.1) : vec3(1.0, 0.08, 0.03); }
         void main() {
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vP), S = uSun; float m = vM.x, day = lit(vP), nl = max(0.0, dot(N, S)) * day; if (nl > 0.0) nl *= works(vP, N);
+          vec3 N = normalize(vN), V = normalize(cameraPosition - vP), S = uSun; float m = vM.x, day = lit(vP), nl = max(0.0, dot(N, S)) * day; if (nl > 0.0) nl *= works(vP + N * uShade.y * 1.2, N) * smoothstep(0.0, 0.06, dot(N, S));
           ${ghost ? 'float f = pow(1.0 - abs(dot(N, V)), 1.5); gl_FragColor = vec4(uGhost * (0.75 + 0.6 * f), 0.34 + 0.4 * f); return;' : ''}
           // plates: a grid over the two directions of this face
           vec3 an = abs(vL) / max(max(abs(vL.x), abs(vL.y)), abs(vL.z)); vec3 q = vL * vS; vec2 uv = an.x > 0.999 ? q.yz : an.y > 0.999 ? q.xz : q.xy;
-          float far = length(fwidth(uv)); float det = 1.0 - smoothstep(0.05, 0.16, far), d2 = 1.0 - smoothstep(0.015, 0.05, far);
-          vec2 g = uv * vec2(2.6, 4.2) + vM.z + 7.3; g.x += h2(vec2(floor(g.y), 3.0)) * 5.0; float pl = h2(floor(g)); vec2 e = min(fract(g), 1.0 - fract(g)) / vec2(2.6, 4.2); float seam = 1.0 - smoothstep(0.006, 0.02, min(e.x, e.y));
+          float far = max(length(dFdx(uv)), length(dFdy(uv))), det = 1.0 - smoothstep(0.05, 0.14, far), d2 = 1.0 - smoothstep(0.012, 0.040, far);
+          // plates of several sizes: some of the large ones are cut again
+          vec2 g = uv * vec2(1.5, 1.9) + vM.z + 7.3; g.x += h2(vec2(floor(g.y), 3.0)) * 5.0; float cut = h2(floor(g) + 11.0); vec2 kd = cut < 0.3 ? vec2(2.0, 1.0) : cut < 0.5 ? vec2(1.0, 3.0) : cut < 0.62 ? vec2(3.0, 2.0) : vec2(1.0), id = floor(g) * 7.0 + floor(fract(g) * kd), e = fract(fract(g) * kd); g = id + 0.5; e = min(e, 1.0 - e) / (vec2(1.5, 1.9) * kd); float pl = h2(id), seam = ln2(min(e.x, e.y), 0.006, far);
           vec2 g2 = uv * vec2(17.0, 11.0) + pl * 9.0; float p2 = h2(floor(g2)), s2 = step(0.72, pl);
-          vec3 al = vC * mix(1.0, (0.74 + 0.5 * pl) * (1.0 - 0.55 * seam) * mix(1.0, 0.55 + 0.75 * p2, d2 * s2), det), em = vec3(0.0); float sp = 0.25, sh = 40.0;
+          vec3 al = vC * mix(1.0, (0.86 + 0.26 * pl) * (1.0 - 0.45 * seam) * mix(1.0, 0.75 + 0.45 * p2, d2 * s2), det), em = vec3(0.0);
+          float metal = 0.34, gloss = mix(34.0, 18.0 + 60.0 * h2(floor(g) + 5.0), det), clear = 0.0; vec3 tint = vec3(1.0); // share mirrored, sharpness of the Sun's glint, glass on top
           vec3 up = normalize(vP); float night = 1.0 - smoothstep(-0.05, 0.12, day > 0.5 ? dot(up, S) + 0.1 : -1.0);
           if (m < 0.5) em = vC * vM.y; // windows on the dark side
-          if (m < 0.5 && vM.y <= 0.0) { vec2 c = fract(uv * vec2(15.0, 10.0)); float w = step(0.90, h2(floor(uv * vec2(15.0, 10.0)) + vM.z)) * step(0.25, c.x) * step(c.x, 0.8) * step(0.3, c.y) * step(c.y, 0.7); w = mix(0.005, w, d2); em += vec3(1.0, 0.62, 0.28) * w * mix(0.12, 3.0, night); }
-          else if (m < 1.5) { al *= 0.3; em = vC * vM.y * mix(0.45, 1.0, night); }
-          else if (m < 2.5) { vec2 c = fract(uv * 5.0); float ln = step(0.9, max(c.x, c.y)) * det; al = mix(vec3(0.014, 0.036, 0.12) * (0.75 + 0.6 * vM.y), vec3(0.16, 0.19, 0.25), ln * 0.6); sp = 0.9; sh = 26.0; em += vec3(0.02, 0.05, 0.13) * pow(1.0 - abs(dot(N, V)), 3.0) * day; }
-          else if (m < 3.5) { float k = clamp(vL.y + 0.5, 0.0, 1.0), rib = 0.75 + 0.25 * step(0.25, fract(uv.x * 4.0)) ; al *= 0.4; sp = 0.03; em = mix(vec3(1.0, 0.10, 0.015), vec3(1.0, 0.36, 0.08), 1.0 - k) * vM.y * mix(1.0, rib, det) * (0.35 + 0.65 * vT.z); }
+          if (m < 0.5 && vM.y <= 0.0) { vec2 c = fract(uv * vec2(15.0, 10.0)); float w = step(0.90, h2(floor(uv * vec2(15.0, 10.0)) + vM.z)) * step(0.25, c.x) * step(c.x, 0.8) * step(0.3, c.y) * step(c.y, 0.7); w = mix(0.020, w, d2); em += vec3(1.0, 0.62, 0.28) * w * mix(0.12, 3.0, night); }
+          else if (m < 1.5) { al *= 0.3; metal = 0.1; em = vC * vM.y * mix(0.45, 1.0, night) * (0.85 + 0.3 * abs(dot(N, V))); }
+          else if (m < 2.5) { // cells under glass: a frame, fine wires, each cell a little different
+            vec2 c = uv * 5.0, f = fract(c), a = min(f, 1.0 - f) / 5.0; float cell = h2(floor(c) + vM.z), gap = ln2(min(a.x, a.y), 0.006, far) * det, wire = ln2(abs(fract(f.y * 3.0) - 0.5) / 15.0, 0.0022, far) * d2; vec2 rim = vS.xz * 0.5 - abs(q.xz); float fr = ln2(min(rim.x, rim.y), 0.022, far);
+            al = mix(vec3(0.010, 0.028, 0.105) * (0.7 + 0.35 * vM.y + 0.5 * cell * det), vec3(0.15, 0.17, 0.21), max(gap * 0.55, wire * 0.5)); al = mix(al, vec3(0.26, 0.27, 0.29), fr); if (an.y < 0.9) al = vec3(0.09, 0.095, 0.105);
+            metal = 0.05; clear = 1.0 - fr; gloss = 260.0; tint = mix(vec3(0.55, 0.72, 1.0), vec3(1.0), 0.4); }
+          else if (m < 3.5) { float k = clamp(vL.y + 0.5, 0.0, 1.0), rib = 0.75 + 0.25 * step(0.25, fract(uv.x * 4.0)) ; al *= 0.4; metal = 0.06; em = mix(vec3(1.0, 0.10, 0.015), vec3(1.0, 0.36, 0.08), 1.0 - k) * vM.y * mix(1.0, rib, det) * (0.35 + 0.65 * vT.z); }
           else if (m < 4.5) { float k = fract(vM.y - vT.y * 0.55); em = vC * (0.12 + 7.0 * exp(-k * 14.0) * step(0.001, vT.z)) ; al *= 0.4; }
           else if (m < 5.5) { em = stateCol(vT.w) * vM.y * (vT.w > 4.5 ? step(0.5, fract(uTime * 1.2)) + 0.1 : 1.0); }
-          else if (m < 6.5) { al = vec3(0.16, 0.17, 0.19) * (0.8 + 0.4 * h2(floor(uv * 1.6))); sp = 3.0; sh = 30.0; vec3 r = reflect(-V, N); em += vec3(0.10, 0.12, 0.17) * (0.4 + 0.6 * smoothstep(-0.4, 0.8, dot(r, up))) * (0.4 + 0.6 * day); }
+          else if (m < 6.5) { // foil: sheets that hang a little loose, each with its own slant
+            vec2 c = uv * 1.6, f = fract(c); vec3 w = vec3(h2(floor(c)), h2(floor(c) + 3.0), h2(floor(c) + 8.0)) - 0.5; vec2 a = min(f, 1.0 - f) / 1.6; float fold = ln2(min(a.x, a.y), 0.012, far) * det;
+            if (dot(N, V) < 0.0) { N = -N; nl = max(0.0, dot(N, S)) * day; if (nl > 0.0) nl *= works(vP + N * uShade.y, N); }
+            N = normalize(N + w * 0.055 + 0.02 * det * vec3(sin(uv.x * 5.0 + w.x * 30.0), sin(uv.y * 6.0 + w.y * 30.0), sin((uv.x + uv.y) * 4.0)));
+            al = vec3(0.10, 0.105, 0.115) * (1.0 - 0.6 * fold); metal = 0.88 - 0.5 * fold; gloss = 420.0; tint = vec3(0.95, 0.97, 1.0); em += vec3(0.075, 0.092, 0.125) * (0.55 + 0.9 * w.z + 0.45) * (0.35 + 0.65 * day) * (0.35 + 0.65 * smoothstep(-0.5, 0.9, dot(reflect(-V, N), up))) * (1.0 - 0.7 * fold); }
           else { float k = h2(vec2(floor(uTime * 14.0), vM.z)); em = vec3(0.6, 0.8, 1.0) * vM.y * k * k; }
-          vec3 H = normalize(V + S); float spec = pow(max(0.0, dot(N, H)), sh) * sp * nl;
-          vec3 c = al * (uSunK * nl * vec3(1.0, 0.96, 0.90) + vec3(0.030, 0.034, 0.045) + 0.16 * max(0.0, dot(up, S)) * (0.6 - 0.4 * dot(N, up))) + spec * uSunK * vec3(1.0, 0.95, 0.86) + em;
+          float nv = clamp(dot(N, V), 0.0, 1.0), fres = pow(1.0 - nv, 5.0), l0 = max(length(vP), uR), below = uR * uR / (l0 * l0); vec3 H = normalize(V + S), R = reflect(-V, N), sunC = vec3(1.0, 0.96, 0.90);
+          // light thrown back by the ground reaches the shadow side, most from straight below
+          float gl = below * (0.5 - 0.5 * dot(N, up)) * smoothstep(-0.10, 1.0, dot(up, S)); vec3 fillL = vec3(0.030, 0.034, 0.045) + vec3(0.50, 0.43, 0.36) * gl + 0.05 * day * max(0.0, dot(up, S));
+          float spec = pow(max(0.0, dot(N, H)), gloss) * (gloss + 8.0) * 0.022 * nl; spec = min(spec, 12.0);
+          float share = mix(metal, 1.0, fres * (0.35 + 0.65 * max(clear, metal))) + clear * 0.04; vec3 cm = mix(min(al * 2.4, vec3(1.0)), tint, max(clear, step(0.8, metal)));
+          float blur = 0.30 * (1.0 - smoothstep(20.0, 200.0, gloss));
+          vec3 c = al * (1.0 - metal * 0.45) * (uSunK * nl * sunC + fillL) + around(R, blur) * share * cm * 1.25 + spec * uSunK * sunC * share * mix(cm, vec3(1.0), 0.35) + em;
           float rim = pow(1.0 - abs(dot(N, V)), 2.0); c = mix(c, c * 1.1 + vec3(0.20, 0.42, 0.75) * (0.22 + 0.7 * rim), vT.x);
           gl_FragColor = vec4(c, 1.0); }` });
   }
@@ -362,11 +383,11 @@ class MercWorks {
         float x = abs(vQ.x), core = exp(-x * x * 60.0), hal = exp(-x * x * 7.0) * (1.0 - x); float f = 0.86 + 0.14 * sin(vQ.y * 34.0 + uTime * 30.0); gl_FragColor = vec4((vec3(1.0, 0.86, 0.66) * core * 11.0 + vec3(1.0, 0.33, 0.07) * hal * 1.5) * f * vK, 1.0); }` }));
     this.beam.frustumCulled = false; this.beam.renderOrder = 4;
   }
-  aimBeams(sim, time) {
+  aimBeams(sim, time, dt) {
     let n = 0; const D = this.beamData;
-    for (const w of sim.works) if (w.type === 'splitter' && w.flow > 0.01) {
-      const h = this.have.get(w.id); if (!h) continue;
-      const m = this.heads(w), built = MercWorks.built(w), lv = MercWorks.level(w), L = V3.angle(w.p, w.q), alt = h.alt, k = 0.85 + lv * 0.13, pow = 0.45 + 0.55 * Math.min(1, w.run);
+    for (const w of sim.works) if (w.type === 'splitter' && (w.flow > 0.01 || (this.have.get(w.id) || {}).fire > 0.01)) {
+      const h = this.have.get(w.id); if (!h) continue; h.fire = (h.fire || 0) + ((w.flow > 0.01 ? 0.45 + 0.55 * Math.min(1, w.run) : 0) - (h.fire || 0)) * (1 - Math.exp(-dt * 2.5));
+      const m = this.heads(w), built = MercWorks.built(w), lv = MercWorks.level(w), L = V3.angle(w.p, w.q), alt = h.alt, k = 0.85 + lv * 0.13, pow = h.fire;
       for (let i = 0; i < m && n < 254; i++) { const f = (i + 0.5) / m; if (f > built) continue; const g = L / m * 0.36 * Math.sin(h.phase * 0.7 + i * 2.1), d = V3.slerp(w.p, w.q, U.clamp(f + g / L, 0, 1)), top = alt - 3.1 * k, bot = Math.min(top - 1, this.R(d) - 0.4), fl = pow * (0.85 + 0.15 * Math.sin(time * 9 + i * 3));
         D.set([d[0] * top, d[1] * top, d[2] * top, 0.75 * k, d[0] * bot, d[1] * bot, d[2] * bot, fl], n++ * 8); D.set([0, 0, 0, -3.2 * k, d[0] * bot, d[1] * bot, d[2] * bot, fl], n++ * 8); }
     }
@@ -377,21 +398,27 @@ class MercWorks {
   // each grain runs along its own curve in the graphics card: four points, seed, speed, size, kind
   makeStreams() {
     this.stream = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: `attribute vec3 position1, position2, position3; attribute vec4 aG; attribute vec2 aH; varying vec4 vC; varying float vK; uniform float uPx; ${MW_GLSL}
+      vertexShader: `attribute vec3 position1, position2, position3; attribute vec4 aG; attribute vec2 aH; varying vec4 vC; varying float vK; varying vec3 vD; uniform float uPx, uMany; ${MW_GLSL}
+        vec3 way(vec3 a, vec3 b, vec3 c, vec3 d, float t) { float u = 1.0 - t; return a * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + d * t * t * t; }
         void main() { float slot = aH.x, kind = aH.y; vec4 t0 = tab(slot, 0.25), t1 = tab(slot, 0.75); float t = fract(aG.x + uTime * aG.y), u = 1.0 - t; vec3 a = position, b = position1, c = position2, d = position3;
           if (kind > 2.5 && kind < 3.5) { b = a + normalize(a) * 26.0; c = b + uSun * 160.0 + position2; d = a + uSun * 620.0 + position3; float al = dot(b, uSun); if (al < 0.0) { vec3 side = b - uSun * al; side = normalize(side + position2 * 0.05) * 190.0; c = side; d = side * 1.4 + uSun * 500.0; } }
-          vec3 p = a * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + d * t * t * t;
-          float on = step(fract(aG.x * 91.7 + aG.w * 7.1), t1.x), day = lit(p), tw = 0.6 + 0.4 * sin(uTime * 5.0 + aG.x * 80.0);
+          vec3 p = way(a, b, c, d, t);
+          float on = clamp((t1.x * 1.08 - fract(aG.x * 91.7 + aG.w * 7.1)) * 12.0, 0.0, 1.0), day = lit(p), tw = 0.6 + 0.4 * sin(uTime * 5.0 + aG.x * 80.0);
           vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float s = aG.z; vec3 col; float al = 1.0, add = 1.0; vK = kind;
           if (kind < 0.5) { col = mix(vec3(1.0, 0.50, 0.17) * 1.7, vec3(0.85, 0.72, 0.60) * (0.25 + 1.0 * day), smoothstep(0.0, 0.8, t)); al = smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.92, t); }
           else if (kind < 1.5) { col = mix(vec3(1.0, 0.75, 0.45) * 5.0, vec3(1.0, 0.24, 0.05) * 1.9, smoothstep(0.0, 0.75, t)); al = smoothstep(0.0, 0.03, t) * smoothstep(1.0, 0.9, t); }
           else if (kind < 2.5) { col = vec3(0.42, 0.36, 0.30) * (0.02 + 1.1 * day); al = 0.10 * sin(t * 3.1416); add = 0.0; s *= 0.5 + t; }
-          else if (kind < 3.5) { float f = pow(abs(sin(uTime * 0.9 + aG.x * 400.0)), 18.0); col = vec3(0.75, 0.88, 1.0) * (0.5 + 9.0 * f) * (0.12 + 0.88 * day); al = smoothstep(0.0, 0.04, t) * smoothstep(1.0, 0.7, t); s *= 1.0 + f; }
+          else if (kind < 3.5) { float f = pow(abs(sin(uTime * 0.9 + aG.x * 400.0)), 18.0); col = vec3(0.75, 0.88, 1.0) * (0.5 + 6.5 * f) * (0.12 + 0.88 * day); al = smoothstep(0.0, 0.04, t) * smoothstep(1.0, 0.7, t); s *= 0.85 + 0.4 * f; }
           else if (kind < 4.5) { col = vec3(1.0, 0.80, 0.55) * (0.35 + 1.5 * day) ; al = smoothstep(1.0, 0.35, t); }
           else { col = vec3(0.55, 0.82, 1.0) * 3.4; al = 1.0; }
-          float px = s * uPx * projectionMatrix[1][1] / max(1.0, -mv.z), pm = max(px, 1.4); if (kind < 1.5 || kind > 2.5) al *= min(1.0, 0.25 + 0.75 * px / pm); gl_PointSize = min(pm, 220.0) * (on > 0.5 ? 1.0 : 0.0);
-          if (on < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec4(col * tw * al, al * (1.0 - add)); if (add < 0.5) vC = vec4(col * al, al); }`,
-      fragmentShader: `varying vec4 vC; varying float vK; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard; float a = vK > 1.5 && vK < 2.5 ? (1.0 - r) * (1.0 - r) : 1.0 - r; gl_FragColor = vC * a; }` }));
+          // never smaller than two pixels: small ones get weaker instead, so nothing blinks as it moves
+          float px = s * uPx * projectionMatrix[1][1] / max(1.0, -mv.z) * 1.25, pm = max(px, 2.2); if (add > 0.5) al *= min(1.0, 0.22 + 0.78 * px / pm) * pow(uMany, -0.75);
+          // near ones are drawn out along their way
+          vD = vec3(1.0, 0.0, 1.0); float run = kind < 1.5 || kind > 3.5 ? smoothstep(3.0, 9.0, px) : 0.0;
+          if (run > 0.0) { vec4 q = projectionMatrix * modelViewMatrix * vec4(way(a, b, c, d, min(1.0, t + 0.004)), 1.0); vec2 w = (q.xy / q.w - gl_Position.xy / gl_Position.w) * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0); if (dot(w, w) > 1e-10) vD = vec3(normalize(w), 1.0 + 1.6 * run); }
+          gl_PointSize = min(pm * vD.z, 220.0); al *= on * smoothstep(0.6, 4.0, -mv.z);
+          if (on <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec4(col * tw * al, al * (1.0 - add)); if (add < 0.5) vC = vec4(col * al, al); }`,
+      fragmentShader: `varying vec4 vC; varying float vK; varying vec3 vD; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; q.y = -q.y; q = vec2(dot(q, vD.xy), dot(q, vec2(-vD.y, vD.x)) * vD.z); float r = dot(q, q); if (r > 1.0) discard; float o = 1.0 - r, a = vK > 1.5 && vK < 2.5 ? o * o : o * o * (0.35 + 1.25 * exp(-r * 4.0)); gl_FragColor = vC * a * (vK > 1.5 && vK < 2.5 ? 1.0 : 1.15); }` }));
     this.stream.frustumCulled = false; this.stream.visible = false; this.stream.renderOrder = 5;
   }
   // list of [a, b, c, d, seed, speed, size, salt, slot, kind]
@@ -401,31 +428,31 @@ class MercWorks {
     for (let j = 0; j < k; j++) for (let i = 0; i < n / k; i++) { const a = t0 + (t1 - t0) * j / k, b = t0 + (t1 - t0) * (j + 1) / k, s = (U.hash2(i, j, 21) - 0.5) * wob, g = (t) => { const d = V3.slerp(p, q, t), r = ht(t, d); return V3.mad([d[0] * r, d[1] * r, d[2] * r], 1, ax, s); }; const A = g(a), D = g(b), f = LL / k / 3 * 1.01, dA = V3.cross(ax, A), dD = V3.cross(ax, D); MercWorks.grain(L, A, V3.mad(A, 1, dA, f), V3.mad(D, 1, dD, -f), D, i + j * 311 + seed, speed / (LL / k * 100), size, slot, kind); }
   }
   streamsOf(w, sim, slot) {
-    const L = [], G = MercWorks.grain, A = MercWorks.at, h2 = (i, k) => U.hash2(i, k, 33), lv = MercWorks.level(w), seed = w.id * 1000;
+    const many = this.q.grains || 1, L = [], G = MercWorks.grain, A = MercWorks.at, h2 = (i, k) => U.hash2(i, k, 33), lv = MercWorks.level(w), seed = w.id * 1000;
     if (w.type === 'mine') {
-      const e = V3.side(w.p), f = V3.cross(w.p, e), via = sim.liftersFor(w), n = Math.round(420 * Math.sqrt(w.a / 0.17) * (0.7 + 0.5 * lv));
+      const e = V3.side(w.p), f = V3.cross(w.p, e), via = sim.liftersFor(w), n = Math.round(420 * Math.sqrt(w.a / 0.17) * (0.7 + 0.5 * lv) * many);
       for (let i = 0; i < 26; i++) { const d = MercWorks.polar(w.p, e, f, w.a * Math.sqrt(h2(i, 1)) * 0.95, h2(i, 2) * 6.283), d2 = V3.norm(V3.mad(d, 1, V3.mad(e, h2(i, 3) - 0.5, f, h2(i, 4) - 0.5), 0.06)), R = this.R(d); G(L, A(d, R), A(d, R + 1), A(d2, R + 1.7), A(d2, R + 2.4), i + seed, 0.07, 4.2, slot, 2); }
       via.slice(0, 2).forEach((v, k) => { for (let i = 0; i < n; i++) {
         const d = MercWorks.polar(w.p, e, f, w.a * Math.sqrt(h2(i, 5 + k)) * 0.92, h2(i, 7) * 6.283), R = this.R(d); let to, top, spread;
         if (v.type === 'ring') { let q = V3.norm(V3.mad(w.p, 1, v.axis, -V3.dot(w.p, v.axis))); const done = Merc.ringDone(v), st = 18 * DEG, g = Merc.ringAngle(v, q); q = Merc.ringPoint(v, U.clamp((Math.floor(g / st) + 0.542) * st, -done, done)); to = q; top = Merc.ringHeight(v) * 100 - 1; spread = 0.004; }
         else { const LL = V3.angle(v.p, v.q), ax = V3.norm(V3.cross(v.p, v.q)); let t = V3.norm(V3.mad(w.p, 1, ax, -V3.dot(w.p, ax))), u = U.clamp(V3.angle(v.p, t) / LL * (V3.dot(V3.cross(v.p, t), ax) < 0 ? 0 : 1), 0, 0.6); to = V3.slerp(v.p, v.q, u); top = this.R(to) + 0.8; spread = 0.008; }
         const far = V3.angle(d, to), o = V3.norm(V3.mad(to, 1, [h2(i, 8) - 0.5, h2(i, 9) - 0.5, h2(i, 10) - 0.5], spread)), rise = v.type === 'ring' ? 9 : 1 + far * 22;
-        G(L, A(d, R + 0.3), A(d, R + rise), A(v.type === 'ring' ? V3.norm(V3.mad(d, 0.25, o, 0.75)) : V3.norm(V3.mad(d, 0.4, o, 0.6)), v.type === 'ring' ? top - 15 : top + rise), A(o, top), i + seed + k * 500, 0.16, 0.15, slot, 0); } });
+        G(L, A(d, R + 0.3), A(d, R + rise), A(v.type === 'ring' ? V3.norm(V3.mad(d, 0.25, o, 0.75)) : V3.norm(V3.mad(d, 0.4, o, 0.6)), v.type === 'ring' ? top - 15 : top + rise), A(o, top), i + seed + k * 5000, 0.16, 0.15, slot, 0); } });
     }
     if (w.type === 'track') {
-      const Lg = V3.angle(w.p, w.q), z = 0.6 + 0.06 * lv, n = 300 + 120 * lv, ax = V3.norm(V3.cross(w.p, w.q)), end = Math.min(1, Lg * 3) * 7;
+      const Lg = V3.angle(w.p, w.q), z = 0.6 + 0.06 * lv, n = Math.round((300 + 120 * lv) * many), ax = V3.norm(V3.cross(w.p, w.q)), end = Math.min(1, Lg * 3) * 7;
       this.arcStream(L, w.p, w.q, 0, 1, (t, d) => { const k = Math.max(0, (t - 0.62) / 0.38); return this.R(d) + 0.6 + end * k * k * k + z * 0.45; }, n * 0.3, 16, 0.24, slot, 5, 0.25, seed);
       const d = w.q, a = A(d, this.R(d) + 0.6 + end + z * 0.45), dir = V3.norm(V3.mad(V3.cross(ax, d), 1, d, 0.42));
       for (let i = 0; i < n; i++) { const s = [h2(i, 1) - 0.5, h2(i, 2) - 0.5, h2(i, 3) - 0.5]; G(L, a, V3.mad(a, 1, dir, 60), V3.mad(V3.mad(a, 1, dir, 125), 1, s, 5), V3.mad(V3.mad(V3.mad(a, 1, dir, 215), 1, d, 25), 1, s, 22), i + seed, 0.11, 0.2, slot, 4); }
     }
     if (w.type === 'ring') { // loads leave the ring at four of its stations
-      const f = Merc.frame(w), done = Merc.ringDone(w), r = this.ringSize(w).r, n = 260 + 110 * lv;
-      for (let k = 0; k < 4; k++) { const g = (k < 2 ? k - 1 : k === 2 ? 4 : -6) * 18 * DEG + 9.75 * DEG; if (Math.abs(g) > done) continue; const d = V3.mad(f.u, Math.cos(g), f.v, Math.sin(g)), t = V3.cross(w.axis, d), a = A(d, r + 1), dir = V3.norm(V3.mad(t, 1, d, 0.25)); for (let i = 0; i < n; i++) { const s = [h2(i, 1) - 0.5, h2(i, 2) - 0.5, h2(i, 3) - 0.5]; G(L, a, V3.mad(a, 1, dir, 55), V3.mad(V3.mad(a, 1, dir, 120), 1, s, 7), V3.mad(V3.mad(a, 1, dir, 230), 1, s, 28), i + seed + k * 200, 0.10, 0.2, slot, 4); } }
-      const m = Math.max(1, Math.round(done * 2 / 0.4)); for (let j = 0; j < m; j++) { const g0 = -done + j / m * done * 2, g1 = g0 + done * 2 / m, p = V3.mad(f.u, Math.cos(g0), f.v, Math.sin(g0)), q = V3.mad(f.u, Math.cos(g1), f.v, Math.sin(g1)); this.arcStream(L, p, q, 0, 1, () => r + 0.35, 16, 12, 0.2, slot, 5, 0.6, seed + j * 40); }
+      const f = Merc.frame(w), done = Merc.ringDone(w), r = this.ringSize(w).r, n = Math.round((260 + 110 * lv) * many);
+      for (let k = 0; k < 4; k++) { const g = (k < 2 ? k - 1 : k === 2 ? 4 : -6) * 18 * DEG + 9.75 * DEG; if (Math.abs(g) > done) continue; const d = V3.mad(f.u, Math.cos(g), f.v, Math.sin(g)), t = V3.cross(w.axis, d), a = A(d, r + 1), dir = V3.norm(V3.mad(t, 1, d, 0.25)); for (let i = 0; i < n; i++) { const s = [h2(i, 1) - 0.5, h2(i, 2) - 0.5, h2(i, 3) - 0.5]; G(L, a, V3.mad(a, 1, dir, 55), V3.mad(V3.mad(a, 1, dir, 120), 1, s, 7), V3.mad(V3.mad(a, 1, dir, 230), 1, s, 28), i + seed + k * 2000, 0.10, 0.2, slot, 4); } }
+      const m = Math.max(1, Math.round(done * 2 / 0.4)); for (let j = 0; j < m; j++) { const g0 = -done + j / m * done * 2, g1 = g0 + done * 2 / m, p = V3.mad(f.u, Math.cos(g0), f.v, Math.sin(g0)), q = V3.mad(f.u, Math.cos(g1), f.v, Math.sin(g1)); this.arcStream(L, p, q, 0, 1, () => r + 0.35, Math.max(4, Math.round(16 * many)), 12, 0.2, slot, 5, 0.6, seed + j * 40); }
     }
-    if (w.type === 'splitter') { const m = this.heads(w), n = Math.round(330 + 90 * lv), h = this.splitAt(w, sim), ax = V3.norm(V3.cross(w.p, w.q)), built = MercWorks.built(w);
-      for (let j = 0; j < m; j++) { if ((j + 0.5) / m > built) continue; for (let i = 0; i < n * 6 / Math.max(6, m); i++) { const t = U.clamp((j + 0.5 + (h2(i, j) - 0.5) * 1.1) / m, 0, 1), s = (h2(i, j + 40) - 0.5) * 0.085, d = V3.norm(V3.mad(V3.slerp(w.p, w.q, t), 1, ax, s)), R = this.R(d), side = s < 0 ? -1 : 1, o = V3.norm(V3.mad(V3.slerp(w.p, w.q, (j + 0.5) / m), 1, ax, side * 0.022)); G(L, A(d, R), A(V3.norm(V3.mad(d, 1, ax, s * 0.9)), R + (h - R) * 0.35), A(V3.norm(V3.mad(o, 1, ax, side * 0.03)), h - 6), A(o, h + 4.6), i + j * 300 + seed, 0.17, 0.2, slot, 1); } } }
-    if (w.type === 'yard') { const s = this.spot(w, sim); if (s) for (let i = 0; i < 120 + lv * 100; i++) { const y = s.r + s.T + 4 + h2(i, 1) * (1 + lv) * 2.6, z = (h2(i, 2) < 0.5 ? -1 : 1) * 10, a = V3.mad(A(s.d, y), 1, s.ax, z), o = (k, m) => [(h2(i, k) - 0.5) * m, (h2(i, k + 1) - 0.5) * m, (h2(i, k + 2) - 0.5) * m]; G(L, a, a, o(3, 30), o(6, 90), i + seed, 0.045, 0.42, slot, 3); } }
+    if (w.type === 'splitter') { const m = this.heads(w), n = Math.round((330 + 90 * lv) * many), h = this.splitAt(w, sim), ax = V3.norm(V3.cross(w.p, w.q)), built = MercWorks.built(w);
+      for (let j = 0; j < m; j++) { if ((j + 0.5) / m > built) continue; for (let i = 0; i < n * 6 / Math.max(6, m); i++) { const t = U.clamp((j + 0.5 + (h2(i, j) - 0.5) * 1.1) / m, 0, 1), s = (h2(i, j + 40) - 0.5) * 0.085, d = V3.norm(V3.mad(V3.slerp(w.p, w.q, t), 1, ax, s)), R = this.R(d), side = s < 0 ? -1 : 1, o = V3.norm(V3.mad(V3.slerp(w.p, w.q, (j + 0.5) / m), 1, ax, side * 0.022)); G(L, A(d, R), A(V3.norm(V3.mad(d, 1, ax, s * 0.9)), R + (h - R) * 0.35), A(V3.norm(V3.mad(o, 1, ax, side * 0.03)), h - 6), A(o, h + 4.6), i + j * 3000 + seed, 0.17, 0.2, slot, 1); } } }
+    if (w.type === 'yard') { const s = this.spot(w, sim); if (s) for (let i = 0; i < (120 + lv * 100) * many; i++) { const y = s.r + s.T + 4 + h2(i, 1) * (1 + lv) * 2.6, z = (h2(i, 2) < 0.5 ? -1 : 1) * 10, a = V3.mad(A(s.d, y), 1, s.ax, z), o = (k, m) => [(h2(i, k) - 0.5) * m, (h2(i, k + 1) - 0.5) * m, (h2(i, k + 2) - 0.5) * m]; G(L, a, a, o(3, 30), o(6, 90), i + seed, 0.045, 0.42, slot, 3); } }
     return L;
   }
   fillStreams(lists) {
@@ -487,26 +514,28 @@ class MercWorks {
     this.sim = sim; const u = this.u, dt = o.dt || 0;
     u.uSun.value.set(...(o.sun || sim.sun)); u.uTime.value = o.time % 3600; u.uR.value = 100 * Math.cbrt(Math.max(0, sim.mass)) * 0.99;
     if (typeof innerHeight === 'number') u.uPx.value = (o.height || innerHeight * (o.pixels || Math.min(2, devicePixelRatio || 1))) * 0.5;
-    const live = new Set(); let dirty = false, moved = false; this.turn++;
+    const live = new Set(); let todo = 2, dirty = false, moved = false; this.turn++;
     for (const w of sim.works) {
       live.add(w.id); let h = this.have.get(w.id);
       if (!h) { h = { slot: this.free.pop() || 0, key: '', skey: null, phase: (w.id * 7.3) % 50, speed: 0 }; this.have.set(w.id, h); }
-      if (!h.key || (this.turn + w.id) % 15 === 0) { // a look now and then is enough
+      if (!h.key || h.due || (this.turn + w.id) % 15 === 0) { // a look now and then is enough
         const k = this.key(w, sim), s = this.streamKey(w, sim);
-        if (k !== h.key) { h.key = k; const P = this.build(w, sim); for (const l of P.L) for (let i = 3; i < l.length; i += MW.F) l[i] = h.slot; h.parts = P.L.map(l => Float32Array.from(l)); if (w.type === 'splitter') h.alt = this.splitAt(w, sim); dirty = true; h.skey = null; }
-        if (s !== h.skey) { h.skey = s; h.grains = Float32Array.from(this.streamsOf(w, sim, h.slot)); moved = true; }
+        h.due = !!h.key && (k !== h.key || s !== h.skey) && todo <= 0;
+        if (!h.due && k !== h.key) { todo--; h.key = k; const P = this.build(w, sim); for (const l of P.L) for (let i = 3; i < l.length; i += MW.F) l[i] = h.slot; h.parts = P.L.map(l => Float32Array.from(l)); if (w.type === 'splitter') h.alt = this.splitAt(w, sim); dirty = true; h.skey = null; }
+        if (!h.due && s !== h.skey) { h.skey = s; h.grains = Float32Array.from(this.streamsOf(w, sim, h.slot)); moved = true; }
       }
       const run = w.type === 'radiator' || w.type === 'wings' ? (w.state === 'noring' ? 0 : U.clamp(w.run, 0, 1)) : w.flow > 0 ? Math.max(0.15, Math.min(1, w.run)) : 0;
-      h.speed += (run - h.speed) * Math.min(1, dt * 1.5); h.phase += dt * h.speed;
-      const T = this.tabData, a = h.slot * 4, b = (MW.SLOTS + h.slot) * 4; T[a] = o.selected === w.id ? 1 : o.hover === w.id ? 0.5 : 0; T[a + 1] = h.phase; T[a + 2] = h.speed; T[a + 3] = MW.STATE[w.state] || 0;
-      T[b] = w.flow > 0.001 ? 0.12 + 0.88 * (1 - Math.exp(-w.flow / (w.type === 'mine' ? 9 : w.type === 'yard' ? 20 : w.type === 'track' ? 14 : 110))) : 0;
+      h.speed += (run - h.speed) * (1 - Math.exp(-dt * 1.5)); h.phase += dt * h.speed;
+      const T = this.tabData, a = h.slot * 4, b = (MW.SLOTS + h.slot) * 4; h.mark = (h.mark || 0) + ((o.selected === w.id ? 1 : o.hover === w.id ? 0.5 : 0) - (h.mark || 0)) * (1 - Math.exp(-dt * 14)); T[a] = h.mark; T[a + 1] = h.phase; T[a + 2] = h.speed; T[a + 3] = MW.STATE[w.state] || 0;
+      const amount = w.flow > 0.001 ? 0.12 + 0.88 * (1 - Math.exp(-w.flow / (w.type === 'mine' ? 9 : w.type === 'yard' ? 20 : w.type === 'track' ? 14 : 110))) : 0;
+      h.amount = h.amount === undefined ? amount : h.amount + (amount - h.amount) * (1 - Math.exp(-dt * 1.2)); T[b] = h.amount;
     }
     for (const [id, h] of this.have) if (!live.has(id)) { this.have.delete(id); if (h.slot) this.free.push(h.slot); dirty = moved = true; }
     const all = [...this.have.values()];
     if (dirty) { this.parts = 0; this.meshes.forEach((m, i) => { this.parts += MercWorks.fill(m, all.filter(h => h.parts).map(h => h.parts[i])); }); }
     if (moved || dirty) this.fillStreams(all.filter(h => h.grains).map(h => h.grains));
     this.tab.needsUpdate = true;
-    this.aimBeams(sim, o.time);
+    this.aimBeams(sim, o.time, dt);
     // outlines of what is chosen and what is under the cursor
     for (const [mesh, id, k] of [[this.mark, o.selected, 1], [this.hint, o.hover === o.selected ? 0 : o.hover, 0.5]]) {
       const w = id && sim.work(id), h = w && this.have.get(id), key = w ? id + h.key : '';

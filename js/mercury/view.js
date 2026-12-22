@@ -52,19 +52,26 @@ class MercSun {
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), new THREE.ShaderMaterial({ uniforms: this.u,
       vertexShader: 'varying vec3 vP, vV, vN; void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vN = mat3(modelMatrix) * position; vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `varying vec3 vP, vV, vN; uniform float uTime, uK, uClose; ${MV_NOISE}
-        void main() { vec3 d = normalize(vP); float mu = max(0.0, dot(normalize(vN), normalize(vV))), t = uTime * 0.05;
-          vec3 q = d * 9.0 + 0.9 * vec3(vn(d * 7.0 + t), vn(d * 7.0 - t + 5.0), vn(d * 7.0 + 9.0)); float big = fb(q + t * 0.4), gr = vn(d * 95.0 + vec3(0.0, t * 5.0, 0.0)) * 0.55 + vn(d * 210.0 - t * 6.0) * 0.45;
-          float spot = smoothstep(0.71, 0.77, fb(d * 4.5 + 3.0)) * smoothstep(0.7, 0.2, abs(d.y)), fil = pow(1.0 - abs(2.0 * fb(d * 14.0 + t) - 1.0), 7.0);
-          float heat = 0.62 + 0.42 * big + 0.26 * (gr - 0.5) + 0.38 * fil - spot * 0.75; heat *= mix(0.45, 1.0, pow(mu, 0.45));
-          vec3 c = mix(vec3(0.75, 0.10, 0.005), vec3(1.0, 0.44, 0.07), smoothstep(0.25, 0.62, heat)); c = mix(c, vec3(1.0, 0.84, 0.50), smoothstep(0.6, 1.15, heat));
-          c = mix(mix(c, vec3(1.0, 0.86, 0.62), 0.75) * 9.0, c * vec3(0.95, 0.82, 0.66), uClose);
-          gl_FragColor = vec4(c * uK * (0.55 + 0.7 * heat), 1.0); }` }));
+        // cells of rising gas: bright in the middle, dark lanes between, turning over slowly
+        float cells(vec3 p, float t) { vec3 i = floor(p), f = p - i; float a = 9.0, b = 9.0; for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 c = vec3(float(x), float(y), float(z)), q = i + c; float h = h31(q), k = h31(q + 19.0); vec3 o = c + 0.5 + 0.36 * vec3(sin(t + h * 40.0), cos(t * 0.8 + k * 40.0), sin(t * 0.9 + (h + k) * 30.0)) - f; float l = dot(o, o); if (l < a) { b = a; a = l; } else if (l < b) b = l; } return smoothstep(-0.05, 0.6, sqrt(b) - sqrt(a)); }
+        void main() { vec3 d = normalize(vP); float mu = max(0.0, dot(normalize(vN), normalize(vV))), t = uTime * 0.05, w = length(fwidth(d)) * uClose + 0.02 * (1.0 - uClose);
+          vec3 q = d * 5.0 + 0.8 * vec3(vn(d * 6.0 + t), vn(d * 6.0 - t + 5.0), vn(d * 6.0 + 9.0)); float big = fb(q + t * 0.4), seen = 1.0 - smoothstep(0.0035, 0.011, w), gr = mix(0.62, 0.25 + cells(d * 74.0 + 1.6 * vec3(vn(d * 30.0), vn(d * 30.0 + 7.0), vn(d * 30.0 + 13.0)), uTime * 0.5) * 0.75, seen);
+          float belt = smoothstep(0.75, 0.35, abs(d.y)), act = fb(d * 3.4 + 3.0) + 0.05 * fb(d * 40.0), pen = smoothstep(0.660, 0.690, act) * belt, umb = smoothstep(0.700, 0.720, act) * belt;
+          float fil = pow(1.0 - abs(2.0 * fb(d * 11.0 + t) - 1.0), 9.0), fac = smoothstep(0.54, 0.66, act) * belt * (1.0 - pen);
+          float heat = 0.74 + 0.30 * (big - 0.5) + 0.26 * (gr - 0.62) + 0.30 * fil * fac + 0.16 * fac; heat *= 1.0 - 0.42 * pen * (0.75 + 0.5 * vn(d * 90.0)) - 0.42 * umb;
+          // the rim is cooler and redder; bright patches show best there
+          heat = heat * mix(0.50, 1.0, pow(mu, 0.55)) + 0.10 * fac * (1.0 - mu);
+          vec3 c = mix(vec3(0.42, 0.030, 0.002), vec3(1.0, 0.20, 0.012), smoothstep(0.12, 0.46, heat)); c = mix(c, vec3(1.0, 0.44, 0.07), smoothstep(0.42, 0.72, heat)); c = mix(c, vec3(1.0, 0.72, 0.32), smoothstep(0.70, 1.05, heat));
+          c *= 0.5 + 3.4 * heat * heat; float rim = pow(1.0 - mu, 5.0); c += vec3(1.0, 0.22, 0.05) * rim * 0.7;
+          gl_FragColor = vec4(mix(mix(c, vec3(1.0, 0.86, 0.62), 0.75) * 9.0, c, uClose) * uK, 1.0); }` }));
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: Object.assign({ uS: { value: R * 9 }, uRim: { value: 1 / 9 } }, this.u),
       vertexShader: 'uniform float uS; varying vec2 vQ; void main() { vQ = position.xy; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * uS; gl_Position = projectionMatrix * c; }',
       fragmentShader: `varying vec2 vQ; uniform float uTime, uK, uRim, uClose; ${MV_NOISE}
         void main() { float r = length(vQ), e = max(0.0, r - uRim) / (1.0 - uRim), a = atan(vQ.y, vQ.x); float ray = 0.6 + 0.8 * fb(vec3(cos(a) * 2.6, sin(a) * 2.6, uTime * 0.03 + r * 1.3));
           float g = max(0.0, (0.030 / (e + 0.022) - 0.030) * ray) * smoothstep(1.0, 0.5, r); if (r < uRim * 0.985) g *= 0.1;
-          gl_FragColor = vec4(mix(vec3(1.0, 0.82, 0.58), vec3(1.0, 0.45, 0.16), smoothstep(0.0, 0.5, e)) * g * mix(1.1, 0.16, uClose) * uK, 1.0); }` }));
+          // loops of gas standing on the rim
+          vec3 flame = vec3(0.0); if (uClose > 0.01 && r > uRim * 0.97 && r < uRim * 1.4) { float up = (r / uRim - 1.0) * 6.0, where = smoothstep(0.52, 0.70, vn(vec3(cos(a) * 4.0, sin(a) * 4.0, 2.0 + uTime * 0.006))), n1 = fb(vec3(cos(a) * 16.0, sin(a) * 16.0, up * 1.6 - uTime * 0.05)); float th = pow(max(0.0, 1.0 - abs(n1 * 2.0 - 1.0) * 1.3), 3.0); flame = vec3(1.0, 0.20, 0.045) * smoothstep(-0.02, 0.03, up) * (exp(-up * 14.0) * 0.9 + where * th * exp(-up * 1.9) * 1.8); }
+          gl_FragColor = vec4(mix(vec3(1.0, 0.82, 0.58), vec3(1.0, 0.45, 0.16), smoothstep(0.0, 0.5, e)) * g * mix(1.1, 0.42, uClose) * uK + flame * uClose * uK, 1.0); }` }));
     this.halo.frustumCulled = false; this.halo.renderOrder = 1;
     this.group.add(this.ball, this.halo);
     this.swarm = new MercSwarm(this.group);
@@ -277,11 +284,17 @@ class MercView {
     this.light = new THREE.DirectionalLight(0xfff0dc, 4.2); this.light.name = 'sun'; this.scene.add(this.light, this.light.target, new THREE.HemisphereLight(0x8fa4d0, 0x5a4a40, 0.3));
     this.dot = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({ uniforms: { uSun: { value: new THREE.Vector3(1, 0, 0) } }, vertexShader: 'varying vec3 vN; void main() { vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 vN; uniform vec3 uSun; void main() { gl_FragColor = vec4(vec3(0.62, 0.52, 0.44) * (max(0.0, dot(normalize(vN), uSun)) * 2.4 + 0.02), 1.0); }' })); this.dot.visible = false; this.back.add(this.dot);
     // camera: q turns [right, heading, out] into the planet's frame
-    this.g = { q: new THREE.Quaternion(), alt: 205, tilt: 0.12 }; this.c = null;
-    this.s = { yaw: 0.55, pitch: 0.20, dist: 3500 }; this.sc = Object.assign({}, this.s);
+    this.g = { q: new THREE.Quaternion(), alt: 205, tilt: 0.12 }; this.c = null; // what is drawn; it follows g on springs
+    this.s = { yaw: 0.55, pitch: 0.20, dist: 3500 }; this.sc = null;
     this.at = 'mercury'; this.fly = 0; this.jolt = 0; this.h = 100; this.an = null; this.ms = 16; this.slowT = 0; this.fastT = 0;
     this.setSim(sim);
-    const S = sim.sun; this.g.q = MercView.facing(V3.norm([S[0] * 0.8 - S[2] * 0.62, 0.22, S[2] * 0.8 + S[0] * 0.62])); this.c = { q: this.g.q.clone(), alt: 260, tilt: 0.12 };
+    const S = sim.sun; this.g.q = MercView.facing(V3.norm([S[0] * 0.8 - S[2] * 0.62, 0.22, S[2] * 0.8 + S[0] * 0.62])); this.cut(); this.c.la = Math.log(260);
+  }
+
+  // be where the camera should be, at once
+  cut() {
+    const g = this.g, s = this.s; this.c = { q: g.q.toArray(), w: [0, 0, 0], la: Math.log(g.alt), tilt: g.tilt, lift: 0 };
+    this.sc = { yaw: s.yaw, pitch: s.pitch, ld: Math.log(s.dist) }; this.h = this.sim.gone ? 40 : this.planet.radius(this.focus()); this.v_h = this.v_fly = 0; this.post.cut();
   }
 
   // looking straight down on a place, north up
@@ -293,7 +306,7 @@ class MercView {
     this.sim = sim;
     for (const o of [this.planet, this.works]) if (o) { this.scene.remove(o.group); if (o.dispose) o.dispose(); else o.group.traverse(m => { if (m.geometry) m.geometry.dispose(); }); }
     this.planet = new MercPlanet(sim, this.q); this.works = new MercWorks(this.planet, this.q); this.scene.add(this.planet.group, this.works.group);
-    this.an = null; this.sun.swarm.f = -1; this.sun.engine.p = -1; this.sun.engine.fresh = undefined; this.debris.k = 0;
+    this.an = null; this.sun.swarm.f = -1; this.sun.engine.p = -1; this.sun.engine.fresh = undefined; this.debris.k = 0; this.post.cut();
   }
   // a ready-made quality; every single choice is in gfx.js
   quality(k) { if (k !== MercGfx.now.q) MercGfx.preset(k); }
@@ -308,10 +321,12 @@ class MercView {
     if (key === this.sized) return;
     this.sized = key; this.w = w; this.hh = h; this.H = H; this.r.setPixelRatio(1); this.r.setSize(W, H, false); this.post.size(W, H, this.q); this.cam.aspect = this.eye.aspect = w / h;
   }
+  fps(dt) { this.fpsT = (this.fpsT || 0) - dt; if (this.fpsT > 0 || !this.q.fps) return; this.fpsT = 0.5; document.getElementById('fps').textContent = `${Math.round(1000 / this.ms)} fps${this.scale < 0.99 ? `, ${Math.round(this.scale * 100)}% resolution` : ''}`; }
   // fewer pixels when frames take too long, more again when there is room
   pace() {
     const t = performance.now(), d = this.last ? Math.min(250, t - this.last) : 16; this.last = t;
     if (document.hidden) return;
+    if (!this.q.dynamic) { this.scale = 1; this.ms += (d - this.ms) * 0.06; return; }
     this.ms += (d - this.ms) * 0.06;
     if (this.ms > 26) { this.fastT = 0; if ((this.slowT += d) > 1200 && this.scale > 0.45) { this.scale = Math.max(0.45, this.scale * 0.85); this.slowT = 0; this.cap = this.scale; this.capAt = t; } } else { this.slowT = 0; if (this.ms < 17.6 && this.scale < 1) { if ((this.fastT += d) > 6000 && (this.scale * 1.12 < this.cap * 1.05 || t - this.capAt > 45000)) { this.scale = Math.min(1, this.scale * 1.12); this.fastT = 0; } } else this.fastT = 0; }
   }
@@ -333,8 +348,8 @@ class MercView {
   spin(ax, ay) { this.g.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ax)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -ay)).normalize(); }
   turn(dx, dy) {
     if (this.at === 'sun') return this.drag(dx, dy);
-    this.g.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), dx * 0.006)).normalize();
-    this.g.tilt = U.clamp(this.g.tilt - dy * 0.006, 0, 1.52);
+    this.g.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), dx * 0.006 * CAMERA.turn)).normalize();
+    this.g.tilt = U.clamp(this.g.tilt - dy * 0.006 * CAMERA.turn, 0, 1.52);
   }
   // factor below 1 goes closer, toward the cursor
   zoom(factor, px, py) {
@@ -355,32 +370,44 @@ class MercView {
 
   // place and turn of the camera for each of the two subjects
   poseMercury() {
-    const c = this.c, h = this.h, D = h + c.alt, k = 1 - U.smooth((D - h * 1.35) / (h * 2 + 40)), d = D - h * k, V = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(c.q), f = V(0, 0, 1), s = Math.sin(c.tilt), o = Math.cos(c.tilt);
-    const p = f.clone().multiplyScalar(h * k).add(V(0, -s, o).multiplyScalar(d)), aim = f.multiplyScalar(h * k), l = p.length();
-    if (!this.sim.gone && l > 1) { const low = this.planet.radius([p.x / l, p.y / l, p.z / l]) + Math.min(3, 1.4 + c.alt * 0.05); if (l < low) p.multiplyScalar(low / l); }
-    const m = new THREE.Matrix4().lookAt(p, aim, V(0, o, s));
+    const c = this.c, h = this.h, alt = Math.exp(c.la), D = h + alt, k = 1 - U.smooth((D - h * 1.35) / (h * 2 + 40)), d = D - h * k, Q = new THREE.Quaternion(...c.q), V = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(Q), f = V(0, 0, 1), s = Math.sin(c.tilt), o = Math.cos(c.tilt);
+    const p = f.clone().multiplyScalar(h * k).add(V(0, -s, o).multiplyScalar(d)), m = new THREE.Matrix4().lookAt(p, f.multiplyScalar(h * k), V(0, o, s));
     return { p, q: new THREE.Quaternion().setFromRotationMatrix(m) };
   }
+  // hills lift the eye. The way it looks stays the same, so the view never tips
+  clear(p, dt) {
+    const l = p.length(), alt = Math.exp(this.c.la); if (this.sim.gone || l < 1) return;
+    const n = [p.x / l, p.y / l, p.z / l], here = this.planet.radius(n), near = MercView.patch((d) => this.planet.radius(d), n, Math.min(6, 1.5 + alt * 0.08) / l, true), gap = Math.min(3, 1.4 + alt * 0.05);
+    Follow.prototype.clear.call(this.c, near + gap - l, here + gap * 0.5 - l, dt); if (this.c.lift > 0) p.multiplyScalar((l + this.c.lift) / l);
+  }
+  // height of the ground round a place: the middle of nine points, or the highest
+  static patch(over, u, k, top) {
+    const e = V3.side(u), f = V3.cross(u, e); let s = over(u), n = s * 2;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i & 1 ? k : k * 0.55, q = over(V3.norm(V3.mad(V3.mad(u, 1, e, Math.cos(a) * r), 1, f, Math.sin(a) * r))); n += q; s = Math.max(s, q); }
+    return top ? s : n / 10;
+  }
   poseSun() {
-    const s = this.sc, G = this.sun.group, cp = Math.cos(s.pitch), aim = new THREE.Vector3(0, MV_SUN * U.lerp(2, 1.0, U.smooth((s.dist - 900) / 2600)), 0);
+    const s = this.sc, G = this.sun.group, cp = Math.cos(s.pitch), dist = Math.exp(s.ld), aim = new THREE.Vector3(0, MV_SUN * U.lerp(2, 1.0, U.smooth((dist - 900) / 2600)), 0);
     // straight ahead at yaw 0 is Mercury's side of the Sun
-    const p = new THREE.Vector3(-Math.cos(s.yaw) * cp, Math.sin(s.pitch), -Math.sin(s.yaw) * cp).multiplyScalar(s.dist).add(aim), l = p.length();
+    const p = new THREE.Vector3(-Math.cos(s.yaw) * cp, Math.sin(s.pitch), -Math.sin(s.yaw) * cp).multiplyScalar(dist).add(aim), l = p.length();
     if (l < MV_SUN * 1.12) p.multiplyScalar(MV_SUN * 1.12 / l);
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p, aim, new THREE.Vector3(0, 1, 0)));
     return { p: p.applyQuaternion(G.quaternion).add(G.position), q: q.premultiply(G.quaternion) };
   }
+  // round Mercury and out to the Sun, not through either; distance grows by a factor
+  static between(a, b, k) {
+    const la = a.p.length(), lb = b.p.length(), A = a.p.clone().divideScalar(la), B = b.p.clone().divideScalar(lb), an = A.angleTo(B), ax = A.clone().cross(B); if (ax.lengthSq() < 1e-6) ax.set(0, 1, 0);
+    const turn = U.smooth(U.clamp(k * 1.5, 0, 1)); return { p: A.applyAxisAngle(ax.normalize(), an * turn).multiplyScalar(la * Math.pow(lb / la, k)), q: a.q.clone().slerp(b.q, turn) };
+  }
   move(dt) {
-    const e = (r) => 1 - Math.exp(-dt * r), c = this.c, g = this.g, s = this.sc;
-    const R = this.sim.gone ? 40 : this.planet.radius(this.focus()); this.h += (R - this.h) * e(4);
-    c.q.slerp(g.q, e(14)); c.alt *= Math.pow(g.alt / c.alt, e(10)); c.tilt += (g.tilt - c.tilt) * e(12);
-    for (const k of ['yaw', 'pitch', 'dist']) s[k] += (this.s[k] - s[k]) * e(9);
-    this.fly = U.clamp(this.fly + (this.at === 'sun' ? dt : -dt) / 3, 0, 1);
-    const t = this.fly, w = t * t * t * (t * (t * 6 - 15) + 10); let P;
-    if (w <= 0) P = this.poseMercury(); else if (w >= 1) P = this.poseSun(); else {
-      const a = this.poseMercury(), b = this.poseSun(), p = a.p.clone().lerp(b.p, w), l = p.length(), keep = Math.min(a.p.length(), 190);
-      if (l < keep) { if (l < 1) p.set(0, 1, 0); p.setLength(keep); } // round Mercury, not through it
-      P = { p, q: a.q.clone().slerp(b.q, U.smooth(U.clamp(t * 1.35, 0, 1))) };
-    }
+    const c = this.c, g = this.g, s = this.sc, w = CAMERA.STIFF[CAMERA.smooth] || 400, to = g.q.toArray();
+    // springs on everything, so that no wheel click or key makes a jerk
+    Spring.turn(c, to, w, dt); Spring.one(c, 'la', Math.log(g.alt), w, dt); Spring.one(c, 'tilt', g.tilt, w, dt);
+    Spring.one(s, 'yaw', this.s.yaw, w * 0.7, dt); Spring.one(s, 'pitch', this.s.pitch, w * 0.7, dt); Spring.one(s, 'ld', Math.log(this.s.dist), w * 0.7, dt);
+    const u = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...c.q)).toArray();
+    Spring.one(this, 'h', this.sim.gone ? 40 : MercView.patch((d) => this.planet.radius(d), u, Math.min(0.25, Math.max(1.5, Math.exp(c.la) * 0.16) / Math.max(20, this.h))), 5, dt);
+    const end = this.at === 'sun' ? 1 : 0; Spring.one(this, 'fly', end, 2.4, dt); if (Math.abs(this.fly - end) < 3e-4 && Math.abs(this.v_fly) < 1e-3) { this.fly = end; this.v_fly = 0; }
+    let P; if (this.fly >= 1) P = this.poseSun(); else { P = this.poseMercury(); this.clear(P.p, dt); if (this.fly > 0) P = MercView.between(P, this.poseSun(), this.fly); }
     this.jolt *= Math.exp(-dt * 2.4);
     if (this.jolt > 0.002) { const j = this.jolt, n = this.time * 31, k = 0.012 * j; P.q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(n) * k, Math.sin(n * 1.31 + 2) * k, Math.sin(n * 0.83 + 4) * k * 0.6))); }
     const m = this.cam; m.position.copy(P.p); m.quaternion.copy(P.q); m.updateMatrixWorld(true);
@@ -392,7 +419,7 @@ class MercView {
     return new THREE.Ray(this.cam.position.clone(), v);
   }
   pick(px, py) {
-    if (this.at !== 'mercury' || this.fly > 0) return { dir: null, id: 0 };
+    if (this.at !== 'mercury' || this.fly > 0.02) return { dir: null, id: 0 };
     const r = this.ray(px, py); return { dir: this.sim.gone ? null : this.planet.pick(r), id: this.works.pick(r, this.sim) || 0 };
   }
   mean() { return 100 * Math.cbrt(Math.max(0, this.sim.mass)); }
@@ -401,7 +428,7 @@ class MercView {
     const b = o.dot(d), h = b * b - o.lengthSq() + R * R; return h > 0 && -b - Math.sqrt(h) > 0 && -b - Math.sqrt(h) < l;
   }
   pickRing(px, py, sim) {
-    if (this.at !== 'mercury' || this.fly > 0) return null;
+    if (this.at !== 'mercury' || this.fly > 0.02) return null;
     const N = 240; let best = null, bd = 40;
     for (const w of (sim || this.sim).rings()) {
       const R = Merc.ringHeight(w) * 100; let was = null;
@@ -420,9 +447,10 @@ class MercView {
   frame(sim, o) {
     o = o || {};
     if (sim !== this.sim) this.setSim(sim);
-    const dt = U.clamp(o.dt || 0, 0, 0.1), r = this.r, cam = this.cam, eye = this.eye; this.time += dt; this.pace(); this.resize(); r.info.reset();
+    const dt = U.clamp(o.dt || 0, 0, 0.1), r = this.r, cam = this.cam, eye = this.eye; this.time += dt; this.pace(); this.resize(); r.info.reset(); this.fps(dt);
+    const jit = this.post.jitter(), nudge = (c) => { if (jit) { c.projectionMatrix.elements[8] += jit[0]; c.projectionMatrix.elements[9] += jit[1]; } };
     // the rules move the Sun ten times a second; here it glides
-    const an = Math.atan2(sim.sun[2], sim.sun[0]); if (this.an === null) this.an = an; this.an += Math.atan2(Math.sin(an - this.an), Math.cos(an - this.an)) * (1 - Math.exp(-dt * 8));
+    const an = Math.atan2(sim.sun[2], sim.sun[0]); if (this.an === null) { this.an = an; this.v_an = 0; } Spring.one(this, 'an', this.an + Math.atan2(Math.sin(an - this.an), Math.cos(an - this.an)), 6, dt);
     const S = [Math.cos(this.an), 0, Math.sin(this.an)], G = this.sun.group; G.position.set(S[0] * MV_FAR, 0, S[2] * MV_FAR); G.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -this.an); G.updateMatrixWorld(true);
     this.stars.group.quaternion.copy(G.quaternion); this.light.position.set(S[0] * 1000, 0, S[2] * 1000);
     this.move(dt);
@@ -437,16 +465,16 @@ class MercView {
       const alt = Math.max(1, toMerc - this.planet.radius([p.x / toMerc, p.y / toMerc, p.z / toMerc])); cam.near = U.clamp(alt * 0.12, 0.15, 60); cam.far = toMerc + 420; const F = this.focus(), h = this.h; q.sun = S; cam.updateProjectionMatrix();
       if (!sim.gone) this.planet.update(sim, q);
       this.works.ghost(o.ghost || null, o.ghostState || 'ok'); this.works.update(sim, q);
-      MercLight.draw(r, this.works.meshes, S, F.map((v) => v * h), this.c.alt, this.q.shadow, this.q.soft);
+      MercLight.draw(r, this.works.meshes, S, F.map((v) => v * h), Math.exp(this.c.la), this.q.shadow, this.q.soft);
     }
     const u = this.dot; u.visible = !near && !sim.gone; u.scale.setScalar(Math.max(0.3, this.mean() / 100)); u.material.uniforms.uSun.value.set(...S);
     r.setRenderTarget(this.post.main); r.setClearColor(0x000000, 1); r.clear();
     eye.position.copy(p); eye.quaternion.copy(cam.quaternion);
-    const pass = (scene, a, b) => { eye.near = a; eye.far = b; eye.updateProjectionMatrix(); eye.updateMatrixWorld(true); r.render(scene, eye); };
+    const pass = (scene, a, b) => { eye.near = a; eye.far = b; eye.updateProjectionMatrix(); nudge(eye); eye.updateMatrixWorld(true); r.render(scene, eye); };
     pass(this.sky, 0.1, 10); r.clearDepth();
     pass(this.back, Math.max(4, toSun - MV_SUN * 9), Math.max(toSun, u.visible ? toMerc : 0) + MV_SUN * 9);
-    if (near) { r.clearDepth(); r.render(this.scene, cam); }
-    this.post.finish(near ? cam : eye, { exposure: U.lerp(1.0, 0.95, close), time: this.time, noAO: !near }, null);
+    if (near) { r.clearDepth(); nudge(cam); r.render(this.scene, cam); cam.updateProjectionMatrix(); }
+    this.post.finish(near ? cam : eye, { exposure: U.lerp(1.0, 0.95, close), time: this.time, noAO: !near, where: near ? 'mercury' : 'space' }, null);
     r.setRenderTarget(null);
   }
 }
