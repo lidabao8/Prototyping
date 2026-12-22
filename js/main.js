@@ -15,7 +15,7 @@ const App = {
     window.addEventListener('resize', () => this.view.resize());
     this.view.resize();
     SFX.recall();
-    this.load().then(() => { this.bindInput(); this.boot(); $('#loading').classList.add('done'); requestAnimationFrame((t) => { this.last = t; this.loop(t); }); }).catch((e) => { console.error(e); this.noGraphics(e); });
+    this.watch(); this.load().then(() => { this.bindInput(); this.boot(); $('#loading').classList.add('done'); requestAnimationFrame((t) => { this.last = t; this.loop(t); }); }).catch((e) => { console.error(e); this.noGraphics(e); });
   },
   // make every model and picture before the game opens, so nothing stalls later
   async load() {
@@ -32,11 +32,19 @@ const App = {
   setGfx(k, v) { this.gfx[k] = v; if (k === 'q') this.gfx.auto = false; try { localStorage.setItem(this.GFX_KEY, JSON.stringify(this.gfx)); } catch (e) { /* not kept */ } this.useGfx(); },
   // keep the picture smooth: fewer pixels first, then a lower quality unless one was chosen
   keepPace(dt) {
-    const p = this.pace, st = this.view.stage; if (dt <= 0 || dt >= 0.1 || document.hidden) return; p.sum += dt; if (++p.n < 50) return; const a = p.sum / p.n; p.sum = p.n = 0;
+    const p = this.pace, st = this.view.stage; if (dt <= 0 || dt >= 0.1 || document.hidden) return; p.sum += dt; if (++p.n < 50) return; const a = p.sum / p.n; p.sum = p.n = 0; this.fps = Math.round(1 / a);
     if (a > 0.0235) { p.good = 0; if (st.scale > 0.62) { st.scale = Math.max(0.6, st.scale * 0.87); p.wait = Math.min(120, p.wait * 1.7); } else if (this.gfx.auto && this.gfx.q !== 'low') { const L = Object.keys(QUALITY); this.gfx.q = L[L.indexOf(this.gfx.q) - 1]; const w = p.wait; this.useGfx(); st.scale = 0.8; this.pace.wait = w; } } else if (a < 0.0178 && st.scale < 1 && ++p.good > p.wait) { p.good = 0; st.scale = Math.min(1, st.scale * 1.12); }
   },
 
   noGraphics(e) { let gl = '2D only'; try { const c = document.createElement('canvas'); gl = c.getContext('webgl2') ? 'WebGL 2 works' : c.getContext('webgl') ? 'WebGL 1 only' : 'no WebGL'; } catch (x) { /* no canvas */ } $('#loading').classList.add('done'); $('#modal').classList.remove('hidden'); $('#modal-box').innerHTML = '<h1>The Long Burn</h1><p class="lead">This browser could not start 3D graphics (WebGL 2). Try a current version of Chrome or Edge, and check that hardware acceleration is on in the browser settings.</p><p class="dim">' + U.esc(gl + '. ' + (e ? e.message || e : '')).slice(0, 400) + '</p>'; },
+
+  // tell the player, once, when something in the picture fails; it is the only way to hear of it
+  watch() {
+    let told = false; const tell = (x) => { if (told) return; told = true; this.ui.toast('Something went wrong: ' + String(x).replace(/\s+/g, ' ').slice(0, 260), 'bad'); };
+    window.addEventListener('error', (e) => tell(e.message + ' ' + (e.filename || '').split('/').pop() + ':' + e.lineno)); window.addEventListener('unhandledrejection', (e) => tell(e.reason && e.reason.message || e.reason));
+    this.view.stage.r.debug.onShaderError = (gl, p, vs, fs) => { const m = (gl.getProgramInfoLog(p) || '') + ' ' + (gl.getShaderInfoLog(fs) || '') + ' ' + (gl.getShaderInfoLog(vs) || ''); console.error(m); tell('graphics: ' + m.trim()); };
+    this.canvas.parentElement.querySelector('#world').addEventListener('webglcontextlost', (e) => { e.preventDefault(); Save.store(this.sim); this.noGraphics(new Error('The graphics card stopped. The game is saved: reload the page')); });
+  },
 
   boot() {
     const t = Save.stored();

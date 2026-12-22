@@ -122,7 +122,7 @@ const Air = {
 class FarWorld {
   constructor(b, map) {
     this.b = b; this.R = Cosmos.radius(b); this.look = LOOK[b]; this.scene = new THREE.Scene(); this.real = !!map;
-    this.sun = new THREE.DirectionalLight(0xfff3e2, 3.6); this.scene.add(this.sun, new THREE.AmbientLight(0x6f88b0, 0.10));
+    this.sun = new THREE.DirectionalLight(0xfff3e2, 3.6); this.amb = new THREE.AmbientLight(0x6f88b0, 0.10); this.scene.add(this.sun, this.amb);
     if (this.look.bands) { this.ball = new THREE.Mesh(new THREE.SphereGeometry(this.R, 96, 48), GasMat.of(b)); this.scene.add(this.ball); } else {
       let m = map; if (!m) { const def = WORLDS[b], g = Grid.of(def.n), seed = (3 ^ Math.imul(def.seed, 7919)) >>> 0; m = { def, grid: g, R: g.R, land: new Land(def, seed, g), dep: null, terrain: null }; const r = U.rng(seed + 5); for (let k = 0; k < (def.crater || 0) * 0.6; k++) { const y = 1 - 2 * r(), a = r() * TAU, s = Math.sqrt(1 - y * y), q = 6 + Math.pow(r(), 3) * 26; m.land.craters.push({ u: [s * Math.sin(a), y, s * Math.cos(a)], r: q, cos: Math.cos(Math.min(3, q * 1.7 / g.R)) }); } }
       this.ground = new Ground(m); this.scene.add(this.ground.group, this.ground.water); for (const n of this.ground.nodes.values()) { n.mesh.visible = true; if (n.sea) n.sea.visible = true; }

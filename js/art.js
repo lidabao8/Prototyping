@@ -423,22 +423,6 @@ const Art = {
     },
   },
 
-  // cached building picture at a given scale (device px per tile)
-  sprite(type, w, h, tier, rot, u) {
-    const id = `${type}|${w}|${h}|${tier}|${rot}|${u}`;
-    let c = this.cache.get(id);
-    if (!c) {
-      const pad = 0.25;
-      c = this.canvas((w + pad * 2) * u, (h + pad * 2) * u);
-      const g = c.getContext('2d');
-      g.scale(u, u); g.translate(pad, pad);
-      this.machine(g, type, w, h, tier, rot);
-      c.pad = pad;
-      this.cache.set(id, c);
-    }
-    return c;
-  },
-
   // ---------------- icons for the interface ----------------
   icons: new Map(),
   models: {}, // pictures of the 3D models, once they exist

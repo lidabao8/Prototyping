@@ -624,7 +624,7 @@ class UI {
     this.open('menu', `<button class="x" data-act="close" title="Close (Esc)">×</button><h1>The Long Burn</h1>
       <div class="acts">${this.btn('close', 'Carry on', 'main')}${this.btn('save', 'Save now')}${this.btn('export', 'Save to a file')}${this.btn('import', 'Open a file')}${this.btn('newgame', 'New game')}</div>
       <label class="vol">Sound <input type="range" data-in="volume" min="0" max="100" step="5" value="${Math.round(SFX.volume * 100)}"></label>
-      <div class="opt"><b>Graphics</b><span class="segs">${['low', 'medium', 'high', 'ultra'].map(k => `<button class="seg ${this.app.gfx.q === k ? 'on' : ''}" data-act="gfx:${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span><span class="dim">Lower is faster.</span></div>
+      <div class="opt"><b>Graphics</b><span class="segs">${['low', 'medium', 'high', 'ultra'].map(k => `<button class="seg ${this.app.gfx.q === k ? 'on' : ''}" data-act="gfx:${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span><span class="dim">Lower is faster. ${this.app.fps ? `Now ${this.app.fps} pictures a second${this.app.view.stage.scale < 0.99 ? `, at ${Math.round(this.app.view.stage.scale * 100)}% sharpness to keep up` : ''}.` : ''}</span></div>
       <div class="opt"><b>Daylight</b><span class="segs">${[[0, 'Day and night'], [1, 'Always day']].map(([v, n]) => `<button class="seg ${this.app.gfx.day === v ? 'on' : ''}" data-act="day:${v}">${n}</button>`).join('')}</span></div>
       <p class="dim" id="savenote">Saved in this browser every 30 seconds. Nothing happens while the game is closed.</p>${this.debugHtml()}${this.helpHtml()}`);
   }
