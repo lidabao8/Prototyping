@@ -1,0 +1,10 @@
+{
+  "name": "longburn",
+  "version": "0.0.1",
+  "private": true,
+  "description": "A sandbox factory builder about moving the Sun out of the way of a supernova",
+  "scripts": {
+    "start": "python3 -m http.server 8461",
+    "test": "node --test"
+  }
+}

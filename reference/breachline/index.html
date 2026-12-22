@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Breachline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="logo">BREACH<span>LINE</span></div>
+      <div class="tb-item"><span class="tb-label">Round</span><span id="tb-wave" class="tb-val">1 / 8</span></div>
+      <div class="tb-item"><span class="tb-label">Credits</span><span id="tb-credits" class="tb-val credits">0</span></div>
+      <div class="tb-item"><span class="tb-label">Army</span><span id="tb-army" class="tb-val">0</span></div>
+      <div class="tb-item core">
+        <span class="tb-label">Enemy Core</span>
+        <div class="corebar"><div id="tb-corefill"></div><span id="tb-coretext">0</span></div>
+      </div>
+      <div class="tb-item"><span class="tb-label">Turrets / Walls</span><span id="tb-towers" class="tb-val enemy">0</span></div>
+      <div class="tb-item"><span class="tb-label">Time</span><span id="tb-timer" class="tb-val">—</span></div>
+      <div class="tb-spacer"></div>
+      <div id="tb-phase" class="tb-phase">PLANNING</div>
+    </header>
+    <main id="stage">
+      <canvas id="canvas"></canvas>
+      <div id="banner"></div>
+      <div id="intel"></div>
+      <div id="tooltip"></div>
+      <div id="pause-overlay">PAUSED</div>
+    </main>
+    <footer id="hud">
+      <div id="hud-left">
+        <div class="mm-bar">
+          <button id="btn-pause" class="tb-btn" title="Pause (Space)">❚❚</button>
+          <div class="speed">
+            <button class="tb-btn spd on" data-speed="1">1×</button>
+            <button class="tb-btn spd" data-speed="2">2×</button>
+            <button class="tb-btn spd" data-speed="3">3×</button>
+          </div>
+          <button id="btn-threat" class="tb-btn on" title="Threat overlay (T)">Threat</button>
+          <button id="btn-mute" class="tb-btn" title="Sound">♪</button>
+          <button id="btn-help" class="tb-btn" title="Controls">?</button>
+          <button id="btn-menu" class="tb-btn" title="Main menu">Menu</button>
+        </div>
+        <canvas id="minimap"></canvas>
+      </div>
+      <div id="hud-center"></div>
+      <div id="hud-right"></div>
+    </footer>
+  </div>
+  <div id="modal" class="hidden"><div id="modal-box"></div></div>
+
+  <script src="js/util.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/grid.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/sfx.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
