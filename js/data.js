@@ -214,7 +214,7 @@ const WORLDS = {
     desc: 'Carbon, water and room to spread out. The thin air stops mass drivers, but an elevator stands easily here.' },
   jupiter: { name: 'Jupiter', body: 'jupiter', n: 1200, sun: 0.03, air: 1, gravity: 2.5, seed: 67, fuel: 90, cable: 0, start: [4, 0], gas: true,
     desc: 'Factories hung from balloons in the cloud tops. Nothing here but hydrogen and helium, without end, and a very long way up.' },
-  sun: { name: 'The Sun', body: 'sun', kind: 'sun', space: true, n: 900, sun: 60, air: 0, cool: 6e19, gravity: 0, seed: 1, fuel: 2, start: [0, 7],
+  sun: { name: 'The Sun', body: 'sun', kind: 'sun', space: true, n: 1800, sun: 60, air: 0, cool: 6e19, gravity: 0, seed: 1, fuel: 2, start: [0, 3],
     desc: 'Close orbit, a shell of open space round the Sun. Engines go here. Where you put one decides which way it pushes.' },
   earth_o: { name: 'Earth orbit', body: 'earth', orbit: true },
   moon_o: { name: 'Moon orbit', body: 'moon', orbit: true },
