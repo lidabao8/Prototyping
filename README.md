@@ -2,7 +2,7 @@
 
 A sandbox factory builder. A nearby supernova is coming, so you build industry across the solar system until you can push the Sun out of the way. How you do it is up to you.
 
-**Status:** milestones 1 to 3 of 6 are done. The game can be played from a first mine on Earth to moving the Sun and seeing the supernova.
+**Status:** milestones 1 to 4 of 6 are done. The game can be played from a first mine on Earth to moving the Sun and seeing the supernova, with replicators to build at scale.
 
 - [PLAN.md](PLAN.md): the approved design and technical plan
 - [CLAUDE.md](CLAUDE.md): instructions for coding sessions

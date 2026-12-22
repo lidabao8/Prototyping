@@ -15,7 +15,7 @@ class Seg {
   constructor(id, kind, tier, path, from, to) {
     this.id = id; this.kind = kind; this.tier = tier;
     this.path = path; this.from = from; this.to = to;
-    this.built = false; this.paid = 0;
+    this.built = false; this.paid = 0; this.mult = 1; this.fid = 0;
     this.n = 0; this.head = 0; this.sum = 0; this.jam = 1;
     this.wants = 0; this.carries = 0; this.lock = 0; this.need = null; this.sent = null;
     this.stray = 0; this.flow = 0; this.moved = 0;
@@ -271,6 +271,7 @@ const Belts = {
     }
     if (j.ins.length !== 1 || j.outs.length !== 1) return;
     const a = map.segs.get(j.ins[0]), b = map.segs.get(j.outs[0]);
+    if (a.fid || b.fid) return;
     if (a === b || a.tier !== b.tier || a.built !== b.built || a.upTo || b.upTo) return;
     const ia = a.items(), ib = b.items(), la = a.len;
     this.detach(sim, map, a); this.detach(sim, map, b);
@@ -449,13 +450,13 @@ const Belts = {
     s.stray += TICK;
     if (s.stray < STRAY_TIME) return;
     s.stray = STRAY_TIME * 0.7;
-    map.stock[ITEM_KEYS[t]] += s.cnt[s.head];
+    map.stock[ITEM_KEYS[t]] += s.cnt[s.head] * s.mult;
     s.pop();
   },
 
   // everything on a line goes back to the hub's stock
   clear(map, s) {
-    for (const [, t, c] of s.items()) map.stock[ITEM_KEYS[t]] += c;
+    for (const [, t, c] of s.items()) map.stock[ITEM_KEYS[t]] += c * s.mult;
     s.load([]);
   },
 };

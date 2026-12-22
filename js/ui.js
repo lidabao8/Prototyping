@@ -101,7 +101,7 @@ class UI {
     const st = this.sim.star, F = this.app.burn && this.app.burn.plan ? this.app.burn.plan.force : st.push, on = Math.hypot(F[0], F[1]) > 1;
     return `<button class="counter ${on ? 'on' : ''}" data-act="star" title="The Sun, its engines and the deadline">Sun moved <b>${p.live('mv', U.dist_m(st.moved()))}</b>${on ? `<i class="arrow" style="transform:rotate(${Math.round(Math.atan2(F[0], F[1]) * 18 / Math.PI) * 10}deg)"></i>` : ''}</button>`;
   }
-  extraOverlays() { return ''; }
+  extraOverlays(ov) { return !this.app.space && this.map.def.cool ? ov('heat', 'Heat', 'H') : ''; }
 
   // ---------------- goods in the hub ----------------
   goodsHtml(p) {
@@ -122,6 +122,7 @@ class UI {
     if (this.app.space) return this.app.space.sel === 'sun' ? this.starHtml(p) : this.bodyHtml(p, this.app.space.sel);
     const T = this.app.view.tool;
     if (T && T.kind === 'link' && T.type !== 'train') return this.targetsHtml(p, T);
+    if (T && T.kind === 'paste') return this.printsHtml(p, T.bp);
     const v = this.app.view, ids = [...v.sel].filter(id => this.map.ents.has(id));
     if (ids.length === 1) return this.entHtml(p, this.map.ents.get(ids[0]));
     if (ids.length > 1) return this.manyHtml(p, ids);
@@ -136,7 +137,7 @@ class UI {
   worldFacts(id) {
     const w = WORLDS[id], has = Object.keys(Object.assign({}, w.deposits, w.polar)).filter(k => ITEMS[k]);
     const row = (a, b) => `<div class="good"><span class="gn">${a}</span><b>${b}</b></div>`;
-    return `${row('Sunlight', U.pct(w.sun))}${w.orbit ? '' : row('Gravity', U.pct(w.gravity)) + row('Air', w.air ? 'Yes' : 'None')}${w.fuel > 1 ? row('Propellant to leave', w.fuel) : ''}${has.length ? `<div class="good"><span class="gn">Ground</span>${has.map(k => this.item(k, 16)).join('')}</div>` : ''}${this.extraFacts(id)}`;
+    return `${row('Sunlight', U.pct(w.sun))}${w.orbit ? '' : row('Gravity', U.pct(w.gravity)) + row('Air', w.air ? 'Yes' : 'None')}${w.cool ? row('Heat', w.cool > 20000 ? 'Thin air helps' : 'Only radiators') : ''}${w.fuel > 1 ? row('Propellant to leave', w.fuel) : ''}${has.length ? `<div class="good"><span class="gn">Ground</span>${has.map(k => this.item(k, 16)).join('')}</div>` : ''}${this.extraFacts(id)}`;
   }
   extraFacts() { return ''; }
 
@@ -179,6 +180,29 @@ class UI {
     else h += '<p class="dim">Burn time opens once something is pushing on the Sun. Land a hub in close orbit and build a mirror or an engine.</p>';
     h += `<div class="acts">${this.btn('stars', 'Look at the stars')}${this.btn('enter:sun', s.maps.sun && s.maps.sun.hub ? 'Go to close orbit' : 'Look at close orbit')}</div>`;
     return h;
+  }
+
+  // ---------------- blueprints ----------------
+  printsHtml(p, bp) {
+    const L = this.app.library();
+    return `<h2>${bp.name ? U.esc(bp.name) : 'Copied'}</h2><p class="dim">${bp.ents.length} ${bp.ents.length === 1 ? 'building' : 'buildings'}, ${bp.w} by ${bp.h} tiles.</p><div class="bpc">${this.cost(Blueprint.cost(this.sim, bp), this.map.stock)}</div>
+      <label class="name">Save it as <input type="text" id="bpname" maxlength="28" placeholder="Name" value="${U.esc(bp.name || '')}"></label>${this.btn('bpsave', 'Save this blueprint', 'full')}
+      ${L.length ? `<h3>Saved blueprints</h3>${L.map((b, i) => `<div class="print"><button class="wide ${b === bp ? 'on' : ''}" data-act="bpuse:${i}">${this.thumb(b)}<span><b>${U.esc(b.name)}</b><span class="dim">${b.ents.length} buildings, ${b.w} by ${b.h}</span></span></button><button class="x" data-act="bpdel:${i}" title="Delete">×</button></div>`).join('')}` : ''}`;
+  }
+  // a small drawing of a blueprint
+  thumb(bp) {
+    this.thumbs = this.thumbs || new Map();
+    let u = this.thumbs.get(bp);
+    if (u) return u;
+    const S = 96, c = Art.canvas(S, S), g = c.getContext('2d'), k = S / (Math.max(bp.w, bp.h) + 0.6);
+    g.scale(k, k); g.translate((S / k - bp.w) / 2, (S / k - bp.h) / 2);
+    g.strokeStyle = LINE_EDGE[1]; g.lineWidth = 0.4; g.beginPath();
+    for (const l of bp.lines) l.path.forEach((q, i) => i ? g.lineTo(q[0] + 0.5, q[1] + 0.5) : g.moveTo(q[0] + 0.5, q[1] + 0.5));
+    g.stroke();
+    for (const e of bp.ents) { const [w, h] = Blueprint.sizeOf(e); g.save(); g.translate(e.x, e.y); Art.machine(g, e.type, w, h, e.tier || 1, e.rot || 0); g.restore(); }
+    u = `<img class="ic" src="${c.toDataURL()}" width="48" height="48" alt="">`;
+    this.thumbs.set(bp, u);
+    return u;
   }
 
   targetsHtml(p, T) {
@@ -235,7 +259,7 @@ class UI {
     if (e.st === 'nopower' && e.why === 'net') return { short: 'no power', text: 'Not in reach of a pylon', color: ST_COLOR.nopower };
     if (e.st === 'nopower') return { short: 'no power', text: 'The network has no power', color: ST_COLOR.nopower };
     if (e.st === 'norecipe') return { short: 'nothing to do', text: 'Nothing to work on here', color: ST_COLOR.norecipe };
-    if (e.st === 'idle') return { short: 'idle', text: 'No technology chosen', color: ST_COLOR.idle };
+    if (e.st === 'idle') return { short: 'idle', text: e.d.replicate ? 'Nothing to copy' : 'No technology chosen', color: ST_COLOR.idle };
     if (e.st === 'worn') return { short: 'worn out', text: `Worn: short of ${nm || 'replacement goods'}`, color: ST_COLOR.worn };
     if (e.st === 'noinput' && (e.util < 0.9 || !e.active)) {
       const up = this.trace(e, e.why, true);
@@ -275,7 +299,7 @@ class UI {
       <div class="status"><i class="dot" style="background:${st.color}"></i>${p.live('st', st.text)}${st.cause ? `<button class="link" data-act="goto:${st.cause.id}">Go there</button>` : ''}</div>`;
     if (d.extract) {
       const r = d.rate * e.factor * e.rate * s.param('mining');
-      h += `<div class="rates">${this.item(e.dig, 18)}<b>${p.live('dg', U.perMin(r))}</b><span class="dim">ground richness ${U.pct(e.factor)}</span></div>`;
+      h += `<div class="rates">${this.item(e.dig, 18)}<b>${p.live('dg', U.perMin(r * e.mult))}</b><span class="dim">ground richness ${U.pct(e.factor)}</span></div>`;
     }
     const rec = s.recipesFor(e.type);
     if (rec.length) {
@@ -284,6 +308,7 @@ class UI {
     if (d.lab) h += `<p class="dim">Uses ${U.num(d.lab * e.rate * s.param('labs') * 60)} goods a minute, from belts first and then from the hub.</p>`;
     if (d.fuel) h += `<p class="dim">Burns up to ${Object.keys(d.fuel).map(k => `${U.perMin(d.fuel[k] * e.rate)} of ${ITEMS[k].name.toLowerCase()}`).join(', ')}. In store: ${Object.keys(d.fuel).map(k => p.live('fu' + k, U.num(Math.floor(e.inb[k] || 0)))).join(', ')}.</p>`;
     h += this.powerHtml(p, e);
+    h += this.copiesHtml(p, e);
     h += this.extraEnt(p, e);
     if (e.slots) h += this.slotsHtml(p, e);
     if (e.type === 'hub') h += this.keepHtml(p, e);
@@ -299,6 +324,19 @@ class UI {
     if (e !== this.map.hub) h += `<div class="acts">${d.power ? this.btn('onoff', e.on ? 'Switch off' : 'Switch on') : ''}${this.btn('clone', 'Build another', '', 'Pick up the same building (Q)')}${this.btn('remove', 'Demolish', 'danger', 'Full refund (X)')}</div>`;
     return h;
   }
+  copiesHtml(p, e) {
+    const f = Fields.of(e), m = this.map, row = (n, v) => `<div class="good"><span class="gn">${n}</span><b>${v}</b></div>`;
+    if (e.d.replicate) {
+      const left = m.fields.reduce((a, q) => a + q.cells.length - q.n, 0);
+      return `<h3>Copying</h3>${row('Copies to make', p.live('rp', U.num(left)))}${row('Builds', p.live('rs', U.num(e.d.replicate * e.rate * this.sim.param('replicate')) + ' buildings a second'))}<p class="dim">Choose Replicate, drag a box round a block that works on its own, then drag over the area to fill.</p>${this.btn('tool:replicate', 'Choose a block', 'full')}`;
+    }
+    if (!f) return '';
+    const c = f.n < f.cells.length ? Object.keys(m.missing || {}).filter(k => m.missing[k] >= 0.5) : [];
+    return `<h3>Copied block</h3>${row('Copies standing', p.live('cp', `${U.num(f.n)} of ${U.num(f.cells.length)}`))}${p.bar('cb', f.n / f.cells.length, 'var(--good)')}
+      <p class="dim">What you change here changes in every copy. ${f.n < f.cells.length && !m.list.some(q => q.d.replicate) ? '<span class="warn">Build a replicator to make the rest.</span>' : c.length ? `Short of ${c.slice(0, 3).map(k => ITEMS[k].name.toLowerCase()).join(', ')}.` : ''}</p>
+      <div class="acts">${this.btn('replicate', 'Add more')}${this.btn('uncopy', 'Remove the copies', 'danger', 'Full refund')}</div>`;
+  }
+
   extraEnt(p, e) {
     const d = e.d, s = this.sim, st = s.star;
     let h = '';
@@ -313,6 +351,8 @@ class UI {
       h += `<h3>Sail</h3>${row('Foil', p.live('m1', `${U.num(foil)} of ${U.num(cap)}`))}${p.bar('m2', foil / cap, 'var(--sun)')}${row('Pulls the Sun', this.compass(D))}${row('With', p.live('m3', U.sci(Star.mirrorForce(foil) * e.mult / st.mass, 2) + ' m/s²'))}`;
     }
     if (d.wear) h += `<h3>Upkeep</h3>${row('Condition', p.live('w1', U.pct(e.cond)))}<p class="dim">Uses ${Object.keys(d.wear).map(k => `${U.num(d.wear[k] * TIERS[e.tier].cost * 60)} ${ITEMS[k].name.toLowerCase()}`).join(', ')} a minute from this hub.${e.lack ? ` <span class="warn">Short of ${ITEMS[e.lack].name.toLowerCase()}.</span>` : ''}</p>`;
+    if (d.radiate) h += `<h3>Heat</h3>${row('Can carry off', p.live('h1', U.si(d.radiate * TIERS[e.tier].rate * s.param('radiate') * 1000, 'W')))}${row('In use', p.live('h2', U.pct(e.load || 0)))}`;
+    if (e.cooling < 0.98) h += '<p class="warn">Too much heat here. Build a radiator nearby, or spread things out.</p>';
     if (d.beam) h += `<p class="dim">The swarm can feed receivers ${p.live('b1', U.si(st.swarm * STAR.BEAM * 1000, 'W'))} in all. This one gets ${p.live('b2', U.pct(st.beamShare))} of what it could take.</p>`;
     if (d.swarm) h += `<p class="dim">The swarm catches ${p.live('b3', U.si(st.coverage() * PHYS.LSUN, 'W'))}. This one gets ${p.live('b4', U.pct(st.starShare))} of what it could take.</p>`;
     if (e.r && e.r.launch) h += `<p class="dim">${p.live('l1', U.num(st.swarm))} collectors in the swarm. Each lasts ${U.num(STAR.SWARM_LIFE * s.param('swarmLife'))} years.</p>`;
@@ -338,9 +378,9 @@ class UI {
   // ---------------- stations ----------------
   slotsHtml(p, e) {
     const s = this.sim, cap = Transport.slotCap(e), n = s.slotCount(e);
-    let h = `<h3>Goods <small>${U.num(cap)} each</small></h3>`;
+    let h = `<h3>Goods <small>${U.num(cap * e.mult)} each</small></h3>`;
     e.slots.forEach((q, i) => {
-      h += `<div class="slot"><div class="good">${Art.img('item', q.item, 18)}<span class="gn">${ITEMS[q.item].name}</span><b>${p.live('s' + i, U.num(Math.floor(q.n)))}</b><button class="x" data-act="unslot:${i}" title="Remove">×</button></div>${p.bar('sb' + i, q.n / cap, ITEMS[q.item].color)}
+      h += `<div class="slot"><div class="good">${Art.img('item', q.item, 18)}<span class="gn">${ITEMS[q.item].name}</span><b>${p.live('s' + i, U.num(Math.floor(q.n * e.mult)))}</b><button class="x" data-act="unslot:${i}" title="Remove">×</button></div>${p.bar('sb' + i, q.n / cap, ITEMS[q.item].color)}
         <span class="segs">${Object.keys(MODES).map(m => `<button class="seg ${q.mode === m ? 'on' : ''}" data-act="mode:${i}:${m}" title="${{ supply: 'Send to stations that want it', request: 'Fetch it from other stations', store: 'Hold it: take any surplus, give when asked' }[m]}">${MODES[m]}</button>`).join('')}</span></div>`;
     });
     if (e.slots.length < n) {
@@ -405,7 +445,7 @@ class UI {
     const g = {};
     for (const id of ids) { const e = this.map.ents.get(id); g[e.type] = (g[e.type] || 0) + 1; }
     return `<h2>${ids.length} buildings</h2>${Object.keys(g).map(k => `<div class="good">${Art.img('machine', k, 20)}<span class="gn">${MACHINES[k].name}</span><b>${g[k]}</b></div>`).join('')}
-      <div class="acts">${this.btn('copy', 'Copy', '', 'Ctrl+C')}${this.sim.tierMax > 1 ? this.btn('upall', 'Upgrade all') : ''}${this.btn('remove', 'Demolish', 'danger', 'Full refund')}</div>${this.extraMany(p, ids)}`;
+      <div class="acts">${this.btn('copy', 'Copy', '', 'Ctrl+C')}${this.sim.known('replicator') ? this.btn('replicate', 'Replicate', '', 'Fill an area with copies (N)') : ''}${this.sim.tierMax > 1 ? this.btn('upall', 'Upgrade all') : ''}${this.btn('remove', 'Demolish', 'danger', 'Full refund')}</div>${this.extraMany(p, ids)}`;
   }
   extraMany() { return ''; }
 
@@ -429,7 +469,7 @@ class UI {
       <div class="tools">${tool('line', 'Belt', 'B', 'Drag from one building to another. Pipes are used for liquids and gases')}${tool('demolish', 'Demolish', 'X', 'Click or drag. Everything is refunded')}${tool('copy', 'Copy', 'C', 'Drag a box, then paste it anywhere')}${tool('upgrade', 'Upgrade', 'U', 'Raise buildings and belts to the best version you know')}${this.extraTools(tool)}
       <button class="tool" data-act="undo" title="Undo (Ctrl+Z)"><b>Undo</b><kbd>Z</kbd></button></div></div>`;
   }
-  extraTools() { return ''; }
+  extraTools(tool) { return `${this.sim.known('replicator') ? tool('replicate', 'Replicate', 'N', 'Fill an area with copies of a block') : ''}<button class="tool" data-act="prints" title="Saved blueprints"><b>Blueprints</b></button>`; }
 
   // a map without a hub can only be looked at, or landed on
   surveyHtml(p) {
@@ -558,7 +598,7 @@ class UI {
 
   helpHtml() {
     const K = [['Drag from a building', 'Draw a belt or pipe to another building, a line, or open ground'], ['Drag the ground', 'Move the view. Right or middle drag works too'], ['Wheel', 'Zoom'], ['W A S D', 'Move the view'],
-      ['Click', 'Select a building, line or track'], ['Shift + drag', 'Select a group'], ['1 to 6', 'Open a tab of the build bar'], ['Q', 'Pick up the building under the cursor'], ['R', 'Rotate'], ['B', 'Belt tool'], ['X', 'Demolish'], ['C, V', 'Copy a box, paste it'], ['U', 'Upgrade'],
+      ['Click', 'Select a building, line or track'], ['Shift + drag', 'Select a group'], ['1 to 6', 'Open a tab of the build bar'], ['Q', 'Pick up the building under the cursor'], ['R', 'Rotate'], ['B', 'Belt tool'], ['X', 'Demolish'], ['C, V', 'Copy a box, paste it'], ['U', 'Upgrade'], ['N', 'Fill an area with copies'],
       ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['P, O, H', 'Power, range and heat views'], ['T, G', 'Technology, graphs'], ['M, Tab', 'Solar system, next site'], ['Space', 'Pause. You can build while paused'], ['Home', 'Back to the hub'], ['Esc', 'Put the tool away']];
     return `<h2>Controls</h2><div class="keys">${K.map(([a, b]) => `<kbd>${a}</kbd><span>${b}</span>`).join('')}</div>
       <h3>Good to know</h3><ul><li>Belts sort themselves. A branch only gets goods that something further down can use.</li><li>Join two lines to merge them, drag off a line to split it. Click a side to give it priority.</li><li>Anything in the hub can be used for building. Demolishing refunds everything.</li><li>A machine that stands still shows a mark. Click it to see why and jump to the cause.</li></ul>`;

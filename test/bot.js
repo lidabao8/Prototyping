@@ -63,9 +63,10 @@ const Bot = {
     for (const m of s.mapList) {
       addAll(m.stock);
       for (const e of m.ents.values()) {
-        addAll(e.inb, e.mult); addAll(e.outb, e.mult); addAll(e.transit, e.mult); addAll(e.paid); addAll(e.upPaid);
+        addAll(e.inb, e.mult); addAll(e.outb, e.mult); addAll(e.transit); addAll(e.paid, e.mult); addAll(e.upPaid);
         if (e.slots) for (const q of e.slots) add(q.item, q.n * e.mult);
       }
+      for (const f of m.fields) addAll(f.paid);
       for (const g of m.segs.values()) {
         for (const [, t, n] of g.items()) add(ITEM_KEYS[t], n * (g.mult || 1));
         const k = g.cost(), f = g.built ? 1 : g.paid;

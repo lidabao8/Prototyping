@@ -177,6 +177,30 @@ const Art = {
       g.strokeStyle = U.rgba(col, 0.7); g.lineWidth = 0.06;
       for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) Art.lines(g, [[cx + x * 1.05, cy + y * 0.6, cx + x * 1.05, cy + y * 1.05, cx + x * 0.6, cy + y * 1.05]]);
     },
+    depot(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.fillStyle = '#29406b'; g.strokeStyle = U.rgba(col, 0.6); g.lineWidth = 0.05;
+      for (let i = 0; i < 4; i++) for (const j of [0, 3]) { Art.rr(g, 0.38 + i * 0.83, 0.42 + j * 0.8, 0.72, 0.74, 0.08); g.fill(); g.stroke(); }
+    },
+    radiator(g, w, h, cx, cy, R, col, tier) {
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0.16, 0.2, w - 0.24, h - 0.24);
+      const v = h >= w, L = v ? h : w, W = v ? w : h, n = Math.round(L / 0.42);
+      g.save(); if (!v) { g.translate(w, 0); g.rotate(Math.PI / 2); }
+      g.fillStyle = '#2a1d24'; g.fillRect(0.12, 0.12, W - 0.24, L - 0.24);
+      const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#5a2c2c'); gr.addColorStop(0.5, '#c25a3a'); gr.addColorStop(1, '#5a2c2c');
+      g.strokeStyle = gr; g.lineWidth = 0.17; const a = []; for (let i = 0; i < n; i++) { const y = 0.34 + i * (L - 0.68) / (n - 1); a.push([0.24, y, W - 0.24, y]); } Art.lines(g, a);
+      g.strokeStyle = '#9fb0d0'; g.lineWidth = 0.13; Art.lines(g, [[W / 2, 0.2, W / 2, L - 0.2]]);
+      g.strokeStyle = '#7f95bd'; g.lineWidth = 0.06; g.strokeRect(0.12, 0.12, W - 0.24, L - 0.24);
+      for (let i = 1; i < tier; i++) { g.fillStyle = '#ffd6c8'; Art.circle(g, W - 0.3, 0.3 + (i - 1) * 0.24, 0.08); g.fill(); }
+      g.restore();
+    },
+    sradiator(g, w, h, cx, cy, R, col, tier) { Art.kinds.radiator(g, w, h, cx, cy, R, col, tier); },
+    replicator(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.strokeStyle = U.rgba(col, 0.4); g.lineWidth = 0.05; const a = []; for (let i = 1; i < 5; i++) a.push([0.4, i, w - 0.4, i], [i, 0.4, i, h - 0.4]); Art.lines(g, a);
+      for (const [x, y, k] of [[1.25, 1.25, 1], [w - 1.25, h - 1.25, 0.55]]) { g.fillStyle = INK.dark; g.strokeStyle = U.rgba(col, k); g.lineWidth = 0.09; Art.rr(g, x - 0.62, y - 0.62, 1.24, 1.24, 0.12); g.fill(); g.stroke(); Art.circle(g, x, y, 0.3); g.stroke(); }
+      g.strokeStyle = col; g.lineWidth = 0.1; Art.lines(g, [[2.05, 2.05, w - 2.15, h - 2.15], [w - 2.15, h - 2.6, w - 2.15, h - 2.15, w - 2.6, h - 2.15]]);
+    },
     mill(g, w, h, cx, cy, R, col, tier) {
       Art.plate(g, w, h, col, tier);
       g.strokeStyle = '#7f9fb0'; g.lineWidth = 0.07;
@@ -364,6 +388,13 @@ const Art = {
       g.fillStyle = '#ffffff'; Art.rr(g, -0.24, y - 0.35, 0.48, 0.7, 0.2); g.fill();
       g.fillStyle = `rgba(77,234,255,${0.6 * (1 - p)})`; g.fillRect(-0.85, y - 0.1, 1.7, 0.2);
       g.restore();
+    },
+    radiator(g, e) { if (!e.load) return; g.fillStyle = `rgba(255,130,70,${0.5 * e.load})`; g.fillRect(0.14, 0.14, e.w - 0.28, e.h - 0.28); },
+    sradiator(g, e) { Art.movers.radiator(g, e); },
+    replicator(g, e, t) {
+      const p = e.active ? (t * 0.5) % 1 : 0, x = e.active ? 1.25 + (e.w - 2.5) * U.smooth(p) : 1.25;
+      g.strokeStyle = '#efe8ff'; g.lineWidth = 0.12; Art.lines(g, [[0.35, x, e.w - 0.35, x]]);
+      g.fillStyle = '#efe8ff'; Art.circle(g, x, x, 0.17); g.fill();
     },
     fission(g, e, t, cx, cy, R) {
       if (e.out <= 0) return;

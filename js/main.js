@@ -227,6 +227,7 @@ const App = {
       else if (t.kind === 'demolish') s = '<b>Demolish</b> Click something, or drag a box. Everything is refunded';
       else if (t.kind === 'copy') s = '<b>Copy</b> Drag a box around what you want';
       else if (t.kind === 'paste') s = '<b>Paste</b> Click to place, R to rotate, Esc to stop';
+      else if (t.kind === 'replicate') s = t.block ? '<b>Replicate</b> Drag over the area to fill with copies' : '<b>Replicate</b> Drag a box round a block that works on its own';
       else if (t.kind === 'upgrade') s = '<b>Upgrade</b> Click something, or drag a box';
       else if (t.kind === 'link') s = `<b>${LINKS[t.type].name} line</b> Click the station at the other end`;
       else s = this.moreHints(t);
@@ -322,9 +323,54 @@ const App = {
     } else if (tool.kind === 'paste') {
       const bp = tool.bp, x = Math.floor(t.wx - bp.w / 2 + 0.5), y = Math.floor(t.wy - bp.h / 2 + 0.5), bad = Blueprint.conflicts(this.sim, this.map, bp, x, y);
       v.preview = { items: bp.ents.map((e, i) => ({ type: e.type, x: x + e.x, y: y + e.y, rot: e.rot || 0, tier: e.tier, bad: bad[i] })), lines: bp.lines, x, y, bad };
+    } else if (tool.kind === 'replicate') {
+      if (tool.block) { const b = v.box || { x0: t.x, y0: t.y, x1: t.x, y1: t.y }; v.preview = { block: tool.block, cells: this.copyCells(tool.block, b) }; }
     } else if (tool.kind === 'line') {
       if (this.lineFrom) this.previewLine(this.lineFrom, this.endUnder(t));
     } else if (tool.kind === 'link') this.previewLink(tool, t);
+  },
+
+  // ---------------- replicators ----------------
+  copyCells(b, r) { return Fields.cells(this.map, b, Math.min(r.x0, r.x1), Math.min(r.y0, r.y1), Math.max(r.x0, r.x1), Math.max(r.y0, r.y1)); },
+  chooseBlock(x0, y0, x1, y1) {
+    if (!this.sim.known('replicator')) { this.fail('Research replicators first'); return; }
+    const b = Fields.block(this.map, x0, y0, x1, y1);
+    if (b.err) { this.fail(b.err); return; }
+    this.deselect();
+    this.setTool({ kind: 'replicate', block: b.field || b });
+  },
+  replicateSelection() {
+    const L = [...this.view.sel].map(id => this.map.ents.get(id)).filter(Boolean);
+    if (!L.length) { this.toggleTool('replicate'); return; }
+    const f = Fields.of(L[0]);
+    if (f) { this.deselect(); this.setTool({ kind: 'replicate', block: f }); return; }
+    this.chooseBlock(Math.min(...L.map(e => e.x)) - 1, Math.min(...L.map(e => e.y)) - 1, Math.max(...L.map(e => e.x + e.w)), Math.max(...L.map(e => e.y + e.h)));
+  },
+  plantCopies(b, box) {
+    const cells = this.copyCells(b, box);
+    if (!cells.length) { this.fail('No copy fits there'); return; }
+    this.mark();
+    const f = Fields.start(this.sim, this.map, b, cells);
+    SFX.play('place');
+    this.ui.toast(`${cells.length} ${cells.length === 1 ? 'copy' : 'copies'} planned`, 'good');
+    if (!this.sim.opts.creative && !this.map.list.some(e => e.d.replicate)) this.ui.toast('Build a replicator here to make the copies');
+    this.setTool(null);
+    this.view.sel.add(f.ents[0]);
+  },
+
+  // ---------------- saved blueprints ----------------
+  BP_KEY: 'longburn.blueprints',
+  library() { if (!this.lib) try { this.lib = JSON.parse(localStorage.getItem(this.BP_KEY)) || []; } catch (e) { this.lib = []; } return this.lib; },
+  keepLibrary() { try { localStorage.setItem(this.BP_KEY, JSON.stringify(this.lib)); } catch (e) { this.fail('The browser would not store the blueprint'); } this.ui.timer = 0; },
+  saveBlueprint(name) {
+    const t = this.view.tool, bp = t && t.kind === 'paste' ? t.bp : null;
+    if (!bp) return;
+    const n = (name || '').trim() || `Blueprint ${this.library().length + 1}`;
+    const L = this.library(), at = L.findIndex(q => q.name === n), o = JSON.parse(JSON.stringify(Object.assign({}, bp, { name: n })));
+    for (const e of o.ents) delete e.name;
+    if (at >= 0) L[at] = o; else L.unshift(o);
+    this.keepLibrary();
+    this.ui.toast(`Saved as ${n}`, 'good');
   },
 
   previewLink(tool, t) {
@@ -405,7 +451,7 @@ const App = {
         this.updatePreview(t);
         return;
       }
-      if (tool.kind === 'demolish' || tool.kind === 'copy' || tool.kind === 'upgrade') { this.drag = Object.assign(base, { kind: 'box' }); this.setBox(t); return; }
+      if (tool.kind === 'demolish' || tool.kind === 'copy' || tool.kind === 'upgrade' || tool.kind === 'replicate') { this.drag = Object.assign(base, { kind: 'box' }); this.setBox(t); return; }
       if (tool.kind === 'paste') { this.paste(t); return; }
       if (tool.kind === 'link') { this.finishLinkTool(tool, this.map.entAt(t.x, t.y)); return; }
       if (this.moreDown(tool, t)) return;
@@ -484,12 +530,16 @@ const App = {
     const hit = (e) => e.x <= x1 && e.y <= y1 && e.x + e.w > x0 && e.y + e.h > y0;
     const ents = [...m.ents.values()].filter(hit);
     const segs = [...m.segs.values()].filter(s => s.path.some(p => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1));
+    if (tool && tool.kind === 'replicate') { if (tool.block) this.plantCopies(tool.block, b); else this.chooseBlock(x0, y0, x1, y1); return; }
     if (d.select) { this.deselect(); for (const e of ents) if (e !== m.hub) this.view.sel.add(e.id); return; }
     if (tool.kind === 'demolish') {
       const single = !d.moved, links = single && !ents.length && !segs.length ? [this.linkAt(d.t)].filter(Boolean) : [];
-      if (!ents.length && !segs.length && !links.length) return;
+      // copies under the box go, unless their original goes with them
+      const copies = Fields.under(m, x0, y0, x1, y1);
+      if (!ents.length && !segs.length && !links.length && !copies.length) return;
       if (ents.length === 1 && ents[0] === m.hub && !segs.length) { this.fail('The hub stays'); return; }
       this.mark();
+      for (const [f, L] of copies) Fields.drop(this.sim, m, f, L);
       for (const e of ents) if (e !== m.hub) this.sim.remove(e.id);
       if (!single || !ents.length) for (const s of segs) if (m.segs.has(s.id)) this.sim.removeSeg(m, s.id);
       for (const l of links) this.sim.removeLink(l.id);
@@ -545,6 +595,10 @@ const App = {
     else if (tool && tool.kind === 'build' && pv && pv.items.length) {
       const i = pv.items[0];
       h = ui.buildTip(tool.type, i.x, i.y, i.rot, i.bad) + (pv.items.length > 1 ? `<div>${pv.items.length} in a row</div>` : '');
+    } else if (tool && tool.kind === 'replicate' && pv && pv.cells) {
+      const n = pv.cells.length, c = Fields.costOf(this.sim, this.map, tool.block);
+      for (const k of Object.keys(c)) c[k] = Math.ceil(c[k] * Math.max(1, n));
+      h = `<b>${n} ${n === 1 ? 'copy' : 'copies'}</b><div>${ui.cost(c, this.map.stock)}</div>`;
     } else if (tool && tool.kind === 'paste' && pv) { const n = Object.keys(pv.bad).length; h = `<div>${ui.cost(Blueprint.cost(this.sim, tool.bp), this.map.stock)}</div>${n ? `<div class="bad">${n} will not fit</div>` : ''}`; } else if (!tool && v.hover && !v.sel.has(v.hover.id)) {
       const e = v.hover, st = ui.status(e);
       h = `<b>${e.d.name}${e.tier > 1 ? ' ' + TIERS[e.tier].name : ''}</b>${e.r ? `<div>${e.r.name}</div>` : ''}<div style="color:${st.color}">${st.text}</div>`;
@@ -587,6 +641,7 @@ const App = {
       case 'KeyC': if (this.view.sel.size) this.copySelection(); else this.toggleTool('copy'); break;
       case 'KeyV': this.pasteClip(); break;
       case 'KeyU': this.toggleTool('upgrade'); break;
+      case 'KeyN': if (this.view.sel.size && !this.view.tool) this.replicateSelection(); else this.toggleTool('replicate'); break;
       case 'KeyQ': this.pipette(); break;
       case 'KeyR': this.rotate(); break;
       case 'KeyZ': this.undo(false); break;
@@ -726,6 +781,12 @@ const App = {
       case 'clone': this.pipette(); break;
       case 'remove': case 'lremove': this.removeSelection(); break;
       case 'copy': this.copySelection(); break;
+      case 'replicate': this.replicateSelection(); break;
+      case 'uncopy': if (e && e.fid) { this.mark(); Fields.dissolve(s, m, Fields.of(e)); SFX.play('remove'); } break;
+      case 'bpsave': this.saveBlueprint(($('#bpname') || {}).value); break;
+      case 'bpuse': { const b = this.library()[+x]; if (b) { this.clip = b; this.setTool({ kind: 'paste', bp: b }); } break; }
+      case 'bpdel': this.library().splice(+x, 1); this.keepLibrary(); break;
+      case 'prints': if (this.library().length) { this.clip = this.library()[0]; this.setTool({ kind: 'paste', bp: this.clip }); } else { this.toggleTool('copy'); ui.toast('No blueprints yet. Copy something and save it'); } break;
       case 'upall': this.upgradeAll([...v.sel].map(id => m.ents.get(id)), []); break;
       case 'mode': if (e) { e.slots[+x].mode = y; s.solveIn = 0; } break;
       case 'unslot': if (e) { const q = e.slots.splice(+x, 1)[0]; m.stock[q.item] += q.n * e.mult; s.flowsChanged(e); } break;

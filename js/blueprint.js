@@ -42,6 +42,7 @@ const Blueprint = {
       if (!q) return null;
       if (q.m) return map.ents.has(q.m) ? { m: q.m } : null;
       let j = Belts.junctionAt(map, q.x, q.y, l.kind);
+      if (j) for (const id of j.ins.concat(j.outs)) { const o = map.segs.get(id); if (o && o.fid) Fields.release(sim, map, o); }
       if (!j) { j = { id: sim.nextId++, x: q.x, y: q.y, kind: l.kind, ins: [], outs: [], rr: {}, turn: 0, prioIn: 0, prioOut: 0 }; map.juncs.set(j.id, j); }
       if (q.prio) { if (isFrom) j.prioOut = s.id; else j.prioIn = s.id; }
       return { j: j.id };
@@ -145,7 +146,7 @@ const Blueprint = {
 
   // ---------------- undo ----------------
   snapshot(sim, map) {
-    return { map: map.id, ents: [...map.ents.values()].map(e => this.ent(e)), lines: [...map.segs.values()].map(s => this.line(map, s)),
+    return { map: map.id, fields: map.fields.map(f => ({ id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, cells: f.cells.map(c => c.slice()) })), ents: [...map.ents.values()].map(e => this.ent(e)), lines: [...map.segs.values()].map(s => this.line(map, s)),
       links: [...sim.links.values()].filter(l => l.ma === map.id).map(l => ({ id: l.id, type: l.type, a: l.a, b: l.b, n: l.n, prio: l.prio, path: l.path, len: l.len, time: l.time, fuel: l.fuel, extra: l.extra })) };
   },
 
@@ -153,6 +154,7 @@ const Blueprint = {
     const map = sim.maps[snap.map];
     const want = new Map(snap.ents.map(e => [e.id, e]));
     const links = new Set(snap.links.map(l => l.id));
+    Fields.undoFirst(sim, map, snap.fields || []);
     for (const l of [...sim.links.values()]) if (l.ma === map.id && !links.has(l.id)) sim.removeLink(l.id);
     for (const e of [...map.ents.values()]) { const w = want.get(e.id); if (!w || w.x !== e.x || w.y !== e.y || (w.rot || 0) !== e.rot) sim.remove(e.id); }
     const keys = new Set(snap.lines.map(l => this.lineKey(l)));
@@ -160,6 +162,7 @@ const Blueprint = {
     for (const s of [...map.segs.values()]) {
       const k = this.lineKey(this.line(map, s));
       if (keys.has(k)) { have.add(k); continue; }
+      Fields.release(sim, map, s);
       Belts.clear(map, s); sim.refundSeg(map, s); Belts.detach(sim, map, s);
       map.queue = map.queue.filter(i => i !== s.id);
     }
@@ -174,5 +177,6 @@ const Blueprint = {
     for (const l of snap.lines) if (!have.has(this.lineKey(l))) this.addLine(sim, map, l);
     this.tidyAll(sim, map);
     for (const l of snap.links) if (!sim.links.has(l.id) && sim.ent(l.a) && sim.ent(l.b)) sim.addLink(l.type, l.a, l.b, l);
+    Fields.undoLast(sim, map, snap.fields || []);
   },
 };

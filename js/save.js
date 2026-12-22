@@ -21,6 +21,7 @@ const Save = {
       m.dirtyBelts = m.dirtyNets = true;
       if (!m.hub && !m.ents.size && !m.segs.size && !sim.missions.some(q => q.map === m.id)) continue;
       const w = { id: m.id, stock: m.stock, queue: m.queue, bank: m.buildBank, hub: m.hub ? m.hub.id : 0, keep: m.keep, missing: m.missing, ents: [], segs: [], juncs: [] };
+      if (m.fields.length) { w.fields = Fields.pack(m); w.copyBank = m.copyBank || 0; }
       for (const e of m.ents.values()) {
         const q = { id: e.id, t: e.type, x: e.x, y: e.y };
         if (e.rot) q.rot = e.rot;
@@ -129,6 +130,7 @@ const Save = {
         m.segs.set(s.id, s);
         for (const [x, y] of s.path) m.lines[m.ix(x, y)]++;
       }
+      Fields.unpack(sim, m, w.fields); m.copyBank = w.copyBank || 0;
       m.queue = w.queue; m.buildBank = w.bank || 0; m.keep = w.keep || {}; m.missing = w.missing || {};
       m.dirtyBelts = m.dirtyNets = true;
     }

@@ -33,7 +33,6 @@ test('engines push the way they should, add up, and cancel', () => {
   run(SUN);
   const r = run(`
     const f = (e) => { e.flow = 100; const d = Star.dir(m, e), k = st.forceOf(e) * (e.d.pull ? 1 : -1); return [d[0] * k, d[1] * k]; };
-    MACHINES.mirror.pull = MACHINES.mirror.pull || true;
     const n = at('twinjet', C - 3, 20), so = at('twinjet', C - 3, m.h - 20 - 7), e2 = at('polarjet', C - 60, 40);
     const mi = at('mirror', C - 3, 60, {}); mi.data = { foil: 1000 };
     const bad = s.place('sun', 'twinjet', 20, C - 4, 0).err;
@@ -63,13 +62,14 @@ test('a polar jet runs on swarm light alone', () => {
     st.swarm = STAR.FULL * 0.5;
     const jet = at('polarjet', C - 2, 40, { tier: 2 }), it = at('intake', C - 3, 60, { tier: 2 });
     const rc = []; for (let i = 0; i < 1; i++) rc.push(at('sreceiver', C + 10, 50 + i * 6, { tier: 3 }));
+    at('sradiator', C + 4, 44, { tier: 2 });
     [jet, it, ...rc].forEach(wire);
     J(it, jet);
     feedHub({ parts: 5, sc: 5 });
     s.run(30);
-    [jet.st, it.st, jet.flow, jet.net.satBig, st.accel(), st.pos[1], st.jets]`);
+    [jet.st, it.st, jet.flow, jet.net.satBig, st.accel(), st.pos[1], st.jets, s.param('jet_polarjet')]`);
   near(r[2], 100, 0.03, 'flow'); near(r[3], 1, 0.01);
-  near(r[4], 100 * 1e11 * 5e5 / 1.989e30, 0.05, 'acceleration'); assert.ok(r[5] < 0);
+  near(r[4], 100 * 1e11 * 5e5 * r[7] / 1.989e30, 0.05, 'acceleration'); assert.ok(r[5] < 0);
 });
 
 test('a fusion engine lifts its own fuel and outgrows the sunlight it started with', () => {
@@ -79,14 +79,16 @@ test('a fusion engine lifts its own fuel and outgrows the sunlight it started wi
     st.swarm = STAR.FULL * 0.02;
     const jet = at('twinjet', C - 3, 20, { tier: 2 }), it = at('intake', C - 3, 60, { tier: 2 }), it2 = at('intake', C + 14, 50, { tier: 2 });
     const sp = at('separator', C + 24, 40, { tier: 2, recipe: 'separation' }), re = at('sreactor', C + 32, 38, { tier: 2 }), rc = at('sreceiver', C - 20, 40, { tier: 2 });
+    jet.data = { v: 0.5 }; s.refresh(jet);
+    at('sradiator', C + 38, 46, { tier: 3 }); at('sradiator', C + 6, 20, { tier: 3 });
     [jet, it, it2, sp, re, rc].forEach(wire);
     J(it, jet); J(it2, sp); J(sp, re); J(sp, jet);
     feedHub({ parts: 8, sc: 8, cores: 1 });
     s.run(200);
     const sun = st.coverage() * PHYS.LSUN;
-    [jet.st + jet.why, jet.flow, jet.net.supply * 1000 / sun, re.st, sp.st + sp.why, st.accel()]`);
+    [jet.st + jet.why, jet.flow, jet.net.supply * 1000 / sun, re.st, sp.st + sp.why, st.accel(), s.param('jet_twinjet')]`);
   assert.ok(r[1] > 95, `flow ${r}`); assert.ok(r[2] > 3, `power against sunlight ${r[2]}`);
-  near(r[5], r[1] * 1e11 * 1.2e6 / 1.989e30, 0.03);
+  near(r[5], r[1] * 1e11 * 1.2e6 * r[6] * 0.5 / 1.989e30, 0.03);
 });
 
 test('burn time finds the same thrust as a long stretch of build time', () => {
@@ -104,7 +106,7 @@ test('burn time finds the same thrust as a long stretch of build time', () => {
     const b = new Burn(s); patch(b.copy); while (!b.work(100));
     const plan = [Math.hypot(...b.plan.force), b.plan.swarm];
     // build time: speed the slow processes up instead of waiting ten thousand years
-    st.swarm = LR * STAR.SWARM_LIFE * 12;
+    st.swarm = LR * STAR.SWARM_LIFE * s.param('swarmLife') * 12;
     for (const e of [jet, it]) { e.cond = b.plan.ents.find(q => q.id === e.id).cond; }
     mi.data.foil = 0.1 * STAR.FOIL_LIFE * 12;
     for (const k of ['parts', 'sc']) m.stock[k] = 0;

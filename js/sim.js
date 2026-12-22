@@ -237,13 +237,14 @@ class Sim {
     const st = e.map.stock, m = e.mult;
     for (const b of [e.inb, e.outb]) for (const k of Object.keys(b)) { st[k] += b[k] * m; delete b[k]; }
     if (e.slots) for (const s of e.slots) { st[s.item] += s.n * m; s.n = 0; }
-    if (e.transit) for (const k of Object.keys(e.transit)) { st[k] += e.transit[k] * m; delete e.transit[k]; }
+    if (e.transit) for (const k of Object.keys(e.transit)) { st[k] += e.transit[k]; delete e.transit[k]; }
   }
 
   remove(id) {
     const e = this.ent(id);
     if (!e || e === e.map.hub) return false;
     const map = e.map;
+    Fields.release(this, map, e);
     if (map.dirtyBelts) Belts.rebuild(this, map);
     for (const s of [...map.segs.values()]) if ((s.from && s.from.m === id) || (s.to && s.to.m === id)) this.removeSeg(map, s.id);
     for (const l of [...this.links.values()]) if (l.a === id || l.b === id) this.removeLink(l.id);
@@ -270,7 +271,7 @@ class Sim {
     if (this.opts.creative || tier < e.tier) {
       if (!this.opts.creative) {
         const a = this.costOf(e.type, e.tier), b = this.costOf(e.type, tier);
-        for (const k of Object.keys(a)) { const q = a[k] - (b[k] || 0); if (q > 0) { e.map.stock[k] += q; e.paid[k] -= q; } }
+        for (const k of Object.keys(a)) { const q = a[k] - (b[k] || 0); if (q > 0) { e.map.stock[k] += q * e.mult; e.paid[k] -= q; } }
       }
       e.tier = tier; this.refresh(e); this.trim(e); e.map.version++; e.map.dirtyNets = true;
       return true;
@@ -361,6 +362,7 @@ class Sim {
     if (!kind) kind = fromSeg ? fromSeg.kind : A ? this.chooseKind(A, B, toSeg) : toSeg ? toSeg.kind : 'belt';
     if (fromSeg && fromSeg.kind !== kind) fromSeg = null;
     if (toSeg && toSeg.kind !== kind) toSeg = Belts.segAt(map, to.x, to.y, kind);
+    if ((A && A.fid) || (B && B.fid) || (fromSeg && fromSeg.fid) || (toSeg && toSeg.fid)) return { err: 'This block has copies. Goods come and go through its station' };
     if (fromSeg && toSeg && fromSeg === toSeg && !(fromSeg.to === null)) return { err: 'That would feed the line into itself' };
     if (B) {
       const o = A ? this.outMask(A) : fromSeg ? fromSeg.carries : 0, km = kind === 'pipe' ? FLUID_MASK : SOLID_MASK;
@@ -426,6 +428,7 @@ class Sim {
   removeSeg(map, id) {
     const s = map.segs.get(id);
     if (!s) return false;
+    Fields.release(this, map, s);
     Belts.clear(map, s);
     this.refundSeg(map, s);
     Belts.detach(this, map, s);
@@ -438,11 +441,12 @@ class Sim {
   refundSeg(map, s) {
     if (this.opts.creative) return;
     const c = s.cost(), f = s.built ? 1 : s.paid;
-    for (const k of Object.keys(c)) map.stock[k] += c[k] * f;
+    for (const k of Object.keys(c)) map.stock[k] += c[k] * f * s.mult;
+    if (s.upTo) Fields.giveBack(this, map, s);
   }
 
   upgradeSeg(map, s, tier) {
-    if (tier > this.beltMax || s.tier === tier) return false;
+    if (tier > this.beltMax || s.tier === tier || s.upTo) return false;
     const items = s.items();
     if (this.opts.creative || !s.built) { this.refundSeg(map, s); s.tier = tier; s.paid = 0; map.version++; return true; }
     if (tier < s.tier) {
@@ -468,6 +472,7 @@ class Sim {
     const jobs = [];
     for (const s of map.segs.values()) {
       if (!s.path.some(p => inside(p[0], p[1]))) continue;
+      if (s.fid) return false;
       const end = (q, t) => q ? (q.m ? ringTiles(map.ents.get(q.m)) : [[map.juncs.get(q.j).x, map.juncs.get(q.j).y]]) : [t];
       if ((!s.from && inside(s.path[0][0], s.path[0][1])) || (!s.to && inside(...s.path[s.path.length - 1]))) return false;
       const path = map.route(end(s.from, s.path[0]), end(s.to, s.path[s.path.length - 1]), { blockRect: rect });
@@ -540,8 +545,8 @@ class Sim {
     if (here !== l.ea || !l.fuel) return true;
     const need = Math.ceil(l.fuel * Math.pow(TIERS[here.tier].rate, 0.8)), s = Transport.slot(here, 'propellant');
     if (this.opts.creative) return true;
-    if (!s || s.n < need) return false;
-    s.n -= need; this.tally('propellant', 0, need * here.mult);
+    if (!s || s.n * here.mult < need) return false;
+    s.n -= need / here.mult; this.tally('propellant', 0, need);
     return true;
   }
 
@@ -709,6 +714,7 @@ class Sim {
     if (d.beam) p *= this.star.beamShare;
     if (d.swarm) p *= this.star.starShare;
     if (d.wear) p *= e.cond;
+    if (d.heat) p *= e.cooling;
     if (d.fuel) {
       const u = e.net ? e.net.used : 0;
       for (const k of Object.keys(d.fuel)) {
@@ -734,6 +740,7 @@ class Sim {
     if (e.d.extract) this.runMine(e, d.wear ? speed * e.cond : speed);
     else if (e.r) this.runRecipe(e, speed);
     else if (d.lab) this.runLab(e, speed);
+    else if (d.replicate) { e.active = Fields.busy(e.map); e.st = e.active ? 'run' : 'idle'; e.why = ''; }
     else if (e.slots || e.type === 'hub') { e.draw = d.power > 1000 && this.tickNo - (e.busy || -99) > 20 ? e.fullDraw * IDLE_POWER : e.fullDraw; e.active = true; e.st = speed < 0.1 && d.power > 0 ? 'nopower' : 'run'; }
     if (d.power > 0) {
       if (!e.slots) e.draw = e.active ? e.fullDraw : e.fullDraw * IDLE_POWER;
@@ -829,13 +836,13 @@ class Sim {
       for (const k in cost) {
         const left = cost[k] - (R.paid[k] || 0);
         if (left <= 0) continue;
-        if ((e.inb[k] || 0) < 1 && st[k] < keep + 1) { short = k; continue; }
+        if ((e.inb[k] || 0) * e.mult < 1 && st[k] < keep + 1) { short = k; continue; }
         const f = (R.paid[k] || 0) / cost[k];
         if (f < bf) { bf = f; best = k; }
       }
       if (!best) break;
       let q = Math.min(n, cost[best] - (R.paid[best] || 0), Math.max(1, Math.ceil(n / 4)));
-      if ((e.inb[best] || 0) >= 1) { q = Math.min(q, Math.floor(e.inb[best])); e.inb[best] -= q; } else { q = Math.min(q, Math.floor(st[best] - keep)); st[best] -= q; }
+      if ((e.inb[best] || 0) * e.mult >= 1) { q = Math.min(q, Math.floor(e.inb[best] * e.mult)); e.inb[best] -= q / e.mult; } else { q = Math.min(q, Math.floor(st[best] - keep)); st[best] -= q; }
       R.paid[best] = (R.paid[best] || 0) + q;
       this.tally(best, 0, q);
       n -= q; got += q; e.prog -= q;
@@ -878,9 +885,9 @@ class Sim {
           this.finish(e);
         } else if (e.upTo) {
           const a = this.costOf(e.type, e.tier), b = this.costOf(e.type, e.upTo), c = {};
-          for (const k of Object.keys(b)) if (b[k] > (a[k] || 0)) c[k] = b[k] - (a[k] || 0);
+          for (const k of Object.keys(b)) if (b[k] > (a[k] || 0)) c[k] = (b[k] - (a[k] || 0)) * e.mult;
           if (!this.pay(map, c, e.upPaid)) continue;
-          for (const k of Object.keys(c)) e.paid[k] = (e.paid[k] || 0) + c[k];
+          for (const k of Object.keys(c)) e.paid[k] = (e.paid[k] || 0) + c[k] / e.mult;
           map.buildBank -= 1;
           e.tier = e.upTo; e.upTo = 0; e.upPaid = null;
           this.refresh(e); this.finish(e);
@@ -891,7 +898,7 @@ class Sim {
       if (s) {
         if (s.built && !s.upTo) { map.queue = map.queue.filter(i => i !== id); continue; }
         if (s.upTo) { this.upgradeLine(map, s, id); continue; }
-        const c = s.cost();
+        const c = this.times(s.cost(), s.mult);
         if (this.payShare(map, c, s, 'paid')) this.lineDone(map, s, id);
         continue;
       }
@@ -921,8 +928,10 @@ class Sim {
     return false;
   }
 
-  // pay only the difference, and hand back goods the better line does not use
-  upgradeLine(map, s, id) {
+  times(c, n) { if (n === 1) return c; const o = {}; for (const k of Object.keys(c)) o[k] = c[k] * n; return o; }
+
+  // what changes hands when a line gets better, for one copy of it
+  upgradeGap(s) {
     const old = s.cost(), t = s.tier;
     s.tier = s.upTo; const next = s.cost(); s.tier = t;
     const extra = {}, back = {};
@@ -930,8 +939,14 @@ class Sim {
       const d = (next[k] || 0) - (old[k] || 0);
       if (d > 0) extra[k] = d; else if (d < 0) back[k] = -d;
     }
-    if (!this.payShare(map, extra, s, 'upPaid')) return;
-    for (const k of Object.keys(back)) map.stock[k] += back[k];
+    return { extra, back };
+  }
+
+  // pay only the difference, and hand back goods the better line does not use
+  upgradeLine(map, s, id) {
+    const { extra, back } = this.upgradeGap(s);
+    if (!this.payShare(map, this.times(extra, s.mult), s, 'upPaid')) return;
+    for (const k of Object.keys(back)) map.stock[k] += back[k] * s.mult;
     s.tier = s.upTo; s.upTo = 0;
     this.lineDone(map, s, id);
   }
@@ -1015,7 +1030,7 @@ class Sim {
     Transport.tick(this);
     this.star.tick();
     if (this.missions.length) this.fly();
-    for (const m of this.mapList) { this.construct(m); this.trickle(m); }
+    for (const m of this.mapList) { this.construct(m); if (!this.frozen) Fields.tick(this, m); this.trickle(m); }
     if (this.tickNo % 5 === 0) for (const m of this.mapList) Network.heatTick(this, m);
     if (this.tickNo % 10 === 0) this.second();
   }

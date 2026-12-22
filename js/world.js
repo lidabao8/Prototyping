@@ -29,6 +29,7 @@ class GameMap {
     this.hub = null;
     this.keep = {};                   // goods the hub asks other sites for
     this.missing = {};
+    this.fields = [];                 // blocks copied by replicators, see fields.js
     this.landing = { x: def.start ? def.start[0] : def.size / 2, y: def.start ? def.start[1] : def.size / 2 };
     this.dirtyBelts = true; this.dirtyNets = true;
     this.nets = [];

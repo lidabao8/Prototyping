@@ -184,6 +184,7 @@ class MapView {
     if (this.overlay === 'power' || (this.tool && this.tool.kind === 'build')) this.drawReach(g);
     this.drawTracks(g);
     this.drawLines(g);
+    if (m.fields.length) this.drawFields(g);
     this.drawEnts(g);
     this.drawWires(g);
     this.drawVehicles(g);
@@ -249,7 +250,7 @@ class MapView {
     g.font = `400 12px ${FONT}`; g.textAlign = 'center'; g.fillStyle = 'rgba(148,162,189,0.9)';
     g.fillText('North pole', c.x, c.y - R - 8 - Math.min(20, R * 0.1)); g.fillText('South pole', c.x, c.y + R + 18 + Math.min(20, R * 0.1));
     if (R > 90) { g.fillText("Planets' plane, keep jets clear", c.x + R + 130, c.y + 4); }
-    for (const e of m.ents.values()) if (e.built && e.d.jet && e.flow > 0) this.drawPlume(g, e, c);
+    for (const e of m.ents.values()) if (e.built && e.d.jet && e.flow > 0) { this.drawPlume(g, e, c); const o = Fields.spots(e); if (o) for (const q of this.shifted([e], [0, 0]).concat(...o.slice(1, 200).map(k => this.shifted([e], k))).slice(1)) this.drawPlume(g, q, c); }
     this.drawPush(g, c, R);
   }
 
@@ -304,9 +305,9 @@ class MapView {
     return s.bb;
   }
 
-  drawLines(g) {
+  drawLines(g, list, juncs) {
     const z = this.cam.z, groups = {}, ghosts = [], seen = [];
-    for (const s of this.map.segs.values()) {
+    for (const s of list || this.map.segs.values()) {
       const b = this.bounds(s);
       if (!this.see(b[0], b[1], b[2], b[3])) continue;
       if (!s.built) { ghosts.push(s); continue; }
@@ -336,7 +337,7 @@ class MapView {
     if (z > 9) {
       g.fillStyle = 'rgba(190,210,250,0.5)';
       for (const s of seen) this.arrows(g, s);
-      for (const j of this.map.juncs.values()) if (this.see(j.x, j.y, j.x + 1, j.y + 1) && j.ins.length + j.outs.length > 2) this.drawJunction(g, j);
+      for (const j of juncs || this.map.juncs.values()) if (this.see(j.x, j.y, j.x + 1, j.y + 1) && j.ins.length + j.outs.length > 2) this.drawJunction(g, j);
     }
   }
 
@@ -409,11 +410,11 @@ class MapView {
   }
 
   // ---------------- buildings ----------------
-  drawEnts(g) {
+  drawEnts(g, list) {
     const z = this.cam.z, m = this.map;
     const u = z * this.dpr, su = u <= 8 ? 8 : u <= 16 ? 16 : u <= 26 ? 26 : u <= 40 ? 40 : u <= 64 ? 64 : 96;
     g.imageSmoothingEnabled = true;
-    for (const e of m.ents.values()) {
+    for (const e of list || m.ents.values()) {
       if (!this.see(e.x, e.y, e.x + e.w, e.y + e.h)) continue;
       if (z < 4) {
         g.fillStyle = e.built ? CAT_COLOR[e.d.cat] || INK.edge : 'rgba(140,200,255,0.4)';
@@ -439,6 +440,46 @@ class MapView {
       if (z >= 9) this.drawLabel(g, e);
       if (e.upTo) { g.strokeStyle = INK.good; g.lineWidth = 0.08; g.setLineDash([0.3, 0.2]); g.lineDashOffset = -this.t; g.strokeRect(e.x + 0.05, e.y + 0.05, e.w - 0.1, e.h - 0.1); g.setLineDash([]); }
     }
+  }
+
+  // ---------------- copied blocks ----------------
+  // The original is drawn once into a picture of its own, belts moving and all,
+  // and that picture is laid down for every copy in view.
+  drawFields(g) {
+    for (const f of this.map.fields) {
+      const cells = f.cells.filter(c => this.see(f.x + c[0], f.y + c[1], f.x + c[0] + f.w, f.y + c[1] + f.h));
+      if (!cells.length) continue;
+      const q = Fields.members(this.map, f), round = this.map.def.kind === 'sun';
+      const img = this.blockPicture(f, q, round);
+      f.cells.forEach((c, i) => {
+        const x = f.x + c[0], y = f.y + c[1];
+        if (!this.see(x, y, x + f.w, y + f.h)) return;
+        const made = i < f.n;
+        if (!made) g.globalAlpha = 0.3;
+        g.drawImage(img, x - 0.5, y - 0.5, f.w + 1, f.h + 1);
+        if (round) this.drawEnts(g, this.shifted(q.ents, c));
+        g.globalAlpha = 1;
+        if (!made) { g.strokeStyle = 'rgba(140,200,255,0.6)'; g.lineWidth = Math.max(0.05, 1 / this.cam.z); g.setLineDash([0.4, 0.3]); g.strokeRect(x, y, f.w, f.h); g.setLineDash([]); }
+      });
+    }
+  }
+  shifted(ents, c) { return ents.map(e => Object.create(e, { x: { value: e.x + c[0] }, y: { value: e.y + c[1] }, vt: { value: e.vt, writable: true } })); }
+
+  blockPicture(f, q, linesOnly) {
+    const px = Math.min(this.cam.z * this.dpr, 1600 / Math.max(f.w + 1, f.h + 1)), W = Math.ceil((f.w + 1) * px), H = Math.ceil((f.h + 1) * px);
+    let c = f.pic;
+    if (!c || c.width !== W || c.height !== H) c = f.pic = Art.canvas(W, H);
+    const g = c.getContext('2d'), vis = this.vis, dt = this.dtSim;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+    g.setTransform(px, 0, 0, px, -(f.x - 0.5) * px, -(f.y - 0.5) * px);
+    this.vis = { x0: f.x - 1, y0: f.y - 1, x1: f.x + f.w + 1, y1: f.y + f.h + 1 };
+    this.dtSim = 0;
+    const juncs = new Set();
+    for (const s of q.segs) for (const e of [s.from, s.to]) if (e && e.j) juncs.add(this.map.juncs.get(e.j));
+    this.drawLines(g, q.segs, juncs);
+    if (!linesOnly) this.drawEnts(g, q.ents);
+    this.vis = vis; this.dtSim = dt;
+    return c;
   }
 
   // a small product badge, plus stored amounts on stations
@@ -571,6 +612,7 @@ class MapView {
       const k = j * m.hc + i;
       if (!m.heat[k] || !this.see(i * HEAT_CELL, j * HEAT_CELL, (i + 1) * HEAT_CELL, (j + 1) * HEAT_CELL)) continue;
       const t = m.heat[k] / m.cool[k];
+      if (t < 0.02) continue;
       g.fillStyle = t > 1 ? `rgba(255,80,50,${Math.min(0.55, 0.25 + t * 0.12)})` : `rgba(${Math.round(80 + 175 * t)},${Math.round(150 - 40 * t)},${Math.round(200 - 140 * t)},0.28)`;
       g.fillRect(i * HEAT_CELL, j * HEAT_CELL, HEAT_CELL, HEAT_CELL);
     }
@@ -653,6 +695,14 @@ class MapView {
   }
 
   drawSelection(g) {
+    for (const id of this.sel) {
+      const e = this.map.ents.get(id), f = e && Fields.of(e);
+      if (!f) continue;
+      g.strokeStyle = 'rgba(198,179,255,0.8)'; g.lineWidth = 1.4 / this.cam.z; g.strokeRect(f.x, f.y, f.w, f.h);
+      g.strokeStyle = 'rgba(198,179,255,0.4)';
+      for (const c of f.cells) if (this.see(f.x + c[0], f.y + c[1], f.x + c[0] + f.w, f.y + c[1] + f.h)) g.strokeRect(f.x + c[0], f.y + c[1], f.w, f.h);
+      break;
+    }
     for (const id of this.sel) { const e = this.map.ents.get(id); if (e) { this.outline(g, e, '#ffffff'); if (e.d.range && !e.d.extract) { g.strokeStyle = 'rgba(141,255,168,0.4)'; g.lineWidth = 1 / this.cam.z; Art.circle(g, e.x + e.w / 2, e.y + e.h / 2, e.d.radiate ? e.d.range : this.sim.droneRange(e)); g.stroke(); } if (e.d.reach) { g.strokeStyle = 'rgba(242,226,122,0.5)'; g.lineWidth = 1 / this.cam.z; Art.circle(g, e.x + e.w / 2, e.y + e.h / 2, e.d.reach); g.stroke(); } } }
     const s = this.selSeg && this.map.segs.get(this.selSeg);
     if (s) { g.strokeStyle = '#ffffff'; g.lineWidth = 0.1; g.setLineDash([0.4, 0.25]); g.beginPath(); this.trace(g, s.pts); g.stroke(); g.setLineDash([]); }
@@ -675,9 +725,18 @@ class MapView {
     if (d.reach || d.range) { g.strokeStyle = d.reach ? 'rgba(242,226,122,0.7)' : 'rgba(141,255,168,0.6)'; g.lineWidth = 1.2 / this.cam.z; Art.circle(g, x + w / 2, y + h / 2, d.reach || d.range); g.stroke(); }
   }
 
+  // the block to be copied and where copies would stand
+  drawPlan(g, pv) {
+    const b = pv.block;
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2 / this.cam.z; g.strokeRect(b.x - 0.1, b.y - 0.1, b.w + 0.2, b.h + 0.2);
+    g.fillStyle = 'rgba(95,224,160,0.16)'; g.strokeStyle = 'rgba(95,224,160,0.75)'; g.lineWidth = 1.2 / this.cam.z;
+    for (const c of pv.cells) { const x = b.x + c[0], y = b.y + c[1]; if (!this.see(x, y, x + b.w, y + b.h)) continue; g.fillRect(x + 0.1, y + 0.1, b.w - 0.2, b.h - 0.2); g.strokeRect(x + 0.1, y + 0.1, b.w - 0.2, b.h - 0.2); }
+  }
+
   drawTool(g) {
     const pv = this.preview;
     if (!pv) return;
+    if (pv.cells) this.drawPlan(g, pv);
     if (pv.items) for (const i of pv.items) this.ghost(g, i.type, i.x, i.y, i.rot, i.tier, i.bad);
     if (pv.lines) {
       g.strokeStyle = 'rgba(95,224,160,0.6)'; g.lineWidth = 0.3; g.beginPath();

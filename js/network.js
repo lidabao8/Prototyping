@@ -65,10 +65,16 @@ const Network = {
     for (const [e, j] of own) { e.net = netOf(j); e.net.ents.push(e); }
     map.nets = [...nets.values()];
     map.beams = list.filter(e => e.d.beam || e.d.swarm);
+    map.engines = list.filter(e => e.d.jet || e.d.mirror);
+    this.extras(sim, map);
+  },
+
+  // the parts that also change when a block gets another copy
+  extras(sim, map) {
+    map.dirtyExtra = false;
     // a minute of replacement goods, which the hub asks other sites for by itself
     map.wear = {};
-    for (const e of list) if (e.d.wear) for (const k of Object.keys(e.d.wear)) map.wear[k] = (map.wear[k] || 0) + e.d.wear[k] * TIERS[e.tier].cost * e.mult * 60;
-    map.engines = list.filter(e => e.d.jet || e.d.mirror);
+    for (const e of map.list) if (e.d.wear) for (const k of Object.keys(e.d.wear)) map.wear[k] = (map.wear[k] || 0) + e.d.wear[k] * TIERS[e.tier].cost * e.mult * 60;
     this.heatSetup(sim, map);
   },
 
@@ -88,6 +94,7 @@ const Network = {
 
   tick(sim, map) {
     if (map.dirtyNets) this.rebuild(sim, map);
+    else if (map.dirtyExtra) this.extras(sim, map);
     for (const n of map.nets) {
       let supply = 0, demand = 0, big = 0;
       for (const e of n.ents) {
@@ -107,42 +114,60 @@ const Network = {
   },
 
   // ---------------- heat ----------------
+  // The ground is cut into squares. Each loses some heat by itself, and
+  // radiators nearby carry off more. Copies of a block heat their own squares.
   heatSetup(sim, map) {
     const c = Math.ceil(map.w / HEAT_CELL);
     map.hc = c;
     if (!map.heat) { map.heat = new Float64Array(c * c); map.cool = new Float64Array(c * c); }
-    map.rads = map.list.filter(e => e.d.radiate);
-    for (const r of map.rads) {
-      r.cells = [];
-      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, R = r.d.range;
-      for (let j = Math.floor((cy - R) / HEAT_CELL); j <= (cy + R) / HEAT_CELL; j++) for (let i = Math.floor((cx - R) / HEAT_CELL); i <= (cx + R) / HEAT_CELL; i++) {
-        if (i >= 0 && j >= 0 && i < c && j < c) r.cells.push(j * c + i);
+    map.rads = [];
+    const cellOf = (e, o) => U.clamp(Math.floor((e.y + o[1] + e.h / 2) / HEAT_CELL), 0, c - 1) * c + U.clamp(Math.floor((e.x + o[0] + e.w / 2) / HEAT_CELL), 0, c - 1);
+    for (const e of map.list) {
+      const spots = Fields.spots(e);
+      e.cell = cellOf(e, [0, 0]);
+      e.cells = spots ? spots.map(o => cellOf(e, o)) : null;
+      if (!e.d.radiate) continue;
+      const cap = e.d.radiate * TIERS[e.tier].rate * sim.param('radiate'), R = e.d.range;
+      for (const o of spots || [[0, 0]]) {
+        const cx = e.x + o[0] + e.w / 2, cy = e.y + o[1] + e.h / 2, cells = [];
+        for (let j = Math.floor((cy - R) / HEAT_CELL); j <= (cy + R) / HEAT_CELL; j++) for (let i = Math.floor((cx - R) / HEAT_CELL); i <= (cx + R) / HEAT_CELL; i++) {
+          if (i >= 0 && j >= 0 && i < c && j < c) cells.push(j * c + i);
+        }
+        map.rads.push({ e, cells, cap });
       }
     }
-    for (const e of map.list) e.cell = Math.floor((e.y + e.h / 2) / HEAT_CELL) * c + Math.floor((e.x + e.w / 2) / HEAT_CELL);
   },
 
-  // Heat is judged on what the area would give off at full speed, so a hot area
+  // Heat is judged on what the area would give off if it were cool, so a hot area
   // settles at one steady speed instead of flickering.
   heatTick(sim, map) {
     const base = map.def.cool;
-    if (!base || base === Infinity) { map.hot = 0; return; }
+    if (!map.heat) return;
+    if (!base || base === Infinity || sim.opts.noHeat) { if (map.hot) for (const e of map.list) e.cooling = 1; map.hot = 0; return; }
     const H = map.heat, C = map.cool;
     H.fill(0); C.fill(base);
-    for (const e of map.list) if (e.d.power > 0) H[e.cell] += e.draw * (e.d.heat === undefined ? 1 : e.d.heat) * e.mult;
+    for (const e of map.list) {
+      const d = e.d, k = d.heat === undefined ? 1 : d.heat;
+      const q = d.power > 0 ? e.draw * k * (e.net ? d.stellar ? e.net.satBig : e.net.sat : 0) : d.power < 0 && d.heat && e.cooling > 0 ? e.out / e.cooling * k * (e.net ? e.net.used : 0) : 0;
+      if (!q) continue;
+      if (e.cells) for (const c of e.cells) H[c] += q; else H[e.cell] += q;
+    }
+    for (const e of map.list) if (e.d.radiate) e.load = 0;
     for (const r of map.rads) {
-      const cap = r.d.radiate * TIERS[r.tier].rate * r.mult;
       let need = 0;
       for (const k of r.cells) need += Math.max(0, H[k] - C[k]);
-      r.load = cap ? Math.min(1, need / cap) : 0;
-      if (need <= 0) { for (const k of r.cells) C[k] += cap / r.cells.length; continue; }
-      for (const k of r.cells) C[k] += cap * Math.max(0, H[k] - C[k]) / need;
+      if (need <= 0) continue;
+      const f = Math.min(1, r.cap / need);
+      r.e.load = Math.max(r.e.load, Math.min(1, need / r.cap));
+      for (const k of r.cells) C[k] += f * Math.max(0, H[k] - C[k]);
     }
     let hot = 0;
+    const slow = (k) => { const t = H[k] / C[k]; if (t > hot) hot = t; return t > 1.0001 ? 1 / t : 1; };
     for (const e of map.list) {
-      const t = H[e.cell] / C[e.cell];
-      e.cooling = t > 1 ? 1 / t : 1;
-      if (t > hot) hot = t;
+      if (!e.cells) { e.cooling = slow(e.cell); continue; }
+      let sum = 0;
+      for (const k of e.cells) sum += slow(k);
+      e.cooling = sum / e.cells.length;
     }
     map.hot = hot;
   },

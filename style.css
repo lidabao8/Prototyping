@@ -149,6 +149,13 @@ select, input[type="text"] { background: var(--panel2); border: 1px solid var(--
 .tool b { font-weight: 400; }
 .tool.on { border-color: var(--good); color: var(--good); }
 
+.print { display: flex; align-items: center; gap: 4px; }
+.print .wide { flex: 1; min-width: 0; display: flex; gap: 9px; align-items: center; margin: 0; }
+.print .wide span b { display: block; }
+.print .ic { width: 48px; height: 48px; }
+.print + .print { margin-top: 5px; }
+.bpc { line-height: 1.7; }
+
 /* messages */
 #hint { position: absolute; left: 50%; bottom: 142px; transform: translateX(-50%); padding: 5px 12px; background: rgba(10, 14, 23, 0.85); border-radius: 4px; pointer-events: none; white-space: nowrap; }
 #hint:empty { display: none; }

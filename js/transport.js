@@ -31,7 +31,7 @@ const Transport = {
     if (e.type === 'hub') return [0, Math.max(0, Math.floor(e.map.stock[item] - sim.hubReserve(e.map)))];
     const s = this.slot(e, item), t = e.transit[item] || 0;
     if (!s || s.mode === 'request') return [t, 0];
-    return s.mode === 'supply' ? [s.n + t, 0] : [t, s.n];
+    return s.mode === 'supply' ? [s.n * e.mult + t, 0] : [t, s.n * e.mult];
   },
 
   // room for goods from the network: [requested, storable]
@@ -44,7 +44,7 @@ const Transport = {
     }
     const s = this.slot(e, item);
     if (!s || s.mode === 'supply') return [0, 0];
-    const r = Math.max(0, this.slotCap(e) - s.n - coming - (e.transit[item] || 0));
+    const r = Math.max(0, (this.slotCap(e) - s.n) * e.mult - coming - (e.transit[item] || 0));
     return s.mode === 'request' ? [r, 0] : [0, r];
   },
 
@@ -52,15 +52,15 @@ const Transport = {
     if (e.type === 'hub') { e.map.stock[item] -= q; return; }
     const t = Math.min(q, e.transit[item] || 0);
     if (t) { e.transit[item] -= t; q -= t; }
-    if (q) this.slot(e, item).n -= q;
+    if (q) { const s = this.slot(e, item); s.n = Math.max(0, s.n - q / e.mult); }
   },
 
   put(sim, e, item, q) {
     if (e.type === 'hub') { e.map.stock[item] += q; return; }
     const s = this.slot(e, item);
     if (s && s.mode !== 'supply') {
-      const k = Math.min(q, Math.max(0, this.slotCap(e) - s.n));
-      s.n += k; q -= k;
+      const k = Math.min(q, Math.max(0, this.slotCap(e) - s.n) * e.mult);
+      s.n += k / e.mult; q -= k;
     }
     if (q) e.transit[item] = (e.transit[item] || 0) + q;
   },
@@ -78,8 +78,8 @@ const Transport = {
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
       const a = nodes[i], b = nodes[j];
       if (a.map !== b.map) continue;
-      const d = U.dist(a.x + a.w / 2, a.y + a.h / 2, b.x + b.w / 2, b.y + b.h / 2);
-      if (d > Math.max(sim.droneRange(a), sim.droneRange(b))) continue;
+      const [least, d] = Fields.reach(a, b);
+      if (least > Math.max(sim.droneRange(a), sim.droneRange(b))) continue;
       a.near.push({ e: b, d }); b.near.push({ e: a, d });
       a.back.push([b, 1]); b.back.push([a, 1]);
     }
@@ -177,22 +177,31 @@ const Transport = {
       if (!e.transit[k]) { delete e.transit[k]; continue; }
       const s = this.slot(e, k);
       if (!s || s.mode === 'supply') continue;
-      const q = Math.min(e.transit[k], this.slotCap(e) - s.n);
-      if (q > 0) { s.n += q; e.transit[k] -= q; }
+      const q = Math.min(e.transit[k], (this.slotCap(e) - s.n) * e.mult);
+      if (q > 0) { s.n += q / e.mult; e.transit[k] -= q; }
     }
   },
+
+  has(e, item) { return e.type === 'hub' ? e.map.stock[item] >= 1 : (e.transit[item] || 0) >= 1 || (this.slot(e, item) || { n: 0 }).n * e.mult >= 1; },
+  // how empty a store is, from 0 to 1, counting goods on their way
+  empty(sim, e, item, real) { const w = this.want(sim, e, item)[real ? 0 : 1]; return e.type === 'hub' ? (w > 0 ? 1 : 0) : w / (this.slotCap(e) * e.mult); },
 
   dispatch(sim, a) {
     if (a.away >= sim.droneCount(a) || !a.near.length) return;
     if (a.type !== 'hub' && a.speed < 0.1) return;
-    const cap = LINKS.drone.cap * TIERS[a.tier].rate * sim.param('droneCap');
+    // one flight stands for a drone from every copy of the station
+    const cap = LINKS.drone.cap * TIERS[a.tier].rate * sim.param('droneCap') * a.mult;
     for (let k = 0; k < ITEM_KEYS.length; k++) {
       const t = (a.rrItem + k) % ITEM_KEYS.length;
-      let best = null, bd = FAR;
-      const real = a.dr[t] < FAR;
+      if (!this.has(a, ITEM_KEYS[t])) continue;
+      let best = null, bd = FAR, bf = 0;
+      const real = a.dr[t] < FAR, own = real ? a.dr[t] : a.ds[t];
       for (const n of a.near) {
         const d = real ? n.e.dr[t] : n.e.ds[t];
-        if (d < bd && d < (real ? a.dr[t] : a.ds[t])) { bd = d; best = n; }
+        if (d >= own || d > bd) continue;
+        // of several that want it, the emptiest goes first
+        const f = d ? 0 : this.empty(sim, n.e, ITEM_KEYS[t], real);
+        if (d < bd || f > bf) { bd = d; bf = f; best = n; }
       }
       if (!best) continue;
       const q = this.shipment(sim, a, best.e, t, cap);
@@ -221,7 +230,7 @@ const Transport = {
           if (to) {
             if (b) b.coming[f.item] = Math.max(0, (b.coming[f.item] || 0) - f.q);
             this.put(sim, to, f.item, f.q);
-            sim.count.drone += f.q * (to.mult || 1);
+            sim.count.drone += f.q;
           }
           f.q = 0; f.back = true; f.t = 0;
         } else { if (a) a.away = Math.max(0, a.away - 1); continue; }

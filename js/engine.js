@@ -30,6 +30,14 @@ class Star {
     const x = e.x + e.w / 2 - map.w / 2, y = map.h / 2 - (e.y + e.h / 2), l = Math.hypot(x, y) || 1;
     return [x / l, y / l];
   }
+  // average direction over every copy of an engine
+  static aim(map, e) {
+    const L = Fields.spots(e);
+    if (!L) return Star.dir(map, e);
+    const o = [0, 0];
+    for (const c of L) { const d = Star.dir(map, { x: e.x + c[0], y: e.y + c[1], w: e.w, h: e.h }); o[0] += d[0] / L.length; o[1] += d[1] / L.length; }
+    return o;
+  }
   static inPlane(map, cx, cy) {
     const x = Math.abs(cx - map.w / 2), y = Math.abs(cy - map.h / 2);
     return Math.atan2(y, x) * 180 / Math.PI < STAR.BAND;
@@ -100,7 +108,7 @@ class Star {
     if (map) for (const e of map.engines || []) {
       const f = this.forceOf(e);
       if (!f) continue;
-      const d = Star.dir(map, e), s = e.d.pull ? 1 : -1;
+      const d = Star.aim(map, e), s = e.d.pull ? 1 : -1;
       F[0] += d[0] * f * s; F[1] += d[1] * f * s;
       if (e.d.jet) { jets += e.mult; flow += e.flow * e.mult; }
     }

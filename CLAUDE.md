@@ -6,8 +6,9 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 - Milestone 1 (factory feel, Moon map): done.
 - Milestone 2 (leaving the surface): done. Earth start, orbits, rockets, mass driver, elevator, tugs, one zoom from floor to solar system, saves.
 - Milestone 3 (whole game, simple version): done. Mercury, Ceres, swarm, the Sun's map, mirror, polar jet, twin-jet engine, burn time, supernova and grades.
+- Milestone 4 (scale tools): done. Replicators, saved blueprints, heat and radiators, warehouses, full technology web.
 
-Next: milestone 4 in `PLAN.md` section 10. Update this section as milestones land.
+Next: milestone 5 in `PLAN.md` section 10. Update this section as milestones land.
 
 ## Where things are
 | File | Holds |
@@ -18,6 +19,7 @@ Next: milestone 4 in `PLAN.md` section 10. Update this section as milestones lan
 | `js/network.js` | Power networks and heat |
 | `js/transport.js` | Stations, drones, trains: goods go to the nearest station that wants them |
 | `js/blueprint.js` | Descriptions of buildings and lines, used by copy, undo and saves |
+| `js/fields.js` | `Fields`: replicated blocks. One original is simulated and `mult` says how many copies it stands for |
 | `js/sim.js` | `Sim`: the whole state and the 10-per-second step |
 | `js/save.js` | Versioned saves. A loaded game must continue step for step like the saved one |
 | `js/engine.js` | `Star`: swarm, thrust, the Sun's path, the deadline. Real SI units; `STAR.UNIT` converts factory goods |
@@ -31,6 +33,7 @@ Things worth knowing:
 - Everything placed starts as a plan in `map.queue` and is paid for from `map.stock`. Refunds are exact; tests check that no goods appear or vanish.
 - A site is a map with a hub. `sim.expedition` lands new hubs; orbits are maps too (`earth_o`).
 - Any new per-building or per-link state must be added to the field lists in `js/save.js`.
+- What a building or belt holds is per copy; `transit` and `coming` on a station are for the whole field. Multiply by `e.mult` (or `seg.mult`) whenever goods leave for the stock or are counted.
 - Open the page with `?debug` for testing buttons in the menu (know everything, fill the hub, build for free).
 - `test/bot.js` is a small scripted player for tests. Built-ins such as `Math` are slow inside `vm` contexts, so time things outside them.
 
