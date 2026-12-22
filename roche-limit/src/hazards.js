@@ -12,8 +12,8 @@ const SEG = 20, GAP = [6, 7, 13], WRECK = [];
 for (let i = 0; i < SEG; i++) if (!GAP.includes(i)) { const t = i / SEG * 6.2832, u = (i + 1) / SEG * 6.2832; WRECK.push([Math.cos(t) * RING_R, Math.sin(t) * RING_R, 0, Math.cos(u) * RING_R, Math.sin(u) * RING_R, 0, 3.6]); }
 const SPOKE = [[0.35, 18], [2.6, 21], [4.7, 16]]; for (const [t, r] of SPOKE) WRECK.push([Math.cos(t) * r, Math.sin(t) * r, 0, Math.cos(t) * RING_R, Math.sin(t) * RING_R, 0, 1.3]);
 const PYLON = [[-ARC, 0, -5, -ARC, 0, 5, 3], [ARC, 0, -5, ARC, 0, 5, 3]], MINE = [[0, 0, 0, 0, 0, 0, 1.9]];
-const SOLID = { girder: GIRDER, ring: WRECK, arc: PYLON, mine: MINE, vent: [] };
-export const SIZE = { girder: 40, ring: RING_R + 8, arc: ARC + 6, mine: 5, vent: 0 };
+const SOLID = { girder: GIRDER, ring: WRECK, arc: PYLON, mine: MINE, vent: [], crate: [] };
+export const SIZE = { girder: 40, ring: RING_R + 8, arc: ARC + 6, mine: 5, vent: 0, crate: 9 };
 
 function girderGeo() {
   const P = [], r = rng(5), g = 0x8d9298, d = 0x4a4e54, ru = 0x8a4526, w = 2.3;
@@ -49,12 +49,17 @@ function mineGeo() {
   return merge(P);
 }
 
+function crateGeo() {
+  const P = [[prismRing(1.25, 1.25, 3.4, 8, 0, 0, 0), 0xc9c4b6], [prismRing(1.38, 1.38, 0.35, 8, -1.1, 0, 0), 0xb4522a], [prismRing(1.38, 1.38, 0.35, 8, 1.1, 0, 0), 0xb4522a], [prismRing(0.5, 0.8, 0.5, 8, 1.9, 0, 0), 0x4a4e54], [prismRing(0.8, 0.5, 0.5, 8, -1.9, 0, 0), 0x4a4e54], [box(1.2, 0.5, 1.2, 0, 1.3, 0), 0x4a4e54]];
+  for (const s of [-1, 1]) P.push([box(0.5, 0.05, 2.6, 0, 0.4, s * 2.4), 0x26355a], [rod([0, 0, s], [0, 0.4, s * 1.5], 0.06), 0x9a9ea2]); return merge(P).rotateY(Math.PI / 2);
+}
+
 export class Hazards {
   constructor(scene, env) {
-    this.list = []; this.next = 0; this.u = { uT: { value: 0 }, ...env };
+    this.list = []; this.old = []; this.next = 0; this.u = { uT: { value: 0 }, ...env };
     const inst = (g, m, n = CAP) => { const o = new T.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(T.DynamicDrawUsage); scene.add(o); return o; };
     const solid = g => { const m = inst(g, hullMat(env, { roughness: 0.6, metalness: 0.35, envMapIntensity: 1.9 }, 2)); m.castShadow = m.receiveShadow = true; return m; };
-    this.m = { girder: solid(girderGeo()), ring: solid(ringGeo()), arc: solid(pylonGeo()), mine: solid(mineGeo()) };
+    this.m = { girder: solid(girderGeo()), ring: solid(ringGeo()), arc: solid(pylonGeo()), mine: solid(mineGeo()), crate: solid(crateGeo()) };
     const withData = g => { g.setAttribute('aD', new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4).setUsage(T.DynamicDrawUsage)); return g; };
     const add = (vs, fs) => new T.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, vertexShader: vs, fragmentShader: fs });
     const N = `float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}`;
@@ -70,7 +75,7 @@ export class Hazards {
     this.glow = inst(withData(new T.PlaneGeometry(1, 1)), add(`attribute vec4 aD;varying vec2 v;varying vec3 c;void main(){v=uv*2.-1.;c=aD.rgb;vec4 p=viewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);p.xy+=position.xy*aD.w*(1.-p.z*.004);gl_Position=projectionMatrix*p;}`,
       `varying vec2 v;varying vec3 c;void main(){float r=max(0.,1.-length(v));gl_FragColor=vec4(c*(pow(r,3.)*.6+4.*pow(r,14.)),1.);}`));
   }
-  reset(d0, calm) { this.list.length = 0; this.calm = calm; this.next = d0 + 700; this.seen = {}; }
+  reset(d0, calm) { this.list = []; this.old = []; this.frozen = false; this.calm = calm; this.next = d0 + 700; this.seen = {}; }
   // Called while the field grows. Nothing here ever closes the safe line completely.
   extend(z, field) {
     if (this.calm) return;
@@ -100,10 +105,12 @@ export class Hazards {
   arcDist(h, p) { if (h.k !== 'arc' || h.on < 1) return 99; l.copy(p).sub(h.p).applyQuaternion(q.copy(h.q).invert()); return Math.abs(l.x) > ARC ? 99 : Math.hypot(l.y, l.z); }
   // Push of a vapour jet at a point, 0 to 1
   push(h, p) { if (h.k !== 'vent' || h.on < 0.05) return 0; l.copy(p).sub(h.p); const y = l.dot(h.dir) - h.r * 0.8, r = Math.sqrt(Math.max(0, l.lengthSq() - l.dot(h.dir) ** 2)); return y < 0 || y > JET ? 0 : h.on * Math.max(0, 1 - (r / (4 + y * 0.15)) ** 2) * (1 - y / JET); }
-  update(dt, ship, cam, time) {
-    this.u.uT.value = time; const n = {}, put = (m, k, d) => { const i = k in n ? n[k] : 0; if (i >= CAP) return; m.setMatrixAt(i, M); if (d) m.geometry.attributes.aD.setXYZW(i, ...d); n[k] = i + 1; }; let w = 0; const cz = Math.max(cam.z, ship.z) + 60;
+  put(kind, p, o = {}) { const h = { k: kind, p: p.clone(), q: new T.Quaternion(), ax: V().set(0, 0, 1), w: 0, t: 0, sd: 0.3, R: SIZE[kind], caps: SOLID[kind], hit: 0, ...o }; this.list.push(h); return h; }
+  update(dt, ship, cam, time, now = 0) {
+    this.u.uT.value = time; const n = {}, put = (m, k, d) => { const i = k in n ? n[k] : 0; if (i >= CAP) return; m.setMatrixAt(i, M); if (d) m.geometry.attributes.aD.setXYZW(i, ...d); n[k] = i + 1; }; let w = 0; const cz = this.frozen ? 1e9 : Math.max(cam.z, ship.z) + 60; while (this.old.length && this.old[0].goneT < now - 13) this.old.shift();
     for (const h of this.list) {
-      if (h.p.z - h.R > cz || h.gone) continue; this.list[w++] = h; h.t += dt; h.hit = Math.max(0, h.hit - dt);
+      if (h.p.z - h.R > cz + (h.k === 'crate' ? 600 : 0) || h.gone) { h.goneT = now; this.old.push(h); continue; }
+      if ((h.v || h.held) && !this.frozen) { h.log ??= []; h.log.push([now, h.p.clone(), h.held ? h.q.clone() : null]); if (h.log.length > 800) h.log.shift(); } this.list[w++] = h; h.t += dt; h.hit = Math.max(0, h.hit - dt);
       if (h.w && dt) h.q.premultiply(q.setFromAxisAngle(h.ax, h.w * dt)).normalize();
       const far = ship.z - h.p.z > 1650;
       if (h.k === 'arc') { const t = h.t % 3.4; h.on = t < 1.5 ? 0 : t < 2.1 ? (t - 1.5) / 1.2 : 1; }
@@ -115,6 +122,7 @@ export class Hazards {
       if (h.k === 'vent') { M.setPosition(a.copy(h.p).addScaledVector(h.dir, h.r * 0.75)); if (h.on > 0.02) put(this.jet, 'jet', [h.on, h.sd, 0, 0]); }
       const lamp = (x, y, z, col, s) => { M.setPosition(a.set(x, y, z).applyQuaternion(h.q).add(h.p)); put(this.glow, 'glow', [...col, s]); };
       if (h.k === 'mine') { const f = h.arm ? (h.t * 9 % 1 < 0.5 ? 1 : 0.15) : h.t * 0.9 % 1 < 0.15 ? 1 : 0.25; lamp(0, 0, 0, [2.6 * f, (h.arm ? 0.12 : 0.6) * f, 0.05 * f], h.arm ? 15 : 9); }
+      if (h.k === 'crate' && !h.held) { const f = h.t % 1.2 < 0.6 ? 1 : 0.35; lamp(0, 2.2, 0, [2.6 * f, 1.7 * f, 0.5 * f], 16); }
       const bl = (h.t + h.sd) % 1.6 < 0.2; if (bl && h.k === 'girder') { lamp(-35, 0, 0, [2.4, 0.5, 0.1], 7); lamp(35, 0, 0, [2.4, 0.5, 0.1], 7); } if (bl && h.k === 'ring') { lamp(RING_R - 4, 0, 0, [2.4, 0.5, 0.1], 7); lamp(-RING_R + 4, 0, 0, [2.4, 0.5, 0.1], 7); }
     }
     this.list.length = w;
