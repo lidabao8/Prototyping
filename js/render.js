@@ -679,7 +679,7 @@ class MapView {
     if (!mine) {
       if (!this.oreAt || this.oreMap !== m) {
         this.oreMap = m; let best = 1e9; this.oreAt = null;
-        for (let y = Math.max(0, h.y - 45); y < Math.min(m.h, h.y + 45); y++) for (let x = Math.max(0, h.x - 45); x < Math.min(m.w, h.x + 45); x++) if (m.dep[m.ix(x, y)] === ITEM_IX.ore + 1) { const d = U.dist(x, y, h.x + 2, h.y + 2); if (d < best && m.yieldAt('mine', x - 1, y - 1, 0).factor > 0.5) { best = d; this.oreAt = [x + 0.5, y]; } }
+        for (let y = Math.max(0, h.y - 45); y < Math.min(m.h, h.y + 45); y++) for (let x = Math.max(0, h.x - 45); x < Math.min(m.w, h.x + 45); x++) if (m.dep[m.ix(x, y)] === ITEM_IX.ore + 1) { const d = U.dist(x, y, h.x + 2, h.y + 2); if (d < best) { const f = m.yieldAt('mine', x - 1, y - 1, 0).factor, D = f >= 1 ? d : f > 0.5 ? d + 25 : 1e9; if (D < best) { best = D; this.oreAt = [x + 0.5, y]; } } }
       }
       return this.oreAt && [this.oreAt, 'Put a mine on this ore'];
     }

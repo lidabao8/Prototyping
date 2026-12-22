@@ -275,6 +275,8 @@ class UI {
       // a full line is the usual reason a big machine goes hungry
       const full = e.ins.find(q => q.carries & bit(e.why) && q.flow > beltRate(q.kind, q.tier) * 0.93);
       if (full) return { short: `short of ${nm}`, text: `Short of ${nm}: the ${full.spec().name.toLowerCase()} into it is full`, color: ST_COLOR.noinput, cause: up };
+      const keep = up && up.type === 'hub' ? this.sim.hubReserve(up.map) : 0;
+      if (keep && up.map.stock[e.why] >= 1) return { short: `short of ${nm}`, text: `Short of ${nm}: the hub keeps its last ${keep} for building. Bring in more`, color: ST_COLOR.noinput, cause: up };
       const src = up ? ` from the ${up.d.name.toLowerCase()}` : e.d.lab ? ' in the hub' : '';
       return { short: `short of ${nm}`, text: up || e.d.lab ? `Short of ${nm}${src}` : `Nothing brings ${nm} here`, color: ST_COLOR.noinput, cause: up };
     }
@@ -284,6 +286,7 @@ class UI {
     }
     if (e.net && e.net.sat < 0.98 && e.d.power > 0) return { short: 'low power', text: `Low power, running at ${U.pct(e.speed)}`, color: ST_COLOR.nopower };
     if (e.cooling < 0.98) return { short: 'too hot', text: `Area too hot, running at ${U.pct(e.speed)}`, color: ST_COLOR.nopower };
+    if (e.d.extract && !e.d.anywhere && e.factor < 0.5) return { short: 'running', text: `Running, but this ground is thin: ${U.pct(e.factor)} of the usual speed. Put it farther onto the deposit`, color: ST_COLOR.run };
     return { short: 'running', text: e.d.power < 0 ? `Supplying ${U.si(e.out * e.mult * 1000, 'W')}` : e.r || e.d.extract ? `Running, busy ${U.pct(Math.min(1, e.util))} of the time` : 'Working', color: ST_COLOR.run };
   }
 
