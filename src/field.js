@@ -2,7 +2,7 @@ import * as T from 'three';
 import { rng, noise3, fbm, makeShape } from './noise.js';
 import { sectorAt } from './sectors.js';
 
-const SHAPES = 7, LODS = [30, 13, 6], CAP = 260, VIEW = 1700, SLAB = 40;
+const SHAPES = 7, LODS = [30, 13, 6], CAP = 420, CELL = 160, VIEW = 1700, SLAB = 40;
 const V = () => new T.Vector3();
 const a = V(), b = V(), c = V(), M = new T.Matrix4(), Q = new T.Quaternion(), S = V();
 
@@ -170,8 +170,9 @@ export class Field {
     this.rand = rng(seed); this.ph = this.rand() * 6.28; this.d0 = d0; this.diff = diff; this.calm = calm;
     this.rocks.length = this.cells.length = this.gates.length = 0; this.next = Math.floor((d0 - 200) / SLAB); this.nextCell = d0 + 180; this.lastGate = -1;
     this.gateG.visible = false;
-    this.extend(d0);
+    this.haz?.reset(d0, calm); this.seed = seed % 9973; this.around = new Set(); this.tick = 0; this.extend(d0); this.lane(d0, c); this.surround(c, c.clone().set(0, 0, -80), 0, true);
   }
+  clearAround(p, R) { this.rocks = this.rocks.filter(k => k.p.distanceTo(p) > R + k.r * 1.1); }
   add(p, r, sec, o = {}) {
     const R = this.rand, dr = o.still ? 0 : sec.drift * (0.4 + R());
     const an = R() * 6.283;
@@ -187,7 +188,9 @@ export class Field {
       const clear = calm ? 48 : Math.max(8.5, sec.clear / Math.sqrt(D.dens) * (quiet ? 2.4 : 1) - extra * 1.5);
       let n = calm ? 7 : sec.density * D.dens * (1 + extra * 0.25) * (0.75 + 0.5 * R()) * (quiet ? 0.45 : 0.82 + 0.4 * t);
       n = Math.floor(n + R());
+      this.haz?.extend(z + SLAB, this);
       const ok = r => {
+        if (this.haz?.blocks(a, r)) return false;
         for (let k = -1; k <= 1; k++) { this.line(z + k * Math.min(r, 60) * 0.8, b); b.z = a.z; if (b.distanceTo(a) < r * 1.12 + clear) return false; }
         for (let i = Math.max(0, this.rocks.length - 60); i < this.rocks.length; i++) { const q = this.rocks[i]; if (q.p.distanceTo(a) < (q.r + r) * 0.92) return false; }
         return true;
@@ -202,8 +205,8 @@ export class Field {
         const r = 38 + R() * 34, an = R() * 6.283; this.line(z, a); const q = r * 1.14 + clear + 2 + R() * 18; a.x += Math.cos(an) * q; a.y += Math.sin(an) * q; a.z = -z;
         if (ok(r)) { this.add(a, r, sec, { still: true }); break; }
       }
-      for (let i = 0; i < 3; i++) { // scenery outside the lane
-        const an = R() * 6.283, q = 270 + R() * 620, r = 6 + R() ** 3 * 95; this.lane(z, a); a.x += Math.cos(an) * q; a.y += Math.sin(an) * q * 0.55; a.z -= R() * SLAB;
+      for (let i = 0; i < 1; i++) { // large scenery outside the lane
+        const an = R() * 6.283, q = 330 + R() * 560, r = 40 + R() ** 2 * 60; this.lane(z, a); a.x += Math.cos(an) * q; a.y += Math.sin(an) * q * 0.55; a.z -= R() * SLAB;
         if (q > 230 + r) this.add(a, r, sec, { still: true });
       }
       if (!calm) {
@@ -212,6 +215,25 @@ export class Field {
         if (!g.beyond && end - z <= SLAB && this.lastGate !== g.i) { this.lastGate = g.i; this.line(end, a); this.gates.push({ d: end, p: a.clone(), i: g.i, done: end <= this.d0 + 1 }); }
       }
       while (!calm && this.nextCell < z) this.cellGroup();
+    }
+  }
+  // Open field: cubes of space around the ship, outside the lane, that fill with the same rocks each time you come back.
+  surround(p, v, dt, all) {
+    this.tick -= dt; if (this.tick > 0 && !all) return; this.tick = 0.1;
+    const cl = T.MathUtils.clamp, cx = p.x + cl(v.x * 6, -500, 500), cy = p.y + cl(v.y * 6, -400, 400), cz = p.z + cl(v.z * 6, -750, 750), RX = 680, RY = 520, RZ = 900, f = Math.floor, want = [], keep = new Set();
+    for (let k = f((cz - RZ) / CELL); k <= f((cz + RZ) / CELL); k++) for (let i = f((cx - RX) / CELL); i <= f((cx + RX) / CELL); i++) for (let j = f((cy - RY) / CELL); j <= f((cy + RY) / CELL); j++) {
+      const x = (i + 0.5) * CELL, y = (j + 0.5) * CELL, z = (k + 0.5) * CELL; if (((x - cx) / RX) ** 2 + ((y - cy) / RY) ** 2 > 1) continue; const key = i + ',' + j + ',' + k; keep.add(key); if (!this.around.has(key)) want.push([Math.hypot(x - p.x, y - p.y, z - p.z), i, j, k, key]);
+    }
+    let gone = false; for (const key of this.around) if (!keep.has(key)) { this.around.delete(key); gone = true; } if (gone) this.rocks = this.rocks.filter(q => !q.cell || this.around.has(q.cell));
+    want.sort((a, b) => a[0] - b[0]);
+    for (const [, i, j, k, key] of all ? want : want.slice(0, 30)) {
+      this.around.add(key); const r = rng(((i * 73856093) ^ (j * 19349663) ^ (k * 83492791) ^ this.seed) >>> 0), old = this.rand, mid = -(k + 0.5) * CELL, { sec } = sectorAt(Math.max(0, mid)); this.rand = r;
+      const n = 1.3 + sec.density * 0.17 + r() * 1.6 | 0;
+      for (let q = 0; q < n; q++) {
+        a.set((i + r()) * CELL, (j + r()) * CELL, (k + r()) * CELL); const R = r() < 0.07 ? 28 + r() * 32 : 3 + r() ** 2 * 19; this.lane(-a.z, b); if (Math.hypot(a.x - b.x, (a.y - b.y) / 0.75) < 205 + R * 1.3 || a.distanceTo(p) < R + 60) continue;
+        this.add(a, R, sec, { still: r() < 0.5 }); const o = this.rocks[this.rocks.length - 1]; o.cell = key; o.grow = all ? 1 : 0;
+      }
+      this.rand = old;
     }
   }
   cellGroup() {
@@ -239,21 +261,21 @@ export class Field {
     }
     return L - r;
   }
-  update(dt, ship, cam, time, detail) {
+  update(dt, ship, cam, time, detail, vel, look) {
     if (this.uT) this.uT.value = time; this.cellU.uT.value = time;
-    const d = -ship.z; this.extend(d);
+    const d = -ship.z; this.extend(d); this.surround(ship, vel, dt);
     const cz = Math.max(cam.z, ship.z) + 60;
     for (const L of this.meshes) for (const m of L) m.count = 0;
     let w = 0;
     for (let i = 0; i < this.rocks.length; i++) {
       const k = this.rocks[i];
-      if (k.p.z - k.r > cz) continue;
+      if (!k.cell && k.p.z - k.r > cz) continue;
       this.rocks[w++] = k;
       k.p.addScaledVector(k.v, dt); k.an += k.w * dt; k.hit = Math.max(0, k.hit - dt);
       const e = (k.p.distanceTo(cam) - k.r) / (k.r * detail);
-      let l = e < 5 ? 0 : e < 24 ? 1 : 2; if (k.r > 30 && l > 1) l = 1;
-      const m = this.meshes[k.s][l]; if (m.count >= CAP) continue;
-      M.compose(k.p, Q.setFromAxisAngle(k.ax, k.an), S.setScalar(k.r)); M.toArray(m.instanceMatrix.array, m.count * 16);
+      let l = e < 5 ? 0 : e < (k.cell ? 12 : 24) ? 1 : 2; if (k.r > 30 && l > 1) l = 1;
+      if (k.cell) { b.copy(k.p).sub(cam); if (b.dot(look) < -k.r - 130) continue; } const m = this.meshes[k.s][l]; if (m.count >= CAP) continue;
+      M.compose(k.p, Q.setFromAxisAngle(k.ax, k.an), S.setScalar(k.grow < 1 ? k.r * (k.grow = Math.min(1, k.grow + dt * 0.7)) : k.r)); M.toArray(m.instanceMatrix.array, m.count * 16);
       const I = m.geometry.attributes.aI.array, j = m.count * 4; I[j] = k.sd; I[j + 1] = k.heat; I[j + 2] = k.ice; I[j + 3] = 0; m.count++;
     }
     this.rocks.length = w;

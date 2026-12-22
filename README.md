@@ -26,14 +26,33 @@ Then open `http://localhost:8000`.
 | Yaw | A, D | Left stick | Drag on the left |
 | Roll | Q, E | Shoulder buttons | None |
 | Slide with RCS | Arrow keys, H (forward), N (back) | Right stick | Arrow buttons (left, right) |
-| Boost | Left Shift | A or right trigger | Boost |
-| Brake | Space | B or left trigger | Brake |
+| Throttle up | Left Shift | A or right trigger | Faster |
+| Throttle down | Space | B or left trigger | Slower |
+| Full throttle, cut throttle | Z, X | None | None |
 | SAS on or off | T | None | None |
+| Change view (Chase, High, Nose, Cockpit) | C | Y | View button |
+| Turn the camera | Mouse drag, wheel to zoom | Directional pad | Drag on the right |
+| Center the camera | V | Right stick press | None |
 | Pause | P or Esc | Start | Pause button |
 
-You can also steer with the mouse. Set this in Settings, Controls.
+### Obstacles
 
-The RCS effects come from the flight physics. Each frame, `src/ship.js` finds the throttle of all 32 jets that gives the force and torque that the ship gets. With slide control set to Off, only your own jets and engine change your path.
+| Sector | New obstacle | What it does |
+| --- | --- | --- |
+| Outer ring | Rocks | The first sector has only rocks |
+| The shoals | Wrecked girders | Long trusses that tumble beside the lane |
+| Moonfall | Broken station rings | Fly through the middle |
+| Ice veil | Vents | Bursts of vapor that push the ship |
+| Core field | Mines | Close in on the ship, then explode |
+| The limit | Arc pylons | A power arc that switches on and off |
+
+Later sectors also use the earlier obstacles. The code is in `src/hazards.js`; the flight deck is in `src/cockpit.js`.
+
+You can also steer with the mouse. Set this in Settings, Controls. The middle mouse button then turns the camera.
+
+The RCS effects come from the flight physics. Each frame, `src/ship.js` finds the throttle of all 32 jets that gives the force and torque that the ship gets. The throttle stays where you leave it. With slide control on, it sets the speed that the ship holds. With slide control set to Off, it is raw thrust without a speed limit, and only your own jets and engine change your path.
+
+You can leave the lane. Rocks fill the space on all sides, but the energy cells are only in the lane, and the run ends when the energy is gone.
 
 You can change every key in Settings, Controls.
 
