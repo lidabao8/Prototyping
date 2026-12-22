@@ -59,6 +59,11 @@ The owner did not choose these, so they are assumptions that can change: browser
 - Use the seeded random generator in simulation code, never `Math.random()`.
 - Content and balance values live only in `js/data.js`.
 
+## GitHub Pages
+- The game is published at https://lidabao8.github.io/longburn/ straight from the root of `main` (Settings > Pages > Deploy from a branch). There is no workflow or build. `.nojekyll` makes GitHub copy the files unchanged.
+- It runs in a subfolder, so keep every path relative and match file name case exactly.
+- Every project on `lidabao8.github.io` shares one `localStorage`, so keep the `longburn.` prefix on every key.
+
 ## Commands
 - `npm start`: serve on http://localhost:8461
 - `npm run play -- polar` and `npm run play -- fusion`: a scripted player goes from an empty Earth to the supernova by the real rules (about a minute and a half each). Run both after changing balance, transport or burn time; both should end "Safe". `test/play-script.js` is also a worked example of a whole run.
