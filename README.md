@@ -2,7 +2,7 @@
 
 A sandbox factory builder. A nearby supernova is coming, so you build industry across the solar system until you can push the Sun out of the way. How you do it is up to you.
 
-**Play it:** https://lidabao8.github.io/longburn/ (GitHub Pages). The page serves the `main` branch as it is, so every push to `main` updates it. Saves stay in the browser you play in; use **Save to a file** in the menu to move one.
+**Play it:** https://lidabao8.github.io/longburn/. The page serves the `main` branch as it is, so every push to `main` updates it. Saves stay in the browser you play in; use **Save to a file** in the menu to move one.
 
 **Status:** the whole plan is built, in 3D. The worlds are round, and you can look at them from any side. The game can be played from a first mine to moving the Sun and seeing the supernova, on eight worlds and with your own settings.
 
