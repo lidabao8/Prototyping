@@ -9,7 +9,7 @@ A sandbox factory builder. It starts in the present day, a nearby supernova is c
 - Build anywhere. No building slots and no list of sites to pick from.
 - Open-ended. No eras or required order, and several working ways to move the Sun.
 - Heavy inspiration from Dyson Sphere Program, Factorio and Satisfactory, but less intricate. Belts are in, in a simplified form.
-- Long-distance logistics matter: trains, rockets, elevators, mass drivers and similar. No cargo ships.
+- Long-distance logistics matter: trains, rockets, elevators, mass drivers and similar.
 - Earth is a short starting point, not the focus.
 
 **Assumptions, since you didn't say otherwise:** a browser game in plain JavaScript like `breachline`, roughly 4-6 hours to a first success, and a first version that is playable from start to finish before it is deepened.
@@ -30,11 +30,11 @@ A sandbox factory builder. It starts in the present day, a nearby supernova is c
 | From | Kept | Made simpler |
 |---|---|---|
 | **Factorio** | Belts, production ratios, research fed by manufactured goods, trains, blueprints, construction drones, spreading out to new deposits | No inserters, belt lanes, signals or enemies |
-| **Dyson Sphere Program** | Many worlds, logistics stations, solar swarm, power receivers, scaling to a whole star | No walking character and no hand-crafting |
-| **Satisfactory** | Direct machine-to-machine belts, alternate recipes, overclocking, big visible landmarks | Flat 2D maps instead of 3D construction |
+| **Dyson Sphere Program** | Round worlds you can turn and look at from any side, many worlds, logistics stations, solar swarm, power receivers, scaling to a whole star | No walking character and no hand-crafting |
+| **Satisfactory** | Direct machine-to-machine belts, alternate recipes, overclocking, big visible landmarks | Building on one flat grid laid over the ball, no building upward |
 
 ### The core factory
-- **Belts** are drawn from one machine's output to another's input. No inserters.
+- **Belts** are drawn from one machine's output to another's input.
 - **Splitting and merging are automatic:** join two belts to merge, branch one to split evenly. A single click sets a priority side.
 - **Belts can cross freely,** and there are three speeds.
 - **Pipes** work the same way for liquids and gases, with no pressure simulation.
@@ -237,13 +237,13 @@ Optional milestones suggest ideas ("throw something off the Moon", "move the Sun
 - **Click any slow machine** to see exactly why, with a jump to the cause.
 - **Production graphs** for every material.
 - **Sun counter:** total distance moved, from metres to parsecs.
-- **Style:** dark, clean and technical, with thin bright lines, a warm Sun and glowing cargo. All drawn in code, with synthesised sound as in `breachline`.
+- **Style:** real 3D worlds and machines, lit by one warm Sun, under a dark, clean and technical interface. Section 14 has the details. Sound is synthesised as in `breachline`.
 
 ---
 
 ## 9. Technical plan
 
-The game lives at the root of this repository, structured like `breachline` (copy in `reference/breachline/`): ordered script tags, `'use strict'`, no dependencies or build step.
+The game lives at the root of this repository, structured like `breachline` (copy in `reference/breachline/`): ordered script tags and `'use strict'`. Three.js, kept in `js/lib/`, does the 3D drawing. There is no build step.
 
 | File | Purpose |
 |---|---|
@@ -258,7 +258,9 @@ The game lives at the root of this repository, structured like `breachline` (cop
 | `js/engine.js` | Star engine parts, thrust, Sun's path |
 | `js/burn.js` | Steady-state calculation and burn time |
 | `js/blueprint.js` | Copy, paste, replicators |
-| `js/render.js`, `js/ui.js`, `js/sfx.js` | Drawing, panels, sound |
+| `js/grid.js` | The building grid on a ball |
+| `js/gfx/*.js`, `js/view.js`, `js/space.js` | 3D drawing, the camera on a world, the view of the whole system |
+| `js/ui.js`, `js/sfx.js` | Panels, sound |
 | `js/save.js`, `js/main.js` | Versioned saves, startup, input |
 | `test/*.js` | Node tests |
 
@@ -281,8 +283,9 @@ The game lives at the root of this repository, structured like `breachline` (cop
 4. **Scale tools:** blueprints, replicators, upgraded machines, heat, full technology web.
 5. **More freedom:** Mars, Jupiter, cyclers, star tug, sandbox settings.
 6. **Polish:** balance, ignition and supernova scenes, sound, overlays, light tutorial hints.
+7. **Round worlds in 3D:** the grid on a ball, models for everything, ground, sky and light, a camera that goes anywhere.
 
-**Not included:** combat, population, politics, multiplayer, 3D, mobile layout.
+**Not included:** combat, population, politics, multiplayer, mobile layout.
 
 ---
 
@@ -311,7 +314,7 @@ The game lives at the root of this repository, structured like `breachline` (cop
 
 | Risk | Response |
 |---|---|
-| Belts become too fiddly | No inserters or lanes, automatic splitting, free crossing, self-routing paths, short recipes |
+| Building a line takes too much work | Automatic splitting, free crossing, self-routing paths, short recipes |
 | Stations make belts pointless | Drones have low volume and use power, so belts stay best inside a block |
 | Late game turns into numbers | Engines are physically assembled, with real heat and flow problems |
 | Everyone ends up with the same build | Test at least two full routes and rebalance whichever dominates |
@@ -338,3 +341,26 @@ The game lives at the root of this repository, structured like `breachline` (cop
 - [A real double white dwarf, 49 pc away](https://arxiv.org/pdf/2504.04522)
 - [Spaceline lunar elevator](https://arxiv.org/pdf/1908.09339)
 - [Armstrong & Sandberg, dismantling Mercury](https://www.fhi.ox.ac.uk/wp-content/uploads/intergalactic-spreading.pdf)
+
+## 14. Round worlds in 3D
+
+**The grid.** A world is a ball. Its tiles lie in rows round the axis, like lines of latitude. One row is one tile tall everywhere. A row near the equator has `n` tiles, and tiles get narrower toward the poles as the ball does. Before they get too narrow, a new band of rows starts with fewer, wider tiles. That border is a shift line, drawn in yellow while building. Within a band, columns line up; across a shift line they do not, but belts, pipes and tracks run over it without trouble, and a building has to stand on one side of it. The last 7 rows at each pole are closed.
+
+| World | Tiles round the equator |
+|---|---|
+| Earth, Moon, Mercury, Ceres, Mars, Jupiter | 900, 700, 760, 560, 800, 1200 |
+| An orbit | 1.35 times its world: a shell of the same grid, higher up |
+| The Sun | 1800, with the axis on its side, so that both poles can be built on |
+
+**Rules stay flat.** The simulation still thinks in tiles `[x, y]`. `Grid` turns them into directions and distances. Nothing in it knows about drawing.
+
+**Drawing.** One tile is one unit. Each world is drawn in its own frame, with the camera close to it. Every other world, the Sun and the stars are drawn behind it, with the camera moved into their frames. Sizes and distances in the sky are made for the eye, not to scale. The chart of the stars, further out, is to scale.
+
+- *Ground:* a cube blown up into a ball, cut into finer pieces near the eye. Color, rock, sand, snow, sea and the grid are worked out per pixel.
+- *Buildings:* each is built from parts in code, in three levels of detail, with its moving parts turned by the graphics card. All copies of a model are one draw call.
+- *Light:* one Sun with shadows, a sky that lights things from all sides, air that reddens the low Sun, clouds, lamps and light on the ground at night, shading in corners, glow, and a film-like finish.
+- *Day and night:* a day lasts 18 minutes at normal speed. It changes only the picture, never the power. The menu can hold it at day.
+- *Speed:* four quality levels. The game lowers the number of pixels by itself when the picture gets slow.
+
+**Camera.** Drag the ground to move over the world, right-drag to turn and tilt, wheel to zoom from one machine to the whole system and on to the stars.
+

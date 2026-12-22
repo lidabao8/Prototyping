@@ -10,12 +10,15 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 - Milestone 5 (more freedom): done. Mars, Jupiter and gas scoops, cyclers, star tug, settings for a new game.
 - Milestone 6 (polish): done. Balance checked by scripted games, first light and supernova scenes, sound that never stops, traffic and trouble views, pointers for the first steps.
 
-Every milestone in `PLAN.md` section 10 is built. It was developed without a real browser at hand: pages were checked in a stand-in, so look at it in Chrome or Edge early in the next session. Update this section as work goes on.
+- Milestone 7 (round worlds in 3D): done. The grid on a ball, 3D models for everything, ground, sky, light, free camera. See `PLAN.md` section 14.
+
+Update this section as work goes on.
 
 ## Where things are
 | File | Holds |
 |---|---|
 | `js/data.js` | Every number and piece of content |
+| `js/grid.js` | `Grid`: tiles on a ball, shift lines, distances. `Box`: an area on it |
 | `js/world.js` | `GameMap`: terrain, deposits, placement, line routing |
 | `js/belts.js` | `Seg` (one stretch of belt or pipe) and `Belts` (junctions, flow) |
 | `js/network.js` | Power networks and heat |
@@ -26,8 +29,18 @@ Every milestone in `PLAN.md` section 10 is built. It was developed without a rea
 | `js/save.js` | Versioned saves. A loaded game must continue step for step like the saved one |
 | `js/engine.js` | `Star`: swarm, thrust, the Sun's path, the deadline. Real SI units; `STAR.UNIT` converts factory goods |
 | `js/burn.js` | `Burn`: works out steady state on a copy of the game, then moves the Sun quickly |
-| `js/art.js`, `js/render.js` | All pictures; `MapView` draws a map |
-| `js/space.js` | `SpaceView`: planets, routes, the zoom above a single map |
+| `js/art.js` | Small flat pictures for the interface: goods, blueprints, marks |
+| `js/view.js` | `MapView`: the camera on a world, what is under the cursor, marks on the ground, signs on top |
+| `js/space.js` | `SpaceView`: the whole system in 3D, then the flat chart of the stars |
+| `js/lib/three.js` | Three.js r188 as one file with a global `THREE`. Never edit it |
+| `js/gfx/tex.js`, `mat.js` | Textures and materials, all made in code. `Mat.patch` adds to Three's own material |
+| `js/gfx/kit.js` | `Kit`: the tools models are built with |
+| `js/gfx/models.js`, `things.js` | A model for every building; vehicles, goods, rocks and plants |
+| `js/gfx/planet.js`, `sky.js` | Ground and seas; stars, Sun, air, clouds, far worlds, and `Cosmos` (where bodies stand) |
+| `js/gfx/crowd.js`, `lines.js`, `site.js` | All copies of a model in one draw call; belts, pipes, tracks, wires; everything on one map |
+| `js/gfx/paint.js`, `fx.js`, `post.js`, `icons.js` | Marks on the ground; smoke and flame; glow and film finish; pictures for the build bar |
+| `js/gfx/stage.js` | `Stage`: puts a frame together |
+| `gallery.html` | Every model from all sides |
 | `js/sfx.js` | All sound, synthesized |
 | `js/ui.js`, `js/main.js` | Panels; tools, input, frame loop |
 
@@ -37,30 +50,35 @@ Things worth knowing:
 - A site is a map with a hub. `sim.expedition` lands new hubs; orbits are maps too (`earth_o`).
 - Any new per-building or per-link state must be added to the field lists in `js/save.js`.
 - What a building or belt holds is per copy; `transit` and `coming` on a station are for the whole field. Multiply by `e.mult` (or `seg.mult`) whenever goods leave for the stock or are counted.
+- A tile is `[x, y]`: x runs east and wraps, y runs south. The number of tiles in a row changes with y, so never add to x or compare x across rows by hand: use `grid.across`, `grid.delta`, `grid.wrap` and `Box`.
+- Models stand in a frame with x east, y up, z south, one unit to a tile. `test/gfx.test.js` looks for flipped faces, holes and flickering faces in all of them. Run it after any change to a model.
+- Moving parts belong to the model: `k.part(kind, pivot, axis, rate, amount, fn)`, at most 12 in one model.
+- The sky's calendar is `Cosmos`, driven by `sim.time`. It never changes the simulation.
 - Open the page with `?debug` for testing buttons in the menu (know everything, fill the hub, build for free).
 - `test/bot.js` is a small scripted player for tests. Built-ins such as `Math` are slow inside `vm` contexts, so time things outside them.
 
 ## What the owner asked for
 - A factory builder, not a civilization manager. No politics, factions, morale, population or "keeping people interested" mechanics. The player simply controls everything, and the game never says so.
+- Fully viewable 3D worlds: building on a grid laid over a round planet, seen from any side, with very good graphics, detailed models without errors, and the other planets in the sky.
 - Sandbox freedom. Any method that gets the Sun moving is valid.
 - No limited building slots and no choosing from a list of sites. Build anywhere.
-- Heavy inspiration from Dyson Sphere Program, Factorio and Satisfactory, but less intricate. Belts are welcome; fiddly belt work is not.
-- Long-distance logistics matter: space elevators, trains, mass drivers and so on. No cargo ships.
+- Heavy inspiration from Dyson Sphere Program, Factorio and Satisfactory, but less intricate. Belts are welcome. Never copy art, models or names from them.
+- Long-distance logistics matter: space elevators, trains, mass drivers and so on.
 - Earth is only a short start.
 - Technology should be achievable in principle or semi-realistic. The scale can be absurd.
 
 The owner did not choose these, so they are assumptions that can change: browser platform, 4-6 hours to a first success, graded endings, simple full game before depth.
 
 ## Code rules
-- No dependencies, no build step, no image or audio files. Draw in canvas, synthesise sound.
-- Ordered `<script>` tags with `'use strict'` and global objects, not ES modules. Follow the style in `reference/breachline/`.
+- Libraries, image files, sound files, modules and a build step are all allowed, but none is needed so far. Anything taken from elsewhere needs a license that allows use in a public repository, written down with its source beside it. A build step would mean changing a Pages setting, so ask the owner first.
+- The style so far is ordered `<script>` tags with `'use strict'` and global objects.
 - `reference/` is read-only. Copy from it; never load it from the game.
 - `js/sim.js` and everything it uses must run without a browser. Node tests can load these scripts in order with `vm.runInContext`; top-level `const` globals are shared between scripts in one context but are not properties of the context object.
 - Use the seeded random generator in simulation code, never `Math.random()`.
 - Content and balance values live only in `js/data.js`.
 
 ## GitHub Pages
-- The game is published at https://lidabao8.github.io/longburn/ straight from the root of `main` (Settings > Pages > Deploy from a branch). There is no workflow or build. `.nojekyll` makes GitHub copy the files unchanged.
+- The game is published at https://lidabao8.github.io/longburn/ straight from the root of `main` (Settings > Pages > Deploy from a branch). There is no workflow or build. The owner plays only there, so never leave `main` half finished. `.nojekyll` makes GitHub copy the files unchanged.
 - It runs in a subfolder, so keep every path relative and match file name case exactly.
 - Every project on `lidabao8.github.io` shares one `localStorage`, so keep the `longburn.` prefix on every key.
 
