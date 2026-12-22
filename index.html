@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Roche Limit</title>
-<meta name="claude:search" content="Roche Limit is a 3D space flight arcade game. The player pilots a small tug with real momentum through the rubble of a broken moon above a ringed gas giant, collects energy cells and descends six sectors of growing difficulty. Asteroid field dodging, chase camera, mouse, keyboard, gamepad and touch, full settings menu.">
+<meta name="claude:search" content="Roche Limit is a 3D space flight arcade game. The player pilots an armored salvage ship with real momentum through the rubble of a broken moon above a ringed gas giant, collects energy cells and descends six sectors of growing difficulty. Asteroid field dodging, chase camera, mouse, keyboard, gamepad and touch, full settings menu.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
@@ -20,7 +20,7 @@
   <div id="cluster">
     <div class="speed"><b id="h-speed">0</b><span>m/s</span></div>
     <div class="bars"><div class="lab"><span id="h-elab">Energy</span><b id="h-enum">100</b></div><div class="en"><i id="h-elag"></i><i id="h-en"></i></div></div>
-    <div class="hull"><div id="h-hull"></div><span id="h-hlab">Hull</span></div>
+    <div class="hull"><div id="h-hull"></div><span id="h-hlab">Hull</span><span id="h-sas">SAS</span></div>
   </div>
   <div id="h-call"></div>
   <p id="h-hint"></p>
@@ -29,7 +29,7 @@
 
 <div id="touch"><div id="stick"><i></i></div>
   <button id="b-pause" aria-label="Pause" tabindex="-1"><i></i><i></i></button>
-  <button data-b="dodgeL" class="t-l" tabindex="-1" aria-label="Side thruster left"></button><button data-b="dodgeR" class="t-r" tabindex="-1" aria-label="Side thruster right"></button>
+  <button data-b="slideL" class="t-l" tabindex="-1" aria-label="Slide left"></button><button data-b="slideR" class="t-r" tabindex="-1" aria-label="Slide right"></button>
   <button data-b="brake" class="t-k" tabindex="-1">Brake</button><button data-b="boost" class="t-b" tabindex="-1">Boost</button></div>
 
 <main id="ui">

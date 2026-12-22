@@ -1,8 +1,9 @@
 // Merges mouse, keyboard, gamepad and touch into one steering vector and a few buttons.
+const clamp1 = v => Math.max(-1, Math.min(1, v));
 export class Input {
   constructor(el, S) {
-    this.S = S; this.k = new Set(); this.m = { x: 0, y: 0 }; this.x = this.y = 0; this.tap = new Set(); this.device = 'mouse'; this.touch = { x: 0, y: 0 }; this.held = {}; this.nav = []; this.pad = {}; this.tog = false; this.mb = new Set();
-    addEventListener('keydown', e => { if (this.capture) { e.preventDefault(); e.stopImmediatePropagation(); const c = this.capture; this.capture = null; c(e.code); return; } if (e.repeat) return; this.k.add(e.code); this.tap.add(e.code); if (this.playing) { this.device = this.S().steer === 'Mouse' && !/^Arrow/.test(e.code) ? this.device : 'keys'; if (/^(Space|Arrow|Tab)/.test(e.code)) e.preventDefault(); } }, true);
+    this.S = S; this.k = new Set(); this.m = { x: 0, y: 0 }; this.x = this.y = this.r = this.tx = this.ty = this.tz = 0; this.tap = new Set(); this.device = 'mouse'; this.touch = { x: 0, y: 0 }; this.held = {}; this.nav = []; this.pad = {}; this.tog = false; this.mb = new Set();
+    addEventListener('keydown', e => { if (this.capture) { e.preventDefault(); e.stopImmediatePropagation(); const c = this.capture; this.capture = null; c(e.code); return; } if (e.repeat) return; this.k.add(e.code); this.tap.add(e.code); if (this.playing) { this.device = this.S().steer === 'Mouse' && !Object.entries(this.S().keys).some(([n, c]) => c === e.code && /^(up|down|left|right)$/.test(n)) ? this.device : 'keys'; if (/^(Space|Arrow|Tab)/.test(e.code)) e.preventDefault(); } }, true);
     addEventListener('keyup', e => this.k.delete(e.code));
     addEventListener('blur', () => { this.k.clear(); this.mb.clear(); });
     addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const h = innerHeight / 2; this.m.x = Math.max(-1, Math.min(1, (e.clientX - innerWidth / 2) / (h * 0.85))); this.m.y = Math.max(-1, Math.min(1, (e.clientY - h) / (h * 0.85))); this.px = e.clientX; this.py = e.clientY; if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) this.device = 'mouse'; });
@@ -17,13 +18,13 @@ export class Input {
   }
   poll(dt) {
     const S = this.S(), K = S.keys, on = c => this.k.has(c); let x = 0, y = 0;
-    const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected), was = this.pad; this.pad = {}; this.nav.length = 0;
+    const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected), was = this.pad; this.pad = {}; this.nav.length = 0; this.g2 = null;
     if (gp) {
-      const dz = S.deadzone / 100, ax = v => Math.abs(v) < dz ? 0 : (Math.abs(v) - dz) / (1 - dz) * Math.sign(v), b = i => gp.buttons[i]?.value > 0.3; let gx = ax(gp.axes[0] || 0), gy = ax(gp.axes[1] || 0);
+      const dz = S.deadzone / 100, ax = v => Math.abs(v) < dz ? 0 : (Math.abs(v) - dz) / (1 - dz) * Math.sign(v), b = i => gp.buttons[i]?.value > 0.3; let gx = ax(gp.axes[0] || 0), gy = ax(gp.axes[1] || 0); this.g2 = [ax(gp.axes[2] || 0), ax(gp.axes[3] || 0)];
       const P = this.pad = { a: b(0), b: b(1), lb: b(4), rb: b(5), lt: b(6), rt: b(7), start: b(9), up: b(12) || gy < -0.6, down: b(13) || gy > 0.6, left: b(14) || gx < -0.6, right: b(15) || gx > 0.6 };
       for (const n in P) if (P[n] && !was[n]) this.nav.push(n); if (Object.values(P).some(Boolean) || Math.abs(gx) + Math.abs(gy) > 0.2) this.device = 'pad'; this.gp = gp; x = gx * Math.abs(gx) ** 0.4; y = gy * Math.abs(gy) ** 0.4;
     }
-    const kx = (on(K.right) || on('ArrowRight') ? 1 : 0) - (on(K.left) || on('ArrowLeft') ? 1 : 0), ky = (on(K.down) || on('ArrowDown') ? 1 : 0) - (on(K.up) || on('ArrowUp') ? 1 : 0);
+    const kx = (on(K.right) ? 1 : 0) - (on(K.left) ? 1 : 0), ky = (on(K.up) ? 1 : 0) - (on(K.down) ? 1 : 0);
     if (kx || ky) { x = kx; y = ky; }
     else if (this.device === 'mouse' && S.steer === 'Mouse') { const l = Math.hypot(this.m.x, this.m.y), k = l < 0.05 ? 0 : (l - 0.05) / 0.95 / l; x = this.m.x * k; y = this.m.y * k; const g = Math.min(1.25, 0.55 + l * 0.6); x *= g; y *= g; }
     if (this.device === 'touch') { x = this.touch.x; y = this.touch.y; }
@@ -31,7 +32,8 @@ export class Input {
     const P = this.pad, t = c => this.tap.has(c), hold = on(K.boost) || this.mb.has(0) || P.a || P.rt || this.held.boost;
     if (S.boostMode === 'Toggle') { if (hold && !this.wasB) this.tog = !this.tog; } else this.tog = hold; this.wasB = hold;
     this.boost = this.tog; this.brake = !!(on(K.brake) || this.mb.has(2) || P.b || P.lt || this.held.brake); if (this.brake && S.boostMode === 'Toggle') this.tog = false;
-    this.dodge = t(K.dodgeL) || t('TdodgeL') || this.nav.includes('lb') ? -1 : t(K.dodgeR) || t('TdodgeR') || this.nav.includes('rb') ? 1 : 0;
+const ax = (a, b) => (on(K[b]) ? 1 : 0) - (on(K[a]) ? 1 : 0), H = this.held, g2 = this.g2 || [0, 0], f = 1 - Math.exp(-dt * 14), to = (n, v) => (this[n] += (clamp1(v) - this[n]) * f, Math.abs(this[n]) < 0.01 && (this[n] = 0));
+    to('r', ax('rollL', 'rollR') + (P.rb ? 1 : 0) - (P.lb ? 1 : 0)); to('tx', ax('slideL', 'slideR') + g2[0] + (H.slideR ? 1 : 0) - (H.slideL ? 1 : 0)); to('ty', ax('slideD', 'slideU') - g2[1]); to('tz', ax('slideB', 'slideF')); this.sas = t(K.sas);
     this.pause = t(K.pause) || t('Escape') || this.nav.includes('start'); this.tap.clear();
   }
   rumble(k, ms) { if (this.S().rumble && this.device === 'pad') this.gp?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, k), weakMagnitude: Math.min(1, k * 0.7) }).catch?.(() => {}); }

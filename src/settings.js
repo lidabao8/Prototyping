@@ -1,11 +1,11 @@
-const KEY = 'roche-limit-v1';
-export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', boost: 'ShiftLeft', brake: 'Space', dodgeL: 'KeyQ', dodgeR: 'KeyE', pause: 'KeyP' };
-export const KEY_LABEL = { up: 'Pitch up', down: 'Pitch down', left: 'Turn left', right: 'Turn right', boost: 'Boost', brake: 'Brake', dodgeL: 'Side thruster, left', dodgeR: 'Side thruster, right', pause: 'Pause' };
+const KEY = 'roche-limit-v2';
+export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', rollL: 'KeyQ', rollR: 'KeyE', slideU: 'ArrowUp', slideD: 'ArrowDown', slideL: 'ArrowLeft', slideR: 'ArrowRight', slideF: 'KeyH', slideB: 'KeyN', boost: 'ShiftLeft', brake: 'Space', sas: 'KeyT', pause: 'KeyP' };
+export const KEY_LABEL = { up: 'Pitch down', down: 'Pitch up', left: 'Yaw left', right: 'Yaw right', rollL: 'Roll left', rollR: 'Roll right', slideU: 'Slide up', slideD: 'Slide down', slideL: 'Slide left', slideR: 'Slide right', slideF: 'Slide forward', slideB: 'Slide back', boost: 'Boost', brake: 'Brake', sas: 'SAS on or off', pause: 'Pause' };
 export const DEFAULTS = {
   quality: 'High', scale: 100, dynres: true, aa: '4x', shadows: 'High', rockDetail: 'High', effects: 'High', bloom: 100, blur: 50, rays: true, flare: true, grain: true, aberration: true, brightness: 100, fps: 'Off', fpsCap: '60', fov: 62,
-  steer: 'Mouse', sens: 100, invert: false, smoothing: 50, assist: 'Standard', boostMode: 'Hold', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
+  steer: 'Keyboard', sas: 'Hold', sens: 100, invert: false, smoothing: 50, assist: 'Standard', boostMode: 'Hold', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
   master: 80, music: 60, effectsVol: 80, uiVol: 60, bgMute: true,
-  camDist: 'Standard', shake: 100, camRoll: 60, markers: true, hudScale: 100, hudOpacity: 100, hints: true,
+  camDist: 'Standard', shake: 100, camMode: 'Locked', markers: true, hudScale: 100, hudOpacity: 100, hints: true,
   textSize: 'Standard', contrast: false, energyColour: 'Mint', flashes: false, calm: false,
 };
 export const PRESETS = {
@@ -37,15 +37,16 @@ export const TABS = [
     ['fps', 'Frame rate counter', ['Off', 'On'], 'Shows frames per second and the current render resolution.'],
   ]],
   ['Controls', [
-    ['steer', 'Steer with', ['Mouse', 'Keyboard'], 'Mouse: the ship turns toward the pointer. Keyboard: the pointer has no effect. A gamepad works in both modes.'],
+    ['steer', 'Steer with', ['Mouse', 'Keyboard'], 'Keyboard: keys turn the ship and the pointer has no effect. Mouse: the ship also turns toward the pointer. A gamepad works in both modes.'],
     ['sens', 'Steering sensitivity', [40, 200, 5, '%'], 'How fast the ship turns for a given input.'],
     ['smoothing', 'Steering smoothing', [0, 100, 10, '%'], 'Higher values make the nose turn more gently.'],
-    ['invert', 'Invert pitch', 'bool', 'Push up to point the nose down.'],
-    ['assist', 'Flight assist', ['Low', 'Standard', 'High'], 'How quickly the ship stops sliding and follows its nose. Low gives long drifts. High is easier.'],
+    ['invert', 'Invert pitch', 'bool', 'Swaps nose up and nose down on every device.'],
+    ['sas', 'SAS', ['Off', 'Hold', 'Follow lane'], 'Hold: the jets stop the rotation when you release the keys. Off: the ship keeps rotating until you stop it. Follow lane: also turns the ship back to the lane.'],
+    ['assist', 'Slide control', ['Off', 'Low', 'Standard', 'High'], 'Fires the RCS jets for you to cancel a slide after a turn. Off gives pure momentum: nothing slows the ship but your own jets.'],
     ['boostMode', 'Boost button', ['Hold', 'Toggle'], 'Hold the button, or press one time to start and one time to stop.'],
     ['deadzone', 'Gamepad dead zone', [0, 40, 2, '%'], 'Raise this if the ship turns when you do not touch the stick.'],
     ['rumble', 'Gamepad vibration', 'bool', 'Vibration for impacts, boost and close passes.'],
-    ...Object.entries(KEY_LABEL).map(([k, n]) => ['key:' + k, n, 'key', 'Select, then press the new key. The arrow keys always steer.']),
+    ...Object.entries(KEY_LABEL).map(([k, n]) => ['key:' + k, n, 'key', 'Select, then press the new key.']),
     ['resetKeys', 'Reset all keys', 'action', 'Puts every key back to its first setting.'],
   ]],
   ['Sound', [
@@ -58,7 +59,7 @@ export const TABS = [
   ['Camera and HUD', [
     ['camDist', 'Camera distance', ['Close', 'Standard', 'Far'], 'Space between the camera and the ship.'],
     ['shake', 'Camera shake', [0, 150, 10, '%'], 'Shake from impacts, boost and tides.'],
-    ['camRoll', 'Camera roll', [0, 100, 10, '%'], 'How much the horizon tilts when the ship banks.'],
+    ['camMode', 'Camera roll', ['Locked', 'Level'], 'Locked: the camera rolls with the ship, so the keys always match the view. Level: the horizon stays flat.'],
     ['markers', 'Collision markers', 'bool', 'Circles rocks that you will hit if you keep this course.'],
     ['hudScale', 'HUD size', [70, 150, 5, '%'], 'Size of the instruments.'],
     ['hudOpacity', 'HUD opacity', [20, 100, 10, '%'], 'Strength of the instruments.'],
@@ -69,7 +70,7 @@ export const TABS = [
     ['contrast', 'High contrast', 'bool', 'Puts a solid background behind instruments and removes haze between you and near rocks.'],
     ['energyColour', 'Energy color', ['Mint', 'Yellow', 'Blue', 'White'], 'Color of energy cells and of the energy gauge.'],
     ['flashes', 'Reduce flashes', 'bool', 'Removes bright flashes from impacts and gates.'],
-    ['calm', 'Reduce motion', 'bool', 'Stops camera shake, camera roll, motion blur and view widening.'],
+    ['calm', 'Reduce motion', 'bool', 'Stops camera shake, motion blur and view widening.'],
     ['resetAll', 'Reset all settings', 'action', 'Puts every setting back to its first value. Records stay.'],
   ]],
 ];
@@ -77,7 +78,7 @@ export function load() {
   let d = {}; try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   const s = { ...DEFAULTS, ...(d.s || {}) }; s.keys = { ...DEFAULT_KEYS, ...(d.s?.keys || {}) };
   if (!d.s) {
-    const touch = matchMedia('(pointer:coarse)').matches; if (touch) Object.assign(s, PRESETS.Medium, { quality: 'Medium' });
+    const touch = matchMedia('(pointer:coarse)').matches; if (touch) Object.assign(s, PRESETS.Medium, { quality: 'Medium', sas: 'Follow lane' });
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) s.calm = true;
   }
   return { s, rec: { best: {}, far: 0, runs: 0, sector: 0, diff: 'Pilot', ...(d.rec || {}) } };

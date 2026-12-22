@@ -17,12 +17,15 @@ const audio = new Audio(), input = new Input($('gl'), () => S);
 let R, scene, cam, sky, post, field, ship, fx, sun, bounce, hemi, pmrem, envRT;
 const env = { uSkyT: { value: null }, uRes: { value: new T.Vector2(1, 1) }, uHaze: { value: 0.0008 }, uFar: { value: 1650 }, uDust: { value: new T.Color() }, uSunD: { value: V() } };
 
-const P = { p: V(), v: V(), yaw: 0, pitch: 0, roll: 0, yr: 0, pr: 0, spin: 0, spinV: 0 };           // ship body
-const C = { yaw: 0, pitch: 0, roll: 0, pull: 0, fov: 62, trauma: 0, blend: 1, p: V(), q: new T.Quaternion(), t: 0 }; // camera
+// Ship body. q: attitude. w: turn rates about its own axes (x pitch up, y yaw left, z roll left), rad/s.
+// aL and aW hold what the thrusters did this frame, so that the jets you see match the motion.
+const P = { p: V(), v: V(), q: new T.Quaternion(), w: V(), aL: V(), aW: V() };
+const RCS_LIN = 84, RCS_ROT = [4.2, 4.2, 8.5];   // full-power accelerations: units/s2 and rad/s2
+const C = { cq: new T.Quaternion(), pull: 0, fov: 62, trauma: 0, blend: 1, p: V(), q: new T.Quaternion(), t: 0 }; // camera
 const look = { a: 0, b: 0, t: 1 };
 let state = 'load', time = 0, slow = 1, slowT = 0, run = null, dyn = 1, planetAng = 15, lag = { x: 0, y: 0 };
 const t0 = V(), t1 = V(), t2 = V(), nose = V(), right = V(), up = V(), E = new T.Euler(0, 0, 0, 'YXZ'), Q = new T.Quaternion();
-const HITS = [[0, 0, 0, 1.25], [0, 0, -4.4, 0.35], [2.75, -0.1, 0.8, 0.75], [-2.75, -0.1, 0.8, 0.75], [5.2, 0.4, 2.8, 0.3], [-5.2, 0.4, 2.8, 0.3], [0, 0.1, 2.8, 0.9]];
+const HITS = [[0, 0, -6.6, 0.42], [0, 0, -4.8, 0.9], [0, 0, -2.6, 1.2], [0, 0, 0, 1.35], [0, 0, 2.4, 1.35], [1.65, 0, -0.6, 0.6], [-1.65, 0, -0.6, 0.6], [1.65, 0, 2.6, 0.6], [-1.65, 0, 2.6, 0.6], [0, 0, 5.2, 1.05]];
 
 const game = {
   S, rec, audio, input, get run() { return run; },
@@ -34,7 +37,7 @@ const game = {
   resume() { state = 'play'; input.playing = true; input.tap.clear(); last = 0; audio.muffle(false); ui.screen('play'); hudRefresh(); },
   toMenu() { if (run && !run.over) record(); cut(() => { run = null; ui.sel = Math.min(ui.sel ?? 0, rec.sector); resetWorld(ui.sel, true); state = 'menu'; input.playing = false; audio.muffle(false); audio.heat = 0; ui.menu(); }); },
 };
-const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
+const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
 function cut(f) { $('cut').classList.add('on'); setTimeout(() => { f(); $('cut').classList.remove('on'); }, 290); }
 
 // ---------------------------------------------------------------- set-up
@@ -96,7 +99,7 @@ function setLook(a, b, t) {
 function resetWorld(i, calm) {
   const d0 = startOf(i) + (calm ? 1200 : 0), D = DIFFICULTY[rec.diff];
   field.reset(d0, D, calm ? 7 + i : (Math.random() * 1e9) | 0, calm);
-  field.line(d0, P.p); P.v.set(0, 0, -30); P.yaw = P.pitch = P.roll = P.yr = P.pr = P.spin = P.spinV = 0; C.yaw = C.pitch = C.roll = C.pull = C.trauma = 0;
+  field.line(d0, P.p); P.v.set(0, 0, -30); P.w.set(0, 0, 0); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0); P.q.identity(); C.cq.identity(); C.pull = C.trauma = 0;
   look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0));
   sky.update(cam, planetAng, time, innerHeight); bakeEnv(); C.t = 0; slow = 1;
 }
@@ -104,7 +107,7 @@ function resetWorld(i, calm) {
 // ---------------------------------------------------------------- run
 function startRun(i) {
   const D = DIFFICULTY[rec.diff]; resetWorld(i, false);
-  run = { from: i, si: i, D, d0: startOf(i), hull: D.hull, energy: 100, lag: 100, score: 0, chain: 0, ct: 0, bestChain: 0, cells: 0, passes: 0, top: 0, t: 0, inv: 0, dodge: 0, tide: 6, low: 0, hint: 0, ht: 0, thr: 0.8, boost: 0, out: 0, over: false, wasBoost: false };
+  run = { from: i, si: i, D, d0: startOf(i), hull: D.hull, energy: 100, lag: 100, score: 0, chain: 0, ct: 0, bestChain: 0, cells: 0, passes: 0, top: 0, t: 0, inv: 0, tide: 6, low: 0, hint: 0, ht: 0, thr: 0.8, boost: 0, out: 0, over: false, wasBoost: false, far: startOf(i), rcsUsed: 0 };
   P.v.set(0, 0, -SECTORS[i].speed * 0.7); C.blend = 0; state = 'play'; input.playing = true; input.x = input.y = 0; input.tog = false; input.tap.clear(); rec.runs++; game.store();
   ui.screen('play'); ui.hull(run.hull, D.hull); hudRefresh(); ui.title(SECTORS[i].name, SECTORS[i].note);
 }
@@ -113,30 +116,45 @@ function link(n = 1) { run.chain += n; run.ct = 5; run.bestChain = Math.max(run.
 function gain(n) { run.score += n * run.D.score; }
 function shake(k) { C.trauma = Math.min(1, C.trauma + k); }
 
-function basis() { E.set(P.pitch, -P.yaw, 0); Q.setFromEuler(E); nose.set(0, 0, -1).applyQuaternion(Q); right.set(1, 0, 0).applyQuaternion(Q); up.set(0, 1, 0).applyQuaternion(Q); }
+function basis() { nose.set(0, 0, -1).applyQuaternion(P.q); right.set(1, 0, 0).applyQuaternion(P.q); up.set(0, 1, 0).applyQuaternion(P.q); }
+// Turn-rate commands that point the nose along `dir` and level the wings. Used by the lane-follow mode and the test pilot.
+const qi = new T.Quaternion(), aim = V(), lev = V();
+function pointAt(dir, k, o) { qi.copy(P.q).invert(); aim.copy(dir).applyQuaternion(qi); lev.set(0, 1, 0).applyQuaternion(qi); return o.set(Math.atan2(aim.y, Math.hypot(aim.x, aim.z)) * k, -Math.atan2(aim.x, -aim.z) * k, -Math.atan2(lev.x, lev.y) * k); }
 
+const cmd = V(), fol = V(), al = V(), lat = V();
 function step(dt) {
   const r = run, d = -P.p.z, { sec, i, t, start, extra, beyond } = sectorAt(Math.max(0, d)), live = !r.over;
-  r.t += dt; const inT = clamp((r.t - 0.9) / 0.9, 0, 1);
-  let ix = input.x * inT, iy = input.y * inT * (S.invert ? -1 : 1); const sens = S.sens / 100;
-  if (window.roche.auto) { field.line(d + 70, t0).sub(P.p); const v = t0; ix = clamp((Math.atan2(v.x, -v.z) - P.yaw) * 3.2, -1, 1); iy = clamp(-(Math.atan2(v.y, Math.hypot(v.x, v.z)) - P.pitch) * 3.2, -1, 1); }
+  r.t += dt; const inT = clamp((r.t - 0.9) / 0.9, 0, 1), inv = S.invert ? -1 : 1, sens = S.sens / 100;
   const powered = r.energy > 0, brake = input.brake && powered, boost = input.boost && powered && !brake && inT > 0;
   if (boost && !r.wasBoost) { audio.boost(); shake(0.28); input.rumble(0.5, 160); } r.wasBoost = boost;
-  // Heading: the lane direction sets soft limits so that you always fly into the field
-  field.lane(d + 60, t0); field.lane(d - 20, t1); t0.sub(t1); const yL = Math.atan2(t0.x, -t0.z), pL = Math.atan2(t0.y, -t0.z);
-  const k = (brake ? 1.4 : boost ? 0.78 : 1) * sens * (powered ? 1 : 0.6); let ty = ix * 1.45 * k, tp = -iy * 1.2 * k;
-  const calm = 1.1 * (S.assist === 'Low' ? 0.3 : S.assist === 'High' ? 1.5 : 1); if (Math.abs(ix) < 0.04) ty = (yL - P.yaw) * calm; if (Math.abs(iy) < 0.04) tp = (pL - P.pitch) * calm;
-  const lim = (rate, off, m) => rate * off > 0 ? rate * clamp((m - Math.abs(off)) / 0.35, 0, 1) : rate; ty = lim(ty, P.yaw - yL, 1.05); tp = lim(tp, P.pitch - pL, 0.8);
-  const rs = 9 - S.smoothing * 0.055; P.yr += (ty - P.yr) * ease(rs, dt); P.pr += (tp - P.pr) * ease(rs, dt); P.yaw += P.yr * dt; P.pitch += P.pr * dt;
+  field.lane(d + 60, t0); field.lane(d - 20, t1); const lane = t0.sub(t1).normalize(); r.away = lane.dot(nose) < 0.1;
+  // Attitude. The stick asks for a turn rate; SAS holds it. With SAS off, the stick is raw torque and the ship keeps spinning.
+  const auto = window.roche.auto; let ix = input.x * inT, iy = input.y * inT * inv, ir = input.r * inT, sx = input.tx * inT, sy = input.ty * inT, sz = input.tz * inT;
+  if (auto) { field.line(d + 75, t1).sub(P.p).normalize(); pointAt(t1, 3.4, fol); field.line(d + 14, t1).sub(P.p); qi.copy(P.q).invert(); t1.applyQuaternion(qi); sx = clamp(t1.x / 8, -1, 1); sy = clamp(t1.y / 8, -1, 1); }
+  cmd.set(-iy * 1.25, -ix * 1.25, -ir * 2.3).multiplyScalar(sens);
+  if (auto) cmd.copy(fol).clampScalar(-1.25, 1.25);
+  else if (S.sas === 'Follow lane') { pointAt(lane, 1.2, fol); if (Math.abs(ix) < 0.04) cmd.y = clamp(fol.y, -0.6, 0.6); if (Math.abs(iy) < 0.04) cmd.x = clamp(fol.x, -0.6, 0.6); if (Math.abs(ir) < 0.04) cmd.z = clamp(fol.z, -1, 1); }
+  const stiff = 9 - S.smoothing * 0.055, sas = auto || S.sas !== 'Off';
+  for (const [k, n] of [['x', 0], ['y', 1], ['z', 2]]) {
+    const mx = powered ? RCS_ROT[n] : 0.7, raw = [-iy, -ix, -ir][n];
+    let a = sas ? clamp((cmd[k] - P.w[k]) * stiff, -mx, mx) : raw * mx * 0.5; if (!sas && P.w[k] * a > 0 && Math.abs(P.w[k]) > 2.6) a = 0;
+    P.w[k] += a * dt; P.aW[k] += a / mx * (powered ? 1 : 0.17) * dt;
+  }
+  const wl = P.w.length(); if (wl > 1e-6) { Q.setFromAxisAngle(t1.copy(P.w).divideScalar(wl), wl * dt); P.q.multiply(Q).normalize(); }
   basis();
-  // Thrust and slide
-  const cruise = sec.speed * r.D.speed * (1 + extra * 0.08), want = !powered ? 0 : cruise * (boost ? 1.8 : brake ? 0.42 : 1);
-  let vp = P.v.dot(nose); t0.copy(P.v).addScaledVector(nose, -vp); vp += (want - vp) * ease(!powered ? 0.22 : boost ? 1.5 : brake ? 1.7 : 0.95, dt);
-  const grip = { Low: 0.95, Standard: 1.75, High: 3.2 }[S.assist] * (!powered ? 0.25 : boost ? 0.6 : brake ? 1.9 : 1); t0.multiplyScalar(Math.exp(-grip * dt)); P.v.copy(nose).multiplyScalar(vp).add(t0);
-  r.slide = t0.length();
-  // Side thrusters
-  r.dodge -= dt; if (input.dodge && r.dodge <= 0 && powered && live) { P.v.addScaledVector(right, 44 * input.dodge); r.energy = Math.max(1, r.energy - 2.5); r.dodge = 0.75; P.spin = 0; P.spinV = input.dodge; audio.dodge(input.dodge * 0.6); shake(0.12); input.rumble(0.3, 90); for (let j = 0; j < 16; j++) fx.emit(t1.copy(P.p).addScaledVector(right, -2.8 * input.dodge), t2.copy(right).multiplyScalar(-input.dodge * (20 + Math.random() * 30)).add(P.v).addScaledVector(up, (Math.random() - 0.5) * 12), 0.3, 0.5, [0.7, 0.85, 1.1], { stretch: 0.01, grow: 5 }); }
-  if (P.spinV) { P.spin += dt / 0.62; if (P.spin >= 1) { P.spin = P.spinV = 0; } }
+  // Main engine: pushes along the nose only
+  const cruise = sec.speed * r.D.speed * (1 + extra * 0.08), want = !powered ? 0 : cruise * (boost ? 1.8 : brake ? 0.42 : 1), helped = S.assist !== 'Off', vp = P.v.dot(nose);
+  const am = powered && !brake && vp < want ? Math.min((want - vp) * (boost ? 1.7 : 1.1), boost ? 80 : 46) : 0; P.v.addScaledVector(nose, am * dt);
+  // RCS translation: your arrow keys first, then the flight assist cancels the slide that is left over
+  const amax = { Off: 40, Low: 34, Standard: 84, High: 130 }[S.assist] * (powered ? 1 : 0), man = Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz)); al.set(0, 0, 0);
+  qi.copy(P.q).invert(); lat.copy(P.v).applyQuaternion(qi);
+  if (amax) {
+    if (helped) { const g = { Low: 1.5, Standard: 2.6, High: 4.2 }[S.assist]; al.x = (sx * 34 - lat.x) * g; al.y = (sy * 34 - lat.y) * g; const l = Math.hypot(al.x, al.y), mx = boost ? amax * 0.75 : amax; if (l > mx) { al.x *= mx / l; al.y *= mx / l; } }
+    else { al.x = sx * amax; al.y = sy * amax; }
+    if (sz) al.z = -sz * 40; else if (brake && vp > want) al.z = Math.min((vp - want) * 1.8, 72); else if (helped && vp > want && !boost) al.z = Math.min((vp - want) * 0.9, 40);
+  }
+  P.v.addScaledVector(right, al.x * dt).addScaledVector(up, al.y * dt).addScaledVector(nose, -al.z * dt); P.aL.addScaledVector(al, dt / RCS_LIN);
+  r.slide = Math.hypot(lat.x, lat.y); if (live) r.energy = Math.max(0, r.energy - man * 1.6 * r.D.drain * dt); r.man = man;
   // Tides
   if (sec.tide && live) {
     const was = r.tide; r.tide -= dt; if (was > 2 && r.tide <= 2) { ui.call('Tide pulse, hold left', true); audio.tide(); }
@@ -145,20 +163,19 @@ function step(dt) {
   // Lane edge
   field.lane(d, t1); t0.copy(P.p).sub(t1).setZ(0); const off = Math.hypot(t0.x, t0.y / 0.8); r.out = off > 175 ? r.out + dt : 0; if (off > 165) P.v.addScaledVector(t0.normalize(), -(off - 165) * 1.5 * dt);
   P.p.addScaledVector(P.v, dt);
-  P.roll += (clamp(P.yr * 0.62 + ix * 0.22, -1.15, 1.15) - P.roll) * ease(5.5, dt);
-  r.thr = !powered ? 0 : brake ? 0.18 : 0.8; r.boost = boost ? 1 : 0; r.top = Math.max(r.top, P.v.length());
+  r.thr = !powered || brake ? 0 : 0.3 + 0.7 * clamp(am / 40, 0, 1); r.boost = boost ? 1 : 0; r.top = Math.max(r.top, P.v.length());
   if (!live) return;
   // Energy
   r.energy = Math.max(0, r.energy - (3.6 + (boost ? 8.5 : 0) - (brake ? 0.8 : 0) + (r.out > 0.4 ? 9 : 0)) * r.D.drain * dt * inT);
   if (r.energy <= 0 && !r.dead) { r.dead = true; ui.call('Engines out', true); audio.warn(); } if (r.energy > 0) r.dead = false;
   if (r.energy > 0 && r.energy < 22) { r.low -= dt; if (r.low <= 0) { audio.warn(); r.low = 2.4; } } else r.low = 0;
   if (!powered && P.v.length() < 17) return finish('energy');
-  gain(-P.v.z * dt * 0.5 * mult());
+  if (-P.p.z > r.far) { gain((-P.p.z - r.far) * 0.5 * mult()); r.far = -P.p.z; }
   if (r.chain) { r.ct -= dt; if (r.ct <= 0) r.chain = 0; }
   // Cells
   for (const c of field.cells) { if (c.got || Math.abs(c.p.z - P.p.z) > 22) continue; const L = c.p.distanceTo(P.p); if (L < 17) c.p.lerp(P.p, ease(4 + (17 - L) * 1.2, dt)); if (L < 5.6) { c.got = 1; r.cells++; link(); gain(50 * c.val * mult()); r.energy = Math.min(100, r.energy + (c.val > 1 ? 11 : 3)); audio.collect(r.chain % 12, c.val > 1); fx.collect(P.p, P.v, c.val > 1 ? 26 : 9); r.glow = 1; } }
   // Rocks
-  r.inv -= dt; r.scr = (r.scr || 0) - dt; E.set(P.pitch, -P.yaw, -P.roll - rollSpin()); Q.setFromEuler(E); const qs = Q.clone(); let threat = 0;
+  r.inv -= dt; r.scr = (r.scr || 0) - dt; const qs = P.q; let threat = 0;
   for (const k of field.rocks) {
     t0.copy(k.p).sub(P.p); const L = t0.length(); if (L > k.r * 1.35 + 14) continue;
     const s = field.surface(k, P.p) - 1.6; if (s < 40) { k.near = Math.min(k.near, s); threat = Math.max(threat, 1 - s / 14); }
@@ -168,7 +185,7 @@ function step(dt) {
       const n = t2; field.surface(k, t1, n); P.p.addScaledVector(n, pen + 0.05); const vn = -(P.v.dot(n) - k.v.dot(n)); if (vn <= 0) break;
       P.v.addScaledVector(n, vn * 1.4); k.v.addScaledVector(n, -vn * Math.min(0.5, 14 / (k.r * k.r))); k.hit = 1; const at = t1.addScaledVector(n, -rad).clone(), nn = n.clone();
       if (vn < 13) { if (r.scr <= 0) { r.scr = 0.1; audio.scrape(); fx.sparks(at, nn, P.v, 14, 16); shake(0.12); input.rumble(0.3, 60); } break; }
-      P.yr += nn.dot(right) * 1.6; P.pr += nn.dot(up) * 1.4; fx.sparks(at, nn, k.v.clone().addScaledVector(P.v, 0.4), 70, 34); fx.dustPuff(at, nn, k.v, 16, 2.6);
+      t0.set(at.x - P.p.x, at.y - P.p.y, at.z - P.p.z).cross(nn).multiplyScalar(Math.min(0.5, vn * 0.008)); qi.copy(P.q).invert(); P.w.add(t0.applyQuaternion(qi)).clampLength(0, 3.2); /* an off-centre hit spins the ship */ fx.sparks(at, nn, k.v.clone().addScaledVector(P.v, 0.4), 70, 34); fx.dustPuff(at, nn, k.v, 16, 2.6);
       if (r.inv <= 0) { const dmg = vn > 75 * r.D.speed ? 2 : 1; r.hull -= dmg; r.inv = 1.3; r.chain = 0; ui.hull(Math.max(0, r.hull), r.D.hull); shake(0.55 + vn * 0.005); audio.hit(clamp(vn / 80, 0.2, 1)); input.rumble(1, 320); r.dmg = 1; r.hitFx = 1; slow = 0.2; slowT = 0.09; if (r.hull <= 0) return finish('hull', vn); ui.call(r.hull === 1 ? 'Last hull plate' : dmg > 1 ? 'Two plates lost' : 'Hull hit', true); }
       break;
     }
@@ -179,27 +196,28 @@ function step(dt) {
   if (i !== r.si) { r.si = i; rec.sector = Math.max(rec.sector, i); game.store(); look.a = look.b; look.b = i; look.t = 0; look.baked = 0; ui.title(sec.name, sec.note); r.tide = 6; }
   if (beyond && !r.past) { r.past = true; audio.gate(); ui.title('Past the limit', 'No pilot has a chart for this. The field gets denser until you stop.'); }
 }
-const rollSpin = () => { const s = P.spin; return P.spinV * 6.28318 * (s * s * (3 - 2 * s)); };
 
 function record() { const s = Math.round(run.score), b = rec.best[rec.diff] || 0; rec.far = Math.max(rec.far, -P.p.z); if (s > b) rec.best[rec.diff] = s; game.store(); return s > b; }
 function finish(why, vn) {
   const r = run; r.over = true; r.endT = 0; const isBest = record(), d = -P.p.z, nm = r.past ? 'past the limit' : SECTORS[r.si].at;
   if (why === 'hull') { fx.explode(P.p, t0.copy(P.v).multiplyScalar(0.35)); audio.explode(); shake(1); ship.root.visible = false; r.shock = { p: P.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.22; slow = 0.16; slowT = 0.55; P.v.multiplyScalar(0.3); input.rumble(1, 700); }
-  r.res = { title: why === 'hull' ? `Lost ${nm}` : `Adrift ${nm}`, why: why === 'hull' ? (vn * 3 > 200 ? `The last plate broke in a ${Math.round(vn * 3)} m/s impact. Brake earlier: it also makes the ship turn faster.` : 'The last plate broke. Relay gates repair one plate each if you fly through the middle.') : 'The energy ran out. Save boost for open space, and follow the lines of cells.',
+  r.res = { title: why === 'hull' ? `Lost ${nm}` : `Adrift ${nm}`, why: why === 'hull' ? (vn * 3 > 200 ? `The last plate broke in a ${Math.round(vn * 3)} m/s impact. Brake earlier: a slower ship turns in less space.` : 'The last plate broke. Relay gates repair one plate each if you fly through the middle.') : 'The energy ran out. Save boost for open space, and follow the lines of cells.',
     score: r.score, isBest, from: r.from, si: r.si, d, stats: [['Distance', `${((d - r.d0) * 0.003).toFixed(1)} km`], ['Cells', num(r.cells)], ['Close passes', num(r.passes)], ['Best multiplier', `×${Math.max(1, r.bestChain)}`], ['Top speed', `${num(r.top * 3)} m/s`]] };
 }
 
 // ---------------------------------------------------------------- camera, HUD, frame
-function menuFlight(dt) { const d = -P.p.z; field.line(d + 26, t0).sub(P.p).normalize(); P.v.lerp(t0.multiplyScalar(26), ease(1.5, dt)); P.p.addScaledVector(P.v, dt); const y = Math.atan2(P.v.x, -P.v.z), p = Math.atan2(P.v.y, Math.hypot(P.v.x, P.v.z)); P.roll += (clamp((y - P.yaw) * 14, -0.5, 0.5) - P.roll) * ease(1.4, dt); P.yaw = lerp(P.yaw, y, ease(3, dt)); P.pitch = lerp(P.pitch, p, ease(3, dt)); }
+function menuFlight(dt) { const d = -P.p.z; field.line(d + 26, t0).sub(P.p).normalize(); P.v.lerp(t0.multiplyScalar(26), ease(1.5, dt)); P.p.addScaledVector(P.v, dt); t1.copy(P.v).normalize(); pointAt(t1, 0.9, fol); fol.z = clamp(fol.z, -0.3, 0.3);
+  for (const [k, n] of [['x', 0], ['y', 1], ['z', 2]]) { const a = clamp((fol[k] - P.w[k]) * 4, -0.9, 0.9); P.w[k] += a * dt; P.aW[k] += a / RCS_ROT[n] * dt; } const wl = P.w.length(); if (wl > 1e-6) P.q.multiply(Q.setFromAxisAngle(t1.copy(P.w).divideScalar(wl), wl * dt)).normalize(); }
 const mP = V(), mQ = new T.Quaternion(), m4 = new T.Matrix4(), cP = V(), cQ = new T.Quaternion();
 function orbit(dt) { // menu shot: low behind the left engine, with the planet beyond
-  C.t += dt; const a = -0.5 + Math.sin(C.t * 0.1) * 0.22, wide = cam.aspect > 1; const R0 = wide ? 17 : 24; mP.set(Math.sin(a) * R0, 1.3 + Math.sin(C.t * 0.13) * 1.2, Math.cos(a) * R0).add(P.p);
+  C.t += dt; const a = -0.98 + Math.sin(C.t * 0.1) * 0.2, wide = cam.aspect > 1; const R0 = wide ? 17 : 24; mP.set(Math.sin(a) * R0, 3.2 + Math.sin(C.t * 0.13) * 1.2, Math.cos(a) * R0).add(P.p);
   t0.copy(P.p); t1.copy(P.p).sub(mP).setY(0).normalize(); t2.set(-t1.z, 0, t1.x); t0.addScaledVector(t2, wide ? -5.2 : 0); t0.y += wide ? 0.4 : -3; m4.lookAt(mP, t0, t1.set(0, 1, 0)); mQ.setFromRotationMatrix(m4);
 }
 function chase(dt) {
-  const calm = S.calm, dist = { Close: 10.5, Standard: 13.5, Far: 18 }[S.camDist] * (cam.aspect < 0.8 ? 1.35 : 1); C.yaw += (P.yaw - C.yaw) * ease(6, dt); C.pitch += (P.pitch - C.pitch) * ease(6, dt); C.roll += (P.roll * (calm ? 0 : S.camRoll / 100) * 0.55 - C.roll) * ease(4, dt);
+  const calm = S.calm, dist = { Close: 12, Standard: 14.5, Far: 20 }[S.camDist] * (cam.aspect < 0.8 ? 1.35 : 1);
+  if (S.camMode === 'Level') { if (Math.abs(nose.y) < 0.985) lev.set(0, 1, 0); else lev.set(0, 1, 0).applyQuaternion(C.cq); m4.lookAt(aim.set(0, 0, 0), nose, lev); Q.setFromRotationMatrix(m4); C.cq.slerp(Q, ease(6, dt)); } else C.cq.slerp(P.q, ease(7, dt));
   const sp = P.v.length(), acc = run.boost ? 1 : 0; C.pull += ((calm ? 0 : acc * 3.6 - (input.brake ? 1.8 : 0)) - C.pull) * ease(2.6, dt);
-  E.set(C.pitch, -C.yaw, -C.roll); cQ.setFromEuler(E); cP.set(-P.yr * 0.9, dist * 0.235 - P.pr * 0.7, dist + C.pull).applyQuaternion(cQ).add(P.p); E.set(C.pitch - 0.035, -C.yaw - P.yr * 0.05, -C.roll); cQ.setFromEuler(E);
+  cQ.copy(C.cq); cP.set(P.w.y * 0.6, dist * 0.29 - P.w.x * 0.5, dist + C.pull).applyQuaternion(cQ).add(P.p); cQ.multiply(Q.setFromEuler(E.set(-0.075, 0, 0)));
   const cr = SECTORS[run.si].speed * run.D.speed, f = S.fov + (calm ? 0 : clamp((sp - cr) / cr, -0.4, 1) * 17); C.fov += (f - C.fov) * ease(3, dt);
 }
 function camera(dt) {
@@ -217,22 +235,23 @@ function camera(dt) {
   cam.updateProjectionMatrix(); cam.updateMatrixWorld();
 }
 const proj = (v, o) => { o.copy(v).project(cam); o.x = (o.x * 0.5 + 0.5) * innerWidth; o.y = (0.5 - o.y * 0.5) * innerHeight; return o; };
+const kn = (...a) => a.map(k => keyName(S.keys[k])).join(' '), say = o => () => { const d = input.device === 'mouse' && S.steer !== 'Mouse' ? 'keys' : input.device; return (o[d] || o.keys)(); };
 const HINTS = [
-  [() => ({ touch: 'Drag on the left side to steer', pad: 'Steer with the left stick', keys: `Steer with ${['up', 'left', 'down', 'right'].map(k => keyName(S.keys[k])).join(' ')}`, mouse: 'Move the mouse to steer' })[input.device], () => Math.hypot(input.x, input.y) > 0.4],
-  [() => 'The green cells are fuel. Follow the line.'.replace('green', { Mint: 'green', Yellow: 'yellow', Blue: 'blue', White: 'white' }[S.energyColour]), () => run.cells > 3],
-  [() => ({ touch: 'Hold Boost for speed. It burns energy.', pad: 'Hold A for boost. It burns energy.' })[input.device] || `Hold ${keyName(S.keys.boost)} for boost. It burns energy.`, () => run.boost],
-  [() => ({ touch: 'Hold Brake to turn harder', pad: 'Hold B to brake and turn harder' })[input.device] || `Hold ${keyName(S.keys.brake)} to brake and turn harder`, () => input.brake],
-  [() => ({ touch: 'The arrow buttons fire the side thrusters', pad: 'The shoulder buttons fire the side thrusters' })[input.device] || `${keyName(S.keys.dodgeL)} and ${keyName(S.keys.dodgeR)} fire the side thrusters`, () => run.dodge > 0],
+  [say({ touch: () => 'Drag on the left side to turn', pad: () => 'Left stick: pitch and yaw', mouse: () => 'Move the mouse to turn', keys: () => `${kn('up', 'down')} pitch, ${kn('left', 'right')} yaw, ${kn('rollL', 'rollR')} roll` }), () => Math.hypot(input.x, input.y) > 0.4],
+  [say({ touch: () => 'The arrow buttons slide the ship', pad: () => 'Right stick: slide. Shoulder buttons: roll', keys: () => 'Arrow keys slide the ship with the RCS jets' }), () => run.man > 0.4],
+  [() => `The ${{ Mint: 'green', Yellow: 'yellow', Blue: 'blue', White: 'white' }[S.energyColour]} cells are fuel. Follow the line.`, () => run.cells > 3],
+  [say({ touch: () => 'Hold Boost for speed. It burns energy.', pad: () => 'Hold A for boost. It burns energy.', keys: () => `Hold ${kn('boost')} for boost. It burns energy.` }), () => run.boost],
+  [say({ touch: () => 'Hold Brake to turn in less space', pad: () => 'Hold B to brake and turn in less space', keys: () => `Hold ${kn('brake')} to brake and turn in less space` }), () => input.brake],
 ];
 function hudRefresh() { ui.redraw(); ui.last = {}; }
 const warns = [...document.querySelectorAll('.warn')], vis = (e, on) => { if (e.v !== on) { e.v = on; e.style.visibility = on ? 'visible' : 'hidden'; } };
 function hud(dt) {
   const r = run, d = -P.p.z, sp = P.v.length(), low = r.energy < 22;
-  ui.t('h-score', num(r.score)); ui.t('h-speed', String(Math.round(sp * 3))); ui.t('h-enum', String(Math.ceil(r.energy))); ui.t('h-elab', r.energy <= 0 ? 'Coasting, reach a cell' : low ? 'Energy low' : 'Energy');
+  ui.t('h-score', num(r.score)); ui.t('h-speed', String(Math.round(sp * 3))); ui.t('h-sas', S.sas === 'Off' ? 'SAS off' : 'SAS'); $('h-sas').classList.toggle('off', S.sas === 'Off'); ui.t('h-enum', String(Math.ceil(r.energy))); ui.t('h-elab', r.energy <= 0 ? 'Coasting, reach a cell' : low ? 'Energy low' : 'Energy');
   ui.st('h-en', 'transform', `scaleX(${(r.energy / 100).toFixed(3)})`); r.lag = r.lag > r.energy ? Math.max(r.energy, r.lag - dt * 26) : r.energy; ui.st('h-elag', 'transform', `scaleX(${(r.lag / 100).toFixed(3)})`); $('cluster').classList.toggle('low', low);
   $('h-chain').classList.toggle('on', r.chain > 0); if (r.chain) { $('h-chain').lastElementChild.textContent = `×${mult()}`; $('h-chain').firstElementChild.style.transform = `scaleX(${(r.ct / 5).toFixed(2)})`; }
-  ui.st('h-mark', 'left', (clamp(d / TOTAL, 0, 1) * 100).toFixed(1) + '%'); const c = sectorAt(d); ui.t('h-sector', r.out > 0.4 ? 'Thick dust, return to the lane' : c.beyond ? `Past the limit by ${num((d - TOTAL) * 0.003)} km` : c.sec.name);
-  const k = ease(8, dt); lag.x += (-P.yr * 13 - lag.x) * k; lag.y += (P.pr * 10 - lag.y) * k; if (!S.calm) $('cluster').style.translate = `${lag.x.toFixed(1)}px ${lag.y.toFixed(1)}px`;
+  ui.st('h-mark', 'left', (clamp(d / TOTAL, 0, 1) * 100).toFixed(1) + '%'); const c = sectorAt(d); ui.t('h-sector', r.out > 0.4 ? 'Thick dust, return to the lane' : r.away ? 'Wrong way, turn around' : c.beyond ? `Past the limit by ${num((d - TOTAL) * 0.003)} km` : c.sec.name);
+  const k = ease(8, dt); lag.x += (P.w.y * 13 - lag.x) * k; lag.y += (P.w.x * 10 - lag.y) * k; if (!S.calm) $('cluster').style.translate = `${lag.x.toFixed(1)}px ${lag.y.toFixed(1)}px`;
   // Nose cross, path dot
   const on = C.blend > 0.9 && !r.over; $('marks').style.opacity = on ? 1 : 0;
   if (on) {
@@ -241,7 +260,7 @@ function hud(dt) {
     const g = field.gate, G = $('m-gate'); if (g && g.d - d < 1200) { proj(g.p, t0); t0.x = clamp(t0.x, 40, innerWidth - 40); t0.y = clamp(t0.y, 60, innerHeight - 150); G.setAttribute('transform', `translate(${t0.x.toFixed(1)} ${t0.y.toFixed(1)})`); const tx = `Relay ${num((g.d - d) * 3)} m`; if (G.tx !== tx) G.lastElementChild.textContent = G.tx = tx; vis(G, true); } else vis(G, false);
     // Arrow to the next cell when it is out of view
     let best = null, bd = 420; for (const q of field.cells) { const z = P.p.z - q.p.z; if (z > 25 && z < bd) { bd = z; best = q; } } const M = $('m-cell'); let show = false;
-    if (best) { t0.copy(best.p).project(cam); if (t0.z > 1 || Math.abs(t0.x) > 0.96 || Math.abs(t0.y) > 0.96) { const a = Math.atan2(-t0.y * innerHeight, t0.x * innerWidth), R0 = Math.min(innerWidth, innerHeight) * 0.3; M.setAttribute('transform', `translate(${innerWidth / 2 + Math.cos(a) * R0} ${innerHeight / 2 + Math.sin(a) * R0}) rotate(${a * 57.3 + 90})`); show = true; } } vis(M, show);
+    if (best) { t0.copy(best.p).project(cam); lev.copy(best.p).applyMatrix4(cam.matrixWorldInverse); if (lev.z > 0) t0.set(lev.x * 9, lev.y * 9, 2); if (t0.z > 1 || Math.abs(t0.x) > 0.96 || Math.abs(t0.y) > 0.96) { const a = Math.atan2(-t0.y * innerHeight, t0.x * innerWidth), R0 = Math.min(innerWidth, innerHeight) * 0.3; M.setAttribute('transform', `translate(${innerWidth / 2 + Math.cos(a) * R0} ${innerHeight / 2 + Math.sin(a) * R0}) rotate(${a * 57.3 + 90})`); show = true; } } vis(M, show);
   }
   if (S.hints && rec.runs <= 3 && r.from === 0 && !r.over) { const h = HINTS[r.hint]; r.ht += dt; if (!h || r.ht < 0) ui.hint(''); else if (r.t > 4.3) { if (!r.hs) { r.hs = r.ht; ui.hint(h[0]()); } if ((h[1]() && r.ht - r.hs > 1.6) || r.ht - r.hs > 7) { r.hint++; r.hs = 0; r.ht = -3; ui.hint(''); } } } else if ($('h-hint').classList.contains('on')) ui.hint('');
 }
@@ -250,15 +269,16 @@ function frame(dt, paused) {
   if (!paused) {
     time += dt; slowT -= dt; if (slowT < 0) slow = Math.min(1, slow + dt * (run?.over ? 0.8 : 7)); const g = dt * slow;
     if (run) {
-      const n = Math.max(1, Math.ceil(g / (1 / 110))); for (let i = 0; i < n; i++) { if (run.over) { P.p.addScaledVector(P.v, g / n); P.v.multiplyScalar(Math.exp(-0.5 * g / n)); } else { step(g / n); input.dodge = 0; } }
+      const n = Math.max(1, Math.ceil(g / (1 / 110))); for (let i = 0; i < n; i++) { if (run.over) { P.p.addScaledVector(P.v, g / n); P.v.multiplyScalar(Math.exp(-0.5 * g / n)); } else step(g / n); }
       if (run.over) { run.endT += dt; run.thr = run.boost = 0; if (run.endT > 2.5 && state === 'play') { state = 'end'; input.playing = false; audio.muffle(true); ui.end(run.res); } }
     } else menuFlight(g);
-    basis(); E.set(P.pitch, -P.yaw, -P.roll - rollSpin()); ship.root.position.copy(P.p); ship.root.quaternion.setFromEuler(E); if (run?.dead) ship.root.rotateZ(Math.sin(time) * 0.06);
+    basis(); ship.root.position.copy(P.p); ship.root.quaternion.copy(P.q);
+    if (g > 0) { P.aL.divideScalar(g); P.aW.divideScalar(g); }
     camera(g || 1e-5);
     if (look.t < 1) { look.t = Math.min(1, look.t + dt / 5); const s = look.t * look.t * (3 - 2 * look.t); setLook(look.a, look.b, s); const q = Math.floor(look.t * 3); if (q > look.baked) { look.baked = q; sky.update(cam, planetAng, time, post.h); bakeEnv(); } }
     const s = sectorAt(Math.max(0, -P.p.z)), nx = SECTORS[Math.min(5, s.i + 1)].planet, pa = s.i === 5 ? lerp(41, 47, s.t) : lerp(s.sec.planet, nx, s.t); planetAng += (pa - planetAng) * ease(0.8, dt);
     field.update(g, P.p, cam.position, time, { Low: 0.55, Medium: 0.8, High: 1.1, Ultra: 2 }[S.rockDetail] * 1.2);
-    ship.update(g, time, run ? { thrust: run.thr, boost: run.boost, turn: clamp(Math.abs(P.yr) * 0.7 + (run.slide || 0) / 60, 0, 1), dead: run.over } : { thrust: 0.62, boost: 0, turn: 0 }, cam); fx.update(g, cam.position, P.v, time);
+    ship.update(g, time, { thrust: run ? run.thr : 0.55, boost: run ? run.boost : 0, dead: !!run?.over, a: P.aL, w: P.aW }, cam); fx.update(g, cam.position, P.v, time); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0);
     if (run) hud(dt);
     // Follow light
     const sd = sky.u.uSun.value; t0.copy(P.p).addScaledVector(nose, 62); const tx = 230 / (shOld || 1024); t0.set(Math.round(t0.x / tx) * tx, Math.round(t0.y / tx) * tx, Math.round(t0.z / tx) * tx); sun.target.position.copy(t0); sun.position.copy(t0).addScaledVector(sd, 320);
@@ -268,7 +288,7 @@ function frame(dt, paused) {
       if (r.shock) { r.shock.t += dt * slow; proj(r.shock.p, t0); const q = r.shock.t; u.shock.value.set(t0.x / innerWidth, 1 - t0.y / innerHeight, q * 1.5, t0.z < 1 && !S.calm ? Math.max(0, 1 - q / 0.9) : 0); if (q > 1) r.shock = null; } else u.shock.value.w = 0; } else { u.dmg.value = u.flash.value = u.caHit.value = u.shock.value.w = 0; }
     u.blur.value = r && !S.calm ? S.blur / 100 * clamp((sp - 60) / 130, 0, 1) * 0.22 : 0; t0.copy(P.v).normalize().multiplyScalar(500).add(cam.position).project(cam); u.cen.value.set(clamp(t0.x * 0.5 + 0.5, 0, 1), clamp(t0.y * 0.5 + 0.5, 0, 1));
     t0.copy(cam.position).addScaledVector(sd, 1000); t1.copy(t0).applyMatrix4(cam.matrixWorldInverse); t0.project(cam); const o = Math.max(Math.abs(t0.x), Math.abs(t0.y)); u.sun.value.set(t0.x * 0.5 + 0.5, t0.y * 0.5 + 0.5, t1.z < 0 ? clamp((1.5 - o) / 0.5, 0, 1) : 0);
-    audio.engine(state === 'play' && !(r && r.over), r ? r.thr : 0.4, r ? r.boost : 0, sp, Math.abs(P.yr)); if (r) audio.heat += ((r.over ? 0 : clamp(0.16 + r.si * 0.09 + mult() * 0.05 + (r.threat || 0) * 0.35, 0, 1)) - audio.heat) * ease(0.5, dt);
+    audio.engine(state === 'play' && !(r && r.over), r ? r.thr : 0.4, r ? r.boost : 0, sp, Math.abs(P.w.y)); audio.rcs(state === 'play' && !(r && r.over) ? ship.level : 0); if (r) audio.heat += ((r.over ? 0 : clamp(0.16 + r.si * 0.09 + mult() * 0.05 + (r.threat || 0) * 0.35, 0, 1)) - audio.heat) * ease(0.5, dt);
   }
   if (window.roche.dry) return;
   const u = post.u, dm = { settings: 1, help: 1, pause: 0.55, end: 0.45 }[ui.cur] || 0; u.dim.value += (dm - u.dim.value) * ease(9, 1 / 60); u.expo.value = 1; R.info.reset();
@@ -280,6 +300,7 @@ function loop(now) {
   requestAnimationFrame(loop); if (!last) { last = now; return; }
   const cap = state === 'pause' || state === 'menu' && ui.cur !== 'menu' ? 30 : S.fpsCap === 'None' ? 999 : +S.fpsCap, el = now - last; if (el < 1000 / cap - 2.5) return; last = now; const dt = Math.min(0.05, el / 1000);
   input.poll(dt);
+  if (state === 'play' && input.sas) { S.sas = S.sas === 'Off' ? 'Hold' : 'Off'; game.store(); audio.ok(); ui.call(S.sas === 'Off' ? 'SAS off, rotation is free' : 'SAS on'); }
   if (state === 'play') { if (input.pause) game.pause(); } else for (const n of input.nav) ui.nav({ a: 'a', b: 'b', start: 'start', lb: 'lb', rb: 'rb', up: 'up', down: 'down', left: 'left', right: 'right' }[n]);
   frame(dt, state === 'pause');
   fT += el; fN++; if (fT > 500) { if (S.fps === 'On') $('h-fps').textContent = `${Math.round(fN / fT * 1000)} fps, ${post.w} by ${post.h}`; fT = fN = 0; }
