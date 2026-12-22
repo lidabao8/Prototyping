@@ -100,8 +100,9 @@ The owner did not choose these, so they are assumptions that can change: browser
 - Content and balance values live only in `js/data.js`.
 
 ## GitHub Pages
-- The game is published at https://lidabao8.github.io/longburn/ straight from the root of `main` (Settings > Pages > Deploy from a branch). There is no workflow or build. The owner plays only there, so never leave `main` half finished. `.nojekyll` makes GitHub copy the files unchanged.
-- Browsers may keep old scripts for about ten minutes after a push. `index.html` and `gallery.html` load every script with a number at the end (`?v=34`). Raise it in both files with every push to `main` that changes a script or the style, so that nobody gets a mix of old and new.
+- This project is the branch `longburn` of the repository `lidabao8/Prototyping`, moved from `lidabao8/longburn` with all of its history. Every branch there is another project and shares no files with this one: never merge them into each other or into `main`.
+- The game is published at https://lidabao8.github.io/Prototyping/ straight from the root of the branch `longburn` (Settings > Pages > Deploy from a branch; the owner has to turn this on once). There is no workflow or build. The owner plays only there, so never leave `longburn` half finished. Work on another branch and merge into `longburn`. `.nojekyll` makes GitHub copy the files unchanged.
+- Browsers may keep old scripts for about ten minutes after a push. `index.html` and `gallery.html` load every script with a number at the end (`?v=34`). Raise it in both files with every push to `longburn` that changes a script or the style, so that nobody gets a mix of old and new.
 - It runs in a subfolder, so keep every path relative and match file name case exactly.
 - Every project on `lidabao8.github.io` shares one `localStorage`, so keep the `longburn.` prefix on every key.
 
