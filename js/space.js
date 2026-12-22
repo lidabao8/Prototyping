@@ -1,7 +1,7 @@
 'use strict';
 
 // Everything above a single map: one true-to-scale zoom from a planet's disc
-// out to the solar system. Positions are metres from the Sun; the camera is
+// out to the solar system. Positions are meters from the Sun; the camera is
 // tied to a body so that it rides along its orbit.
 
 class SpaceView {
@@ -185,7 +185,7 @@ class SpaceView {
     g.restore();
   }
 
-  // a point fixed among the stars, [east, north] in metres from where the Sun began
+  // a point fixed among the stars, [east, north] in meters from where the Sun began
   among(q) { const p = this.sim.star.pos; return this.toScreen({ x: q[0] - p[0], y: -(q[1] - p[1]) }); }
 
   drawGalaxy(g, f) {
@@ -199,7 +199,7 @@ class SpaceView {
         if (i === 0) { g.fillStyle = 'rgba(255,80,60,0.10)'; g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.fill(); }
         if (i === 1) { g.fillStyle = 'rgba(255,150,70,0.05)'; g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.fill(); }
         g.strokeStyle = `rgba(${cols[i]},0.5)`; g.lineWidth = 1.2; g.setLineDash([6, 5]); g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.stroke(); g.setLineDash([]);
-        if (r > 60) { const y = b.y + r + (i === 0 ? -8 : 16); this.label(g, i === 0 ? 'Sterilised inside 8 pc' : i === 1 ? 'Safe beyond 20 pc' : 'Untouched beyond 50 pc', b.x, y, false, false); }
+        if (r > 60) { const y = b.y + r + (i === 0 ? -8 : 16); this.label(g, i === 0 ? 'Sterilized inside 8 pc' : i === 1 ? 'Safe beyond 20 pc' : 'Untouched beyond 50 pc', b.x, y, false, false); }
       });
     }
     for (const [name, d, deg] of NEIGHBOURS) {
@@ -346,7 +346,7 @@ class SpaceView {
       const a = this.spot(l.ma), b = this.spot(l.mb), mid = this.curve(a, b, 0.5);
       if (U.dist(a.x, a.y, b.x, b.y) < 8) continue;
       const cap = LINKS[l.type].stream ? Transport.throughput(this.sim, l) : Transport.capacity(this.sim, l) * l.n / (l.time + 3), use = U.clamp((l.rate || 0) / Math.max(1, cap), 0, 1);
-      g.strokeStyle = `rgba(143,199,255,${0.22 + 0.5 * use})`; g.lineWidth = l.type === 'elevator' ? 2.4 : 1 + use * 1.4;
+      g.strokeStyle = `rgba(143,199,255,${0.22 + 0.5 * use})`; g.lineWidth = l.type === 'elevator' || l.type === 'cycler' ? 2.4 : 1 + use * 1.4;
       g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(mid.x * 2 - (a.x + b.x) / 2, mid.y * 2 - (a.y + b.y) / 2, b.x, b.y); g.stroke();
       const dot = (t, back, cargo, big) => {
         const p = this.curve(a, b, back ? 1 - t : t), k = Object.keys(cargo)[0];

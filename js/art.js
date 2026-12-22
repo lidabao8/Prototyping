@@ -322,6 +322,26 @@ const Art = {
       g.strokeStyle = '#4deaff'; for (const y of [-0.55, 0, 0.55]) Art.lines(g, [[-W * 0.62, y * L, W * 0.62, y * L]]);
       g.restore();
     },
+    // the tug's jet points down, at the Sun and just past it
+    startug(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.save(); g.translate(cx, cy);
+      g.fillStyle = '#2c3a5c'; g.strokeStyle = '#7f95bd'; g.lineWidth = 0.1;
+      for (const x of [-2.1, -0.7, 0.7, 2.1]) { Art.rr(g, x - 0.58, -h / 2 + 0.55, 1.16, 2, 0.2); g.fill(); g.stroke(); }
+      g.fillStyle = INK.dark; g.strokeStyle = col; g.lineWidth = 0.13;
+      g.beginPath(); g.moveTo(-0.7, -0.6); g.lineTo(0.7, -0.6); g.quadraticCurveTo(0.6, 1.2, 1.9, h / 2 - 0.55); g.lineTo(-1.9, h / 2 - 0.55); g.quadraticCurveTo(-0.6, 1.2, -0.7, -0.6); g.closePath(); g.fill(); g.stroke();
+      g.strokeStyle = '#4deaff'; for (const y of [0.1, 0.8, 1.5]) Art.lines(g, [[-0.62 - y * 0.35, y, 0.62 + y * 0.35, y]]);
+      g.fillStyle = '#ffe58a'; Art.circle(g, 0, -0.45, 0.42); g.fill();
+      g.restore();
+    },
+    scoop(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      const v = h > w; g.save(); g.translate(cx, cy); if (v) g.rotate(Math.PI / 2);
+      g.fillStyle = INK.dark; g.strokeStyle = col; g.lineWidth = 0.1;
+      g.beginPath(); g.moveTo(-2.1, -1); g.lineTo(-0.3, -0.45); g.lineTo(-0.3, 0.45); g.lineTo(-2.1, 1); g.closePath(); g.fill(); g.stroke();
+      for (const [x, c] of [[0.65, 'rgba(255,163,205,0.85)'], [1.65, 'rgba(255,229,138,0.85)']]) { g.fillStyle = c; Art.circle(g, x, 0, 0.45); g.fill(); g.stroke(); }
+      g.restore();
+    },
     twinjet(g, w, h, cx, cy, R, col, tier) {
       Art.plate(g, w, h, col, tier);
       const L = h / 2 - 0.5, W = w / 2 - 0.7;
@@ -396,6 +416,7 @@ const Art = {
       g.strokeStyle = '#efe8ff'; g.lineWidth = 0.12; Art.lines(g, [[0.35, x, e.w - 0.35, x]]);
       g.fillStyle = '#efe8ff'; Art.circle(g, x, x, 0.17); g.fill();
     },
+    scoop(g, e, t, cx, cy) { if (!e.active) return; const v = e.h > e.w; g.save(); g.translate(cx, cy); if (v) g.rotate(Math.PI / 2); g.strokeStyle = 'rgba(255,225,190,0.7)'; g.lineWidth = 0.07; for (let i = 0; i < 3; i++) { const q = (t * 0.8 + i / 3) % 1, x = -2.1 + q * 1.8, k = 0.95 - q * 0.55; Art.lines(g, [[x, -k, x, k]]); } g.restore(); },
     fission(g, e, t, cx, cy, R) {
       if (e.out <= 0) return;
       g.strokeStyle = `rgba(150,220,255,${0.35 + 0.2 * Math.sin(t * 3)})`; g.lineWidth = 0.1; Art.circle(g, cx, cy, R * 0.67); g.stroke();

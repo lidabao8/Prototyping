@@ -2,7 +2,7 @@
 
 const App = {
   sim: null, view: null, ui: null,
-  speed: 1, paused: false, last: 0, acc: 0,
+  speed: 1, paused: false, started: false, last: 0, acc: 0,
   keys: {}, undoStack: [], redoStack: [], clip: null,
   space: null, fade: null, burn: null, novaT: undefined, saveIn: 30, debug: /[?&]debug/.test(location.search),
 
@@ -71,7 +71,7 @@ const App = {
     this.updateTip();
     this.ui.frame(dt);
   },
-  running() { return !this.paused && !this.burn && this.novaT === undefined && this.ui.screen !== 'title'; },
+  running() { return this.started && !this.paused && !this.burn && this.novaT === undefined && this.ui.screen !== 'title'; },
   drawView(dt) {
     const a = this.running() ? U.clamp(this.acc / TICK, 0, 1) : 0;
     if (this.space) this.space.draw(dt, a); else this.view.draw(dt, a);
@@ -174,7 +174,7 @@ const App = {
   },
 
   autosave(dt) {
-    if (this.ui.screen === 'title' || (this.burn && !this.burn.plan)) return;
+    if (!this.started || this.ui.screen === 'title' || (this.burn && !this.burn.plan)) return;
     this.saveIn -= dt;
     if (this.saveIn > 0) return;
     this.saveIn = 30;
@@ -623,7 +623,7 @@ const App = {
   key(e) {
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') { if (e.code === 'Escape') e.target.blur(); return; }
     const ctrl = e.ctrlKey || e.metaKey, ui = this.ui;
-    if (e.code === 'Escape') { if (ui.screen) { if (ui.screen !== 'title') ui.close(); } else if (this.view.tool) this.setTool(null); else this.deselect(); return; }
+    if (e.code === 'Escape') { if (ui.screen) { if (ui.screen === 'new' && !this.started) ui.showTitle(!!Save.stored()); else if (ui.screen !== 'title') ui.close(); } else if (this.view.tool) this.setTool(null); else this.deselect(); return; }
     if (ui.screen) { if ((e.code === 'KeyT' && ui.screen === 'tech') || (e.code === 'KeyG' && ui.screen === 'stats')) ui.close(); return; }
     if (ctrl) {
       if (e.code === 'KeyZ') { e.preventDefault(); this.undo(e.shiftKey); } else if (e.code === 'KeyY') { e.preventDefault(); this.undo(true); } else if (e.code === 'KeyC') { this.copySelection(); } else if (e.code === 'KeyV') { this.pasteClip(); }
@@ -731,7 +731,7 @@ const App = {
       const f = i.files[0];
       if (!f) return;
       const r = new FileReader();
-      r.onload = () => { try { this.start(Save.parse(r.result)); this.ui.close(); this.ui.toast('Loaded', 'good'); } catch (e) { this.fail(e instanceof SyntaxError ? 'That file is not a Long Burn save' : e.message); } };
+      r.onload = () => { try { this.start(Save.parse(r.result)); this.started = true; this.ui.close(); this.ui.toast('Loaded', 'good'); } catch (e) { this.fail(e instanceof SyntaxError ? 'That file is not a Long Burn save' : e.message); } };
       r.readAsText(f);
     });
     i.click();
@@ -762,7 +762,7 @@ const App = {
       case 'pause': this.togglePause(); break;
       case 'overlay': this.toggleOverlay(x); break;
       case 'menu': ui.showMenu(); break;
-      case 'close': ui.close(); break;
+      case 'close': if (ui.screen === 'new' && !this.started) { ui.showTitle(!!Save.stored()); break; } this.started = true; ui.close(); break;
       case 'tech': ui.showTech(); break;
       case 'stats': ui.showStats(); break;
       case 'node': ui.showTech(x); break;
@@ -800,7 +800,11 @@ const App = {
       case 'ltier': if (seg) { this.mark(); s.upgradeSeg(m, seg, +x); } break;
       case 'lclear': if (seg) Belts.clear(m, seg); break;
       case 'mute': SFX.muted = !SFX.muted; ui.showMenu(); break;
-      case 'newgame': this.newGame(x); break;
+      case 'newgame': ui.showNew(); break;
+      case 'preset': { const o = ui.newOpts, q = PRESETS[x].opts; o.preset = x; o.years = q.endless ? 0 : q.deadline || 2e6; o.free = q.creative ? 1 : 0; o.tech = q.creative ? 'all' : 'none'; this.keepSeed(); ui.showNew(); break; }
+      case 'set': ui.newOpts[x] = y; ui.newOpts.preset = ''; this.keepSeed(); ui.showNew(); break;
+      case 'back': if (this.running() || this.started) ui.showMenu(); else ui.showTitle(!!Save.stored()); break;
+      case 'newstart': this.keepSeed(); this.newGame(ui.chosen()); break;
       case 'save': { const why = Save.store(s); $('#savenote').textContent = why || 'Saved.'; break; }
       case 'export': this.exportSave(); break;
       case 'import': this.importSave(); break;
@@ -817,13 +821,8 @@ const App = {
     }
     ui.timer = 0;
   },
-  newGame() {
-    if (Save.stored() && this.ui.screen !== 'confirm') {
-      this.ui.open('confirm', `<h2>Start a new game?</h2><p>The game saved in this browser will be replaced. Save it to a file first if you want to keep it.</p><div class="acts">${this.ui.btn('newgame', 'Start a new game', 'main')}${this.ui.btn('export', 'Save to a file')}${this.ui.btn('close', 'Cancel')}</div>`);
-      return;
-    }
-    this.start(this.fresh()); this.ui.close(); Save.store(this.sim);
-  },
+  keepSeed() { const i = $('#seed'); if (i) this.ui.newOpts.seed = i.value.replace(/\D/g, ''); },
+  newGame(opts) { this.started = true; this.start(this.fresh(opts)); this.ui.close(); Save.store(this.sim); },
   moreActions() {},
 };
 

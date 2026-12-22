@@ -44,7 +44,7 @@ With the blast 4 pc away and thrust directly away from it, final distance is 4 p
 ## Other engines
 - **Mirror:** thrust = Sun output / (2c), giving 3.2e-13 m/s² and about 0.017 light-years in 1 Myr. Published figures are up to about twice this. It pulls the Sun toward the mirror.
 - **Polar jet:** design estimate, not from a paper. 500 km/s exhaust using all of the Sun's output for lifting and exhaust gives about 1.2e15 kg/s and 3.0e-10 m/s², or about 20 pc in 2 Myr.
-- **Star tug:** the original paper has not been read. Research it before implementing.
+- **Star tug:** one jet, aimed at the Sun but narrowly missing it. The engine sits in front and its gravity pulls the Sun along, so no second jet is needed (Svoronos 2020, read only through the summary at https://en.wikipedia.org/wiki/Stellar_engine, not the paper). The rest is this game's own estimate: from 2.5e9 m away the jet must be tilted about 16 degrees to miss, which leaves 96% of the push, and the engine needs a mass of thrust × distance² / (G × Sun mass), about 9e16 kg for a first-tier tug. That is the ballast it has to be fed.
 
 ## Threat
 - White dwarfs of 0.95 and 0.75 solar masses with 2 Myr to merger orbit every 27 minutes. The system is fictional. WDJ181058 is a real, harmless example at 49 pc.

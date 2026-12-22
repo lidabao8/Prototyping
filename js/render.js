@@ -265,6 +265,12 @@ class MapView {
       g.fillStyle = gr; g.beginPath(); g.moveTo(0, -w * 0.35); g.lineTo(len, -w * 1.5); g.lineTo(len, w * 1.5); g.lineTo(0, w * 0.35); g.closePath(); g.fill();
       g.restore();
     };
+    if (e.d.ballast) {
+      // past the edge of the Sun and out the other side
+      const full = U.dist(p.x, p.y, c.x, c.y), miss = Math.asin(Math.min(1, this.map.def.disc * z * 1.12 / full));
+      beam(a + Math.PI + miss, full * 2.3, 1.1 * z * k);
+      return;
+    }
     beam(a, (24 + 70 * k) * z, 1.5 * z * k);
     if (e.type === 'twinjet') beam(a + Math.PI, Math.max(4, D), 1.0 * z * k);
   }

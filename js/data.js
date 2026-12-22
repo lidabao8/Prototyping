@@ -7,21 +7,21 @@ const TICK = 0.1;            // seconds per simulation step
 const YEARS_PER_SEC = 1 / 12;
 
 // ---------------------------------------------------------------- goods
-// shape: how the item is drawn on belts, so colour is never the only cue
+// shape: how the item is drawn on belts, so color is never the only cue
 const ITEMS = {
-  ore:         { name: 'Ore',            color: '#c98a5e', shape: 'rock',    kind: 'raw',  desc: 'Mixed rock, rich in iron, aluminium, titanium and silicon oxides.' },
+  ore:         { name: 'Ore',            color: '#c98a5e', shape: 'rock',    kind: 'raw',  desc: 'Mixed rock, rich in iron, aluminum, titanium and silicon oxides.' },
   ice:         { name: 'Ice',            color: '#a9e4ff', shape: 'diamond', kind: 'raw',  desc: 'Water ice. The start of every fuel.' },
   carbon:      { name: 'Carbon',         color: '#8f98a8', shape: 'rock',    kind: 'raw',  desc: 'Coal, carbonates or tar, depending on the world.' },
   rare:        { name: 'Rare elements',  color: '#c48bff', shape: 'diamond', kind: 'raw',  desc: 'Rare earths, uranium and thorium.' },
   plasma:      { name: 'Plasma',         color: '#ff8a47', shape: 'drop',    kind: 'raw',  fluid: true, desc: 'Lifted off the Sun: about three quarters hydrogen, one quarter helium.' },
   metal:       { name: 'Metal',          color: '#d4dde8', shape: 'bar',     kind: 'made', desc: 'Structural metal.' },
   silicon:     { name: 'Silicon',        color: '#6a93ff', shape: 'square',  kind: 'made', desc: 'Refined silicon for chips and solar cells.' },
-  propellant:  { name: 'Propellant',     color: '#8dffa8', shape: 'drop',    kind: 'made', fluid: true, desc: 'Rocket fuel and oxidiser.' },
+  propellant:  { name: 'Propellant',     color: '#8dffa8', shape: 'drop',    kind: 'made', fluid: true, desc: 'Rocket fuel and oxidizer.' },
   hydrogen:    { name: 'Hydrogen',       color: '#ffa3cd', shape: 'drop',    kind: 'made', fluid: true, desc: 'Reducing agent and fusion fuel.' },
   helium:      { name: 'Helium',         color: '#ffe58a', shape: 'drop',    kind: 'made', fluid: true, desc: 'The fuel that lets an engine outshine the Sun.' },
   electronics: { name: 'Electronics',    color: '#45e0a0', shape: 'square',  kind: 'made', desc: 'Chips and control systems.' },
   parts:       { name: 'Machine parts',  color: '#ffb957', shape: 'gear',    kind: 'made', desc: 'Motors, bearings, valves.' },
-  composites:  { name: 'Composites',     color: '#7f9fb0', shape: 'bar',     kind: 'made', desc: 'Carbon fibre and nanotube laminates.' },
+  composites:  { name: 'Composites',     color: '#7f9fb0', shape: 'bar',     kind: 'made', desc: 'Carbon fiber and nanotube laminates.' },
   sc:          { name: 'Superconductors', color: '#4deaff', shape: 'ring',   kind: 'made', desc: 'Wire that carries current without loss.' },
   foil:        { name: 'Mirror foil',    color: '#fff6d0', shape: 'bar',     kind: 'made', desc: 'Reflective film thinner than a soap bubble.' },
   cores:       { name: 'Fusion cores',   color: '#ff6b88', shape: 'ring',    kind: 'made', desc: 'Complete reactor vessels, magnets included.' },
@@ -77,7 +77,7 @@ const RECIPES = {
   sc:          { name: 'Superconducting tape', at: 'chipfab', t: 4,   in: { rare: 1, metal: 2 },      out: { sc: 1 },     power: 1.5, tech: 'superconductors' },
   propellant_c: { name: 'Methane and oxygen',  at: 'refinery', t: 1,  in: { hydrogen: 2, carbon: 1 }, out: { propellant: 4 }, power: 0.8, tech: 'rockets', desc: 'Stretches scarce ice with carbon.' },
   parts_c:     { name: 'Composite parts',      at: 'fabricator', t: 1.5, in: { metal: 1, composites: 1 }, out: { parts: 3 }, power: 1, tech: 'fibre', desc: 'Six times the parts from each unit of metal.' },
-  composites:  { name: 'Carbon fibre',         at: 'mill', t: 2,      in: { carbon: 2 },              out: { composites: 1 }, power: 1 },
+  composites:  { name: 'Carbon fiber',         at: 'mill', t: 2,      in: { carbon: 2 },              out: { composites: 1 }, power: 1 },
   nanotubes:   { name: 'Nanotubes',            at: 'mill', t: 2,      in: { carbon: 2, hydrogen: 1 }, out: { composites: 3 }, power: 1.6, tech: 'nanotubes', desc: 'Three times the yield, given a little hydrogen.' },
   foil:        { name: 'Mirror foil',          at: 'foilmill', t: 1,  in: { metal: 1 },               out: { foil: 2 },   power: 1 },
   volatiles:   { name: 'Baking rock',          at: 'separator', t: 4, in: { ore: 10 },                out: { hydrogen: 2, helium: 1 }, power: 1.6, vent: true, desc: 'Drives trapped solar wind out of plain ground. Slow, but works anywhere there is ore. Gas you do not collect is let go.' },
@@ -157,6 +157,10 @@ const MACHINES = {
     desc: 'Burns helium into oxygen. The only source that can outshine the Sun.' },
   sradiator: { name: 'Stellar radiator', cat: 'star', size: [3, 7], power: 0, cost: { metal: 200, parts: 60, composites: 100 }, radiate: 5e19, range: 26, tech: 'lifting', on: ['sun'],
     desc: 'Thousands of kilometers of glowing ribbon. Engines this close to the Sun slow down without them.' },
+  startug: { name: 'Star tug', cat: 'star', size: [7, 7], stellar: true, power: 2e20, jet: { flow: 10, v: 2e6 }, pull: true, share: 0.96, ballast: 'metal', takes: { metal: 4 }, cost: { metal: 800, parts: 300, sc: 250, cores: 20 }, burns: ['hydrogen', 'plasma'], heat: 0.02, wear: { parts: 0.03, sc: 0.006 }, tech: 'startug', on: ['sun'],
+    desc: 'One very fast jet, aimed to miss the Sun by a little. The engine is held in front by its own weight, and its gravity pulls the Sun along. It needs ballast to pull with.' },
+  scoop: { name: 'Gas scoop', cat: 'extract', size: [5, 3], power: 700, cost: { metal: 60, parts: 30, electronics: 15 }, extract: ['hydrogen'], also: { helium: 0.25 }, anywhere: { jupiter: 1, jupiter_o: 0.4 }, rate: 4, tech: 'scoops', on: ['jupiter', 'jupiter_o'],
+    desc: 'Breathes in the air of a giant planet and sorts it into hydrogen and helium. From orbit it dips a hose, at less than half the rate.' },
   polarjet: { name: 'Polar jet', cat: 'star', size: [4, 6], stellar: true, power: 1.25e20, jet: { flow: 10, v: 5e5 }, cost: { metal: 300, parts: 150, sc: 100 }, burns: ['hydrogen', 'plasma'], heat: 0.02, wear: { parts: 0.02, sc: 0.004 }, tech: 'nozzles', on: ['sun'],
     desc: 'A magnetic nozzle that aims hot plasma straight away from the Sun. The Sun is pushed the other way.' },
   twinjet: { name: 'Twin-jet engine', cat: 'star', size: [6, 7], stellar: true, power: 7.2e20, jet: { flow: 10, v: 1.2e6 }, cost: { metal: 500, parts: 250, sc: 200, cores: 40 }, burns: ['hydrogen', 'plasma'], heat: 0.02, wear: { parts: 0.03, sc: 0.006, cores: 0.001 }, tech: 'twinjet', on: ['sun'],
@@ -174,7 +178,9 @@ const LINKS = {
     desc: 'A steady stream of canisters to a catcher in any orbit.' },
   elevator: { name: 'Elevator', from: ['elevator'], to: ['dock', 'catcher', 'station', 'hub'], stream: 25, base: 4, tech: 'elevator',
     desc: 'Climbers carry goods both ways between the surface and the orbit above it.' },
-  tug: { name: 'Tug', from: ['dock'], to: ['dock', 'catcher'], cap: 300, load: 3, base: 2, slow: 1.4, vehicle: { metal: 100, parts: 60, electronics: 40 }, tech: 'orbit', fuel: true,
+  cycler: { name: 'Cycler', from: ['dock'], to: ['dock', 'catcher'], stream: 120, base: 6, slow: 2.4, apart: true, space: true, cost: { metal: 1500, parts: 500, electronics: 300, sc: 100 }, tech: 'cyclers',
+    desc: 'A string of huge ships that never stop, coasting past two worlds forever. Costly to start, then a steady river of goods with no fuel at all.' },
+  tug: { name: 'Tug', space: true, from: ['dock'], to: ['dock', 'catcher'], cap: 300, load: 3, base: 2, slow: 1.4, vehicle: { metal: 100, parts: 60, electronics: 40 }, tech: 'orbit', fuel: true,
     desc: 'Slow and frugal, between any two orbits.' },
 };
 
@@ -200,17 +206,26 @@ const WORLDS = {
     theme: { base: '#2e2d2b', lo: '#1f1e1d', hi: '#4a4845', rock: '#64615c' }, rough: 0.64, crater: 60, start: [192, 192],
     deposits: { ice: 70, carbon: 40, ore: 34, rare: 22 }, rich: 1.3, near: { ice: 2, carbon: 1, ore: 2, rare: 1 },
     desc: 'The largest asteroid: half ice, with carbon and metal, and almost no gravity to climb out of.' },
+  mars: { name: 'Mars', body: 'mars', size: 512, sun: 0.4, air: 0.01, cool: 30000, gravity: 0.38, seed: 41, fuel: 18, cable: 1200,
+    theme: { base: '#5a3324', lo: '#3f241b', hi: '#8a5337', rock: '#8b6350' }, rough: 0.65, crater: 40, start: [256, 256],
+    deposits: { ore: 80, carbon: 60, ice: 44, rare: 20 }, near: { ore: 3, carbon: 2, ice: 1, rare: 1 },
+    desc: 'Carbon, water and room to spread out. The thin air stops mass drivers, but an elevator stands easily here.' },
+  jupiter: { name: 'Jupiter', body: 'jupiter', size: 384, sun: 0.03, air: 1, gravity: 2.5, seed: 67, fuel: 90, cable: 0, start: [192, 192],
+    theme: { base: '#a9805c', lo: '#6d4a35', hi: '#d9bd97', rock: '#8a6448' }, bands: ['#a9805c', '#cfae86', '#8a5c42', '#d9c3a0', '#b08a66', '#74503b', '#c8a47c'],
+    desc: 'Factories hung from balloons in the cloud tops. Nothing here but hydrogen and helium, without end, and a very long way up.' },
   sun: { name: 'The Sun', body: 'sun', kind: 'sun', space: true, size: 320, sun: 60, air: 0, cool: 6e19, gravity: 0, seed: 1, fuel: 2, disc: 40, start: [160, 74],
     theme: {}, desc: 'Close orbit, seen from the side, with the poles at the top and bottom. Engines go here. Where you put one decides which way it pushes.' },
   earth_o: { name: 'Earth orbit', body: 'earth', orbit: true },
   moon_o: { name: 'Moon orbit', body: 'moon', orbit: true },
   mercury_o: { name: 'Mercury orbit', body: 'mercury', orbit: true },
   ceres_o: { name: 'Ceres orbit', body: 'ceres', orbit: true },
+  mars_o: { name: 'Mars orbit', body: 'mars', orbit: true },
+  jupiter_o: { name: 'Jupiter orbit', body: 'jupiter', orbit: true },
 };
 for (const k of Object.keys(WORLDS)) {
   const w = WORLDS[k];
   w.kind = w.kind || (w.orbit ? 'orbit' : 'surface');
-  if (w.orbit) Object.assign(w, { space: true, size: 256, sun: (WORLDS[w.body].sun > 1 ? WORLDS[w.body].sun : 1) * 1.3, air: 0, cool: 9000, gravity: 0, seed: 1, fuel: 1, theme: {}, desc: `Open space above ${WORLDS[w.body].name}. No ground, no weather, steady sunlight.` });
+  if (w.orbit) Object.assign(w, { space: true, size: 256, sun: Math.max(w.body === 'earth' ? 1 : 0, WORLDS[w.body].sun) * 1.3, air: 0, cool: 9000, gravity: 0, seed: 1, fuel: 1, theme: {}, desc: `Open space above ${WORLDS[w.body].name}. No ground, no weather, steady sunlight.` });
 }
 // a: distance from the Sun in AU (or from the parent, in km), years per orbit, radius in km
 const BODIES = {
@@ -226,7 +241,7 @@ const BODIES = {
   uranus: { name: 'Uranus', a: 19.2, years: 84, r: 25362, color: '#a5dbe2', phase: 3.1 },
   neptune: { name: 'Neptune', a: 30.1, years: 165, r: 24622, color: '#5b7fe0', phase: 5.8 },
 };
-// a few real neighbours: distance in parsecs, direction made up for a flat sky
+// a few real neighbors: distance in parsecs, direction made up for a flat sky
 const NEIGHBOURS = [['Alpha Centauri', 1.34, 205], ["Barnard's Star", 1.83, 75], ['Sirius', 2.64, 285], ['Epsilon Eridani', 3.2, 150], ['Procyon', 3.5, 320], ['Tau Ceti', 3.65, 238],
   ['Altair', 5.1, 98], ['Vega', 7.7, 42], ['Fomalhaut', 7.7, 262], ['Pollux', 10.4, 338], ['Arcturus', 11.3, 118], ['Capella', 13.1, 302], ['Castor', 15.6, 18], ['Aldebaran', 20, 222], ['Regulus', 24.3, 165], ['Alioth', 25.3, 58], ['Mizar', 25.4, 352], ['Gacrux', 27.2, 190], ['Algol', 27.6, 275], ['Achernar', 42.7, 130], ['Spica', 76, 210]];
 
@@ -249,16 +264,18 @@ const STAR = {
   BLAST: 4,                  // parsecs
   BLAST_ANGLE: 0,            // degrees clockwise from north
   GRADES: [                  // final distance in parsecs
-    { to: 8, name: 'Sterilised', win: false, text: 'The blast strips the ozone away and boils the seas. Nothing on Earth lives through it.' },
+    { to: 8, name: 'Sterilized', win: false, text: 'The blast strips the ozone away and boils the seas. Nothing on Earth lives through it.' },
     { to: 20, name: 'Severe damage', win: false, text: 'Cosmic rays and a sky full of X-rays. Some things survive, deep down.' },
     { to: 50, name: 'Safe', win: true, text: 'A second sun in the sky for a season, and a thin shower of radiation. Life goes on.' },
     { to: Infinity, name: 'Untouched', win: true, text: 'A bright new star, for a while. Nobody would have known.' },
   ],
+  TUG_DISTANCE: 2.5e9,       // meters from the Sun's center to a star tug
+  BALLAST: 5e14,             // kilograms that one unit of ballast stands for
   BURN_SPEED: 10000,         // years per second of play in burn time
 };
 
 // ---------------------------------------------------------------- technology
-// near: neighbours in the web. Any one known neighbour makes a node available.
+// near: neighbors in the web. Any one known neighbor makes a node available.
 const REAL = { now: 'Exists today', soon: 'Plausible', far: 'Extreme' };
 const BRANCHES = {
   auto:  { name: 'Automation', color: '#ffb957' },
@@ -279,7 +296,7 @@ const TECHS = {
   carbothermic: { name: 'Carbon smelting',  branch: 'mat', x: -1, y: 0, near: ['landing'], cost: { metal: 120, parts: 20 }, real: 'now', desc: 'The old way of making metal, still the cheapest where carbon is found.', gives: 'Recipe: carbon smelting' },
   doping:     { name: 'Rare-earth chips',   branch: 'mat', x: -2, y: 0, near: ['carbothermic', 'belts2'], cost: { electronics: 60 }, real: 'now', desc: 'Four times the chips from each unit of silicon.', gives: 'Recipe: doped chips' },
   superconductors: { name: 'Superconductors', branch: 'mat', x: -3, y: 0, near: ['doping'], cost: { electronics: 120, metal: 200 }, real: 'now', desc: 'The magnets that every big machine later depends on.', gives: 'Recipe: superconducting tape' },
-  fibre:      { name: 'Carbon fibre',       branch: 'mat', x: -1, y: 1, near: ['landing', 'carbothermic'], cost: { metal: 150, parts: 40 }, real: 'now', desc: 'Light, strong and made from almost nothing but carbon.', gives: 'Composite mill, recipe: composite parts' },
+  fibre:      { name: 'Carbon fiber',       branch: 'mat', x: -1, y: 1, near: ['landing', 'carbothermic'], cost: { metal: 150, parts: 40 }, real: 'now', desc: 'Light, strong and made from almost nothing but carbon.', gives: 'Composite mill, recipe: composite parts' },
   nanotubes:  { name: 'Nanotubes',          branch: 'mat', x: -2, y: 1, near: ['fibre', 'doping'], cost: { composites: 150, electronics: 100 }, real: 'soon', desc: 'Grown in bulk instead of by the gram.', gives: 'Recipe: nanotubes' },
   cable:      { name: 'Flawless cable',     branch: 'mat', x: -2, y: 2, near: ['nanotubes', 'elevator'], cost: { composites: 1500, electronics: 600 }, real: 'far', desc: 'Nanotube cable without a single defect over 100,000 km. The only thing strong enough for Earth.', gives: 'Elevators on Earth' },
   grid:       { name: 'High-voltage grid',  branch: 'power', x: 1, y: 0, near: ['landing'], cost: { metal: 150, electronics: 20 }, real: 'now', desc: 'Long spans and wide coverage.', gives: 'High pylon' },
@@ -287,14 +304,14 @@ const TECHS = {
   rockets:    { name: 'Reusable rockets',   branch: 'launch', x: 0, y: 1, near: ['landing', 'fibre', 'grid'], cost: { parts: 120, electronics: 60 }, real: 'now', desc: 'The first way off the ground, and the way to found a new site.', gives: 'Launch pad and rockets' },
   driver:     { name: 'Mass drivers',       branch: 'launch', x: 1, y: 1, near: ['rockets', 'grid'], cost: { metal: 600, electronics: 200, sc: 40 }, real: 'soon', desc: 'An electromagnetic track that throws cargo off airless worlds.', gives: 'Mass driver and catcher' },
   orbit:      { name: 'Orbital docks',      branch: 'launch', x: 0, y: 2, near: ['rockets', 'driver'], cost: { metal: 400, parts: 150, electronics: 80 }, real: 'soon', desc: 'Docks and slow, frugal tugs between orbits.', gives: 'Dock and tugs' },
-  elevator:   { name: 'Space elevators',    branch: 'launch', x: -1, y: 2, near: ['orbit', 'fibre'], cost: { composites: 300, electronics: 200 }, real: 'soon', desc: 'Existing fibres are strong enough for a cable down to the Moon.', gives: 'Elevator base, for low gravity' },
+  elevator:   { name: 'Space elevators',    branch: 'launch', x: -1, y: 2, near: ['orbit', 'fibre'], cost: { composites: 300, electronics: 200 }, real: 'soon', desc: 'Existing fibers are strong enough for a cable down to the Moon.', gives: 'Elevator base, for low gravity' },
   mk2:        { name: 'Second generation',  branch: 'auto', x: -1, y: -2, near: ['overclock', 'swarmbots'], cost: { parts: 400, electronics: 250 }, real: 'soon', desc: 'Every machine rebuilt around ten times the output.', gives: 'Mk 2 buildings: ten times the output' },
   belts3:     { name: 'Pallet belts',       branch: 'auto', x: -2, y: -2, near: ['belts2', 'mk2'], cost: { composites: 400, sc: 150, parts: 600 }, real: 'soon', desc: 'Superconducting tracks carrying whole pallets.', gives: 'Pallet belt and plasma stream' },
   mk3:        { name: 'Third generation',   branch: 'auto', x: -1, y: -3, near: ['mk2', 'belts3'], cost: { parts: 5000, electronics: 3500, sc: 1000 }, real: 'far', desc: 'A hundred times the first machines, from the same footprint.', gives: 'Mk 3 buildings: a hundred times the output' },
   isotopes:   { name: 'Isotope separation', branch: 'power', x: 3, y: 0, near: ['fission'], cost: { electronics: 200, sc: 40 }, real: 'now', desc: 'Gas out of rock, atom by atom.', gives: 'Separator: hydrogen and helium from ore' },
   fusion:     { name: 'Fusion power',       branch: 'power', x: 4, y: 0, near: ['isotopes'], cost: { parts: 800, electronics: 500, sc: 300 }, real: 'soon', desc: 'Deuterium and tritium first, then anything hydrogen offers.', gives: 'Fusion plant, assembly yard for fusion cores' },
   hefusion:   { name: 'Helium burning',     branch: 'star', x: 5, y: 0, near: ['fusion', 'lifting'], cost: { cores: 300, sc: 2500, electronics: 5000 }, real: 'far', desc: 'The reaction that runs red giants, held in a bottle.', gives: 'Stellar reactor' },
-  foil:       { name: 'Ultrathin foil',     branch: 'solar', x: 2, y: 1, near: ['driver', 'fission', 'grid'], cost: { metal: 500, electronics: 150 }, real: 'soon', desc: 'A square kilometre that weighs a few hundred kilograms.', gives: 'Foil mill' },
+  foil:       { name: 'Ultrathin foil',     branch: 'solar', x: 2, y: 1, near: ['driver', 'fission', 'grid'], cost: { metal: 500, electronics: 150 }, real: 'soon', desc: 'A square kilometer that weighs a few hundred kilograms.', gives: 'Foil mill' },
   swarm:      { name: 'Solar swarm',        branch: 'solar', x: 3, y: 1, near: ['foil', 'isotopes'], cost: { foil: 600, electronics: 300, parts: 300 }, real: 'soon', desc: 'Not one shell but millions of separate collectors, each on its own orbit.', gives: 'Swarm launcher' },
   beam:       { name: 'Power beaming',      branch: 'solar', x: 3, y: 2, near: ['swarm'], cost: { electronics: 500, sc: 150 }, real: 'soon', desc: 'Microwaves from the swarm to anywhere in the solar system.', gives: 'Beam receiver' },
   statites:   { name: 'Statites',           branch: 'solar', x: 4, y: 2, near: ['swarm', 'beam'], cost: { foil: 3000, electronics: 400 }, real: 'soon', desc: 'Mirrors so light that sunshine alone holds them still.', gives: 'Statite mirror: the first push on the Sun' },
@@ -302,7 +319,7 @@ const TECHS = {
   nozzles:    { name: 'Magnetic nozzles',   branch: 'star', x: 5, y: 2, near: ['lifting', 'statites'], cost: { sc: 4000, electronics: 3000 }, real: 'far', desc: 'Fields that hold a jet wider than a planet.', gives: 'Polar jet' },
   twinjet:    { name: 'Twin-jet engine',    branch: 'star', x: 6, y: 1, near: ['nozzles', 'hefusion'], cost: { cores: 1200, sc: 8000, electronics: 8000 }, real: 'far', desc: 'One jet to push, one to stay in place.', gives: 'Twin-jet engine' },
   // refinements: the same buildings, better
-  labs2:      { name: 'Modelling',          branch: 'auto', x: 2, y: -2, near: ['drones2', 'radiators'], cost: { parts: 250, electronics: 250 }, real: 'now', desc: 'Test it in the computer first.', gives: 'Labs work three times as fast', params: { labs: 3 } },
+  labs2:      { name: 'Modeling',          branch: 'auto', x: 2, y: -2, near: ['drones2', 'radiators'], cost: { parts: 250, electronics: 250 }, real: 'now', desc: 'Test it in the computer first.', gives: 'Labs work three times as fast', params: { labs: 3 } },
   replicator: { name: 'Replicators',        branch: 'auto', x: 0, y: -3, near: ['swarmbots', 'mk2'], cost: { parts: 800, electronics: 500 }, real: 'soon', desc: 'Machines that copy machines. Proposed for the Moon in 1980, and waiting ever since.', gives: 'Replicator: fills an area with copies of a block' },
   replicator2: { name: 'Self-copying plants', branch: 'auto', x: 1, y: -3, near: ['replicator'], cost: { parts: 5000, electronics: 4000, sc: 500 }, real: 'far', desc: 'Every copy lends a hand with the next.', gives: 'Replicators work eight times as fast', params: { replicate: 8 } },
   mining2:    { name: 'Deep mining',        branch: 'mat', x: -3, y: -1, near: ['belts2', 'superconductors'], cost: { parts: 500, composites: 200 }, real: 'soon', desc: 'Follow the good rock down instead of scraping the top.', gives: 'Mines and drills dig twice as fast', params: { mining: 2 } },
@@ -315,11 +332,28 @@ const TECHS = {
   driver2:    { name: 'Superconducting launch', branch: 'launch', x: 1, y: 3, near: ['rockets2', 'foil2'], cost: { sc: 400, parts: 1200 }, real: 'soon', desc: 'Longer tracks, stiffer cables, no gaps between loads.', gives: 'Mass drivers and elevators carry three times as much', params: { cap_driver: 3, cap_elevator: 3 } },
   foil2:      { name: 'Carbon foil',        branch: 'solar', x: 2, y: 2, near: ['foil', 'rockets2', 'beam'], cost: { composites: 800, electronics: 300 }, real: 'soon', desc: 'A few atoms of carbon under one of metal.', gives: 'Recipe: carbon foil' },
   swarmlife:  { name: 'Self-mending swarm', branch: 'solar', x: 3, y: 3, near: ['beam', 'statites'], cost: { electronics: 2500, sc: 400 }, real: 'far', desc: 'Collectors that patch, steer and replace each other.', gives: 'Collectors last ten times as long', params: { swarmLife: 10 } },
+  scoops:     { name: 'Gas scoops',         branch: 'launch', x: 2, y: 3, near: ['driver2', 'foil2', 'rockets2'], cost: { composites: 400, parts: 600, electronics: 300 }, real: 'soon', desc: 'Jupiter has more hydrogen than everything else together. Hang a factory in it.', gives: 'Gas scoop, for Jupiter' },
+  cyclers:    { name: 'Cyclers',            branch: 'launch', x: 0, y: 3, near: ['orbit', 'elevator', 'driver2'], cost: { metal: 900, parts: 900, electronics: 500, sc: 100 }, real: 'soon', desc: 'An orbit that meets two planets again and again. Get up to speed once.', gives: 'Cycler lines between docks at different planets' },
+  startug:    { name: 'Star tug',           branch: 'star', x: 6, y: 0, near: ['hefusion', 'twinjet'], cost: { cores: 900, sc: 9000, electronics: 9000 }, real: 'far', desc: 'Do not push. Hang in front and let gravity do the holding.', gives: 'Star tug: pulls the Sun with one fast jet' },
   nozzles2:   { name: 'Hotter polar jets',  branch: 'star', x: 6, y: 2, near: ['nozzles'], cost: { sc: 12000, electronics: 8000 }, real: 'far', desc: 'The same plasma, thrown harder.', gives: 'Polar jets: 60% more exhaust speed', params: { jet_polarjet: 1.6 } },
   twinjet2:   { name: 'Ultrahot jets',      branch: 'star', x: 7, y: 1, near: ['twinjet'], cost: { cores: 6000, sc: 25000, electronics: 25000 }, real: 'far', desc: 'Speed costs power by the square, and the Sun has plenty.', gives: 'Twin jets: twice the exhaust speed', params: { jet_twinjet: 2 } },
 };
 
 const START_WORLD = 'earth';
+const START_WORLDS = ['earth', 'moon', 'mars', 'mercury', 'ceres'];
+// what a new game may already know
+const START_TECH = {
+  none: [],
+  some: ['overclock', 'drones', 'rail', 'belts2', 'swarmbots', 'carbothermic', 'doping', 'superconductors', 'fibre', 'grid', 'fission', 'rockets', 'radiators'],
+  all: Object.keys(TECHS),
+};
+// ready-made settings for a new game
+const PRESETS = {
+  standard: { name: 'Standard', desc: 'Two million years to get 20 parsecs away.', opts: {} },
+  slow: { name: 'Slow light', desc: 'A hundred million years. Long enough for mirrors alone.', opts: { deadline: 1e8 } },
+  endless: { name: 'Endless', desc: 'No supernova. See how far you can take the Sun.', opts: { endless: true } },
+  creative: { name: 'Creative', desc: 'Everything known, and nothing costs anything.', opts: { creative: true, endless: true } },
+};
 const START_STOCK = { metal: 260, parts: 90, electronics: 30, silicon: 60 };
 // The hub slowly makes these by itself while the stock is nearly empty, so no
 // position is ever a dead end.
@@ -341,7 +375,7 @@ const MILESTONES = [
   { id: 'throw', name: 'Throw something off the Moon', hint: 'A mass driver needs an airless world, a lot of power, and a catcher in orbit.', test: (s) => (s.count.driver || 0) > 0 },
   { id: 'mk2', name: 'Upgrade a machine to Mk 2', hint: 'Research second generation, then select a building or use the upgrade tool.', test: (s) => [...s.index.values()].some(e => e.tier > 1) },
   { id: 'swarm', name: 'Launch the first collectors', hint: 'Foil and electronics go into a swarm launcher on an airless world. Mercury is ideal.', test: (s) => s.star.launched > 0 },
-  { id: 'nudge', name: 'Move the Sun 1 metre', hint: 'Land a hub at the Sun and feed foil to a statite mirror.', test: (s) => s.star.moved() >= 1 },
+  { id: 'nudge', name: 'Move the Sun 1 meter', hint: 'Land a hub at the Sun and feed foil to a statite mirror.', test: (s) => s.star.moved() >= 1 },
   { id: 'jet', name: 'Light a jet', hint: 'Plasma intakes, stellar receivers and a polar jet, joined by plasma pipes near one of the poles.', test: (s) => s.star.jets > 0 },
   { id: 'parsec', name: 'Move the Sun one parsec', hint: 'Start burn time. The push has to be kept up for hundreds of thousands of years.', test: (s) => s.star.moved() >= PHYS.PC },
   { id: 'rate60', name: 'Make 600 metal a minute', hint: 'More mines, more smelters. Copy a block that works.', test: (s) => s.rate('metal') >= 10 },

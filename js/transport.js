@@ -118,7 +118,7 @@ const Transport = {
     }
   },
 
-  // how much of a good should go from station a to its neighbour b
+  // how much of a good should go from station a to its neighbor b
   shipment(sim, a, b, t, cap) {
     const item = ITEM_KEYS[t];
     const [free, held] = this.offer(sim, a, item);

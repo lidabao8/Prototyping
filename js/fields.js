@@ -133,7 +133,7 @@ const Fields = {
       // what is inside is shared out over one more building
       for (const o of [e.inb, e.outb]) for (const k of Object.keys(o)) o[k] *= k0;
       if (e.slots) for (const s of e.slots) s.n *= k0;
-      if (e.data && e.data.foil) e.data.foil *= k0;
+      if (e.data) for (const k of ['foil', 'ballast']) if (e.data[k]) e.data[k] *= k0;
       e.cond = (e.cond * a + 1) / b;
       e.mult = b;
       if (e.d.extract) this.blend(map, e, c, a);
@@ -175,6 +175,8 @@ const Fields = {
         if (e.upTo) sim.cancelUpgrade(e);
         for (const o of [e.inb, e.outb]) for (const k of Object.keys(o)) st[k] += o[k] * cut;
         if (e.slots) for (const s of e.slots) st[s.item] += s.n * cut;
+        if (e.data && e.data.foil) st.foil += e.data.foil * cut;
+        if (e.data && e.data.ballast) st[e.d.ballast] += e.data.ballast * cut;
         for (const k of Object.keys(e.paid)) st[k] += e.paid[k] * cut;
         e.mult = f.n + 1;
         if (Transport.isNode(e)) sim.dirtyLinks = true;

@@ -1,6 +1,6 @@
 'use strict';
 
-// Synthesised sound, no audio files.
+// Synthesized sound, no audio files.
 const SFX = {
   ctx: null, master: null, noiseBuf: null, muted: false, last: {},
   gaps: { place: 0.05, built: 0.07, line: 0.07, remove: 0.06, bad: 0.15, click: 0.03, launch: 2.5, rumble: 0.9 },

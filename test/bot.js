@@ -64,6 +64,8 @@ const Bot = {
       addAll(m.stock);
       for (const e of m.ents.values()) {
         addAll(e.inb, e.mult); addAll(e.outb, e.mult); addAll(e.transit); addAll(e.paid, e.mult); addAll(e.upPaid);
+        if (e.data && e.data.foil) add('foil', e.data.foil * e.mult);
+        if (e.data && e.data.ballast) add(e.d.ballast, e.data.ballast * e.mult);
         if (e.slots) for (const q of e.slots) add(q.item, q.n * e.mult);
       }
       for (const f of m.fields) addAll(f.paid);

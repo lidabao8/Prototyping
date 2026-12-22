@@ -7,8 +7,9 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 - Milestone 2 (leaving the surface): done. Earth start, orbits, rockets, mass driver, elevator, tugs, one zoom from floor to solar system, saves.
 - Milestone 3 (whole game, simple version): done. Mercury, Ceres, swarm, the Sun's map, mirror, polar jet, twin-jet engine, burn time, supernova and grades.
 - Milestone 4 (scale tools): done. Replicators, saved blueprints, heat and radiators, warehouses, full technology web.
+- Milestone 5 (more freedom): done. Mars, Jupiter and gas scoops, cyclers, star tug, settings for a new game.
 
-Next: milestone 5 in `PLAN.md` section 10. Update this section as milestones land.
+Next: milestone 6 in `PLAN.md` section 10. Update this section as milestones land.
 
 ## Where things are
 | File | Holds |

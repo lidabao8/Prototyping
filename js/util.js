@@ -107,7 +107,7 @@ const U = {
   // goods per minute from goods per second
   perMin(r) { return U.num(r * 60) + '/min'; },
   pct(v) { return Math.round(v * 100) + '%'; },
-  // distances from millimetres to parsecs
+  // distances from millimeters to parsecs
   dist_m(m) {
     const a = Math.abs(m);
     if (a < 1e-3) return '0 m';

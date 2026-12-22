@@ -130,5 +130,27 @@ test('the deadline ends in the grade the distance earned', () => {
     const near0 = new Sim({ start: 'sun', creative: true, deadline: 10 }); near0.run(125);
     [n, st.nova, near0.star.nova, s.year()]`);
   near(r[0], 200, 0.02); near(r[1].gap, 43, 0.03); assert.equal(r[1].grade, 'Safe'); assert.ok(r[1].win);
-  assert.equal(r[2].grade, 'Sterilised'); assert.ok(!r[2].win);
+  assert.equal(r[2].grade, 'Sterilized'); assert.ok(!r[2].win);
+});
+
+// ---------------- more freedom ----------------
+test('a star tug pulls the Sun towards itself, but only as hard as its ballast allows', () => {
+  const run = load();
+  run(SUN); run(RIG);
+  const r = run(`
+    st.swarm = STAR.FULL; s.opts.noHeat = true;
+    const tug = at('startug', C - 3, 20), it = at('intake', C - 3, 60), rc = at('sreceiver', C + 10, 40, { tier: 3 });
+    [tug, it, rc].forEach(wire); J(it, tug);
+    feedHub({ parts: 5, sc: 5 });
+    s.run(30); const none = [tug.flow, tug.st, tug.why];
+    const v = Star.exhaust(s, tug), full = Star.ballastFor(Star.jetForce(tug.d.jet.flow, v) * tug.d.share);
+    // half the ballast, half the pull
+    tug.data.ballast = full / 2; s.run(20); const half = tug.flow;
+    const c0 = Bot.census(s).metal; tug.inb.metal = tug.capIn.metal; const add = Bot.census(s).metal - c0;
+    s.sources.metal = 0; let guard = 0; while (tug.data.ballast < full * 0.999 && guard++ < 4000) { tug.inb.metal = tug.capIn.metal; s.tick(); }
+    s.run(20);
+    [none, half, tug.flow, st.push[1], Star.jetForce(tug.flow, v) * tug.d.share, full, add]`);
+  assert.ok(r[0][0] < 0.01); assert.equal(r[0][2], 'metal');
+  near(r[1], 5, 0.05, 'half ballast'); near(r[2], 10, 0.05, 'full ballast');
+  assert.ok(r[3] > 0, 'a northern tug pulls north'); near(r[3], r[4], 0.02, 'force'); assert.ok(r[5] > 50 && r[5] < 1000);
 });

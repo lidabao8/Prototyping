@@ -55,6 +55,7 @@ class Star {
   static jetForce(units, v) { return units * STAR.UNIT * v; }
   static jetPower(units, v) { return 0.5 * units * STAR.UNIT * v * v; }
   static mirrorForce(foil) { return Math.min(1, foil / STAR.MIRROR_FULL) * PHYS.LSUN / (2 * PHYS.C); }
+  static ballastFor(force) { return force * STAR.TUG_DISTANCE * STAR.TUG_DISTANCE / (PHYS.G * PHYS.MSUN * STAR.BALLAST); }
   static topSpeed(sim, e) { return e.d.jet.v * sim.param('jet_' + e.type); }
   static exhaust(sim, e) { return Star.topSpeed(sim, e) * ((e.data && e.data.v) || 1); }
 

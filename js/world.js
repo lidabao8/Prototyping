@@ -111,7 +111,7 @@ class GameMap {
   // why a building cannot stand here, or null when it can
   blocked(type, x, y, rot, ignoreLines) {
     const [w, h] = this.size(type, rot), d = MACHINES[type];
-    if (d.on && !d.on.includes(this.def.kind) && !d.on.includes(this.id)) return d.on[0] === 'surface' ? 'Only on the ground' : 'Only in space';
+    if (d.on && !d.on.includes(this.def.kind) && !d.on.includes(this.id)) return WORLDS[d.on[0]] && d.on[0] !== 'sun' ? `Only at ${WORLDS[d.on[0]].name}` : d.on[0] === 'surface' ? 'Only on the ground' : 'Only in space';
     if (d.airless && this.def.air) return 'Needs a world without air';
     if (type === 'elevator' && !this.def.cable) return 'No cable can stand on this world';
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
@@ -134,7 +134,7 @@ class GameMap {
   // what an extractor would dig here, and how fast compared with its base rate
   yieldAt(type, x, y, rot) {
     const d = MACHINES[type], [w, h] = this.size(type, rot);
-    if (d.anywhere) return { item: d.extract[0], factor: typeof d.anywhere === 'function' ? d.anywhere(this, x, y) : 1 };
+    if (d.anywhere) return { item: d.extract[0], factor: typeof d.anywhere === 'object' ? d.anywhere[this.id] || 1 : 1 };
     const sum = {};
     for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) {
       if (!this.inb(i, j)) continue;

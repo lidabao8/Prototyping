@@ -23,7 +23,7 @@ class Sim {
     this.missions = [];                // hubs on their way to new sites
     this.done = {};                    // milestones
     this.events = [];
-    for (const k of Object.keys(TECHS)) if (TECHS[k].free || this.opts.creative) this.techs[k] = true;
+    for (const k of Object.keys(TECHS)) if (TECHS[k].free || this.opts.creative || (START_TECH[this.opts.tech] || []).includes(k)) this.techs[k] = true;
     this.applyTechs();
     this.star = new Star(this);
     if (!opts.bare) this.setup();
@@ -32,7 +32,7 @@ class Sim {
   setup() {
     const m = this.addMap(this.opts.start);
     this.land(m.id, m.landing.x - 2, m.landing.y - 2, true);
-    for (const k of Object.keys(START_STOCK)) m.stock[k] = START_STOCK[k];
+    for (const k of Object.keys(START_STOCK)) m.stock[k] = Math.min(this.hubCap(m), START_STOCK[k] * (this.opts.stock || 1));
   }
 
   addMap(id) {
@@ -74,7 +74,7 @@ class Sim {
   startResearch(key) {
     if (this.techs[key]) return false;
     if (!this.available(key)) {
-      // queue the way there: nearest known neighbour first
+      // queue the way there: nearest known neighbor first
       const path = this.techPath(key);
       if (!path) return false;
       this.queue = path.slice(1);
@@ -215,6 +215,7 @@ class Sim {
       for (const k of Object.keys(r.in)) e.capIn[k] = Math.max(r.in[k] * 2, Math.ceil(per * r.in[k] * 3));
       for (const k of Object.keys(r.out)) e.capOut[k] = Math.max(r.out[k] * 2, Math.ceil(per * r.out[k] * 3));
     }
+    if (d.also && e.dig) for (const k of Object.keys(d.also)) e.capOut[k] = Math.max(4, Math.ceil(d.rate * d.also[k] * e.factor * e.rate * 3));
     if (d.extract) e.capOut[e.dig] = Math.max(4, Math.ceil(d.rate * e.factor * e.rate * 3));
     if (d.fuel) for (const k of Object.keys(d.fuel)) e.capIn[k] = Math.max(4, Math.ceil(d.fuel[k] * e.rate * 60));
     if (d.takes) for (const k of Object.keys(d.takes)) e.capIn[k] = Math.max(d.takes[k] * 2, Math.ceil(d.takes[k] * e.rate * 4));
@@ -237,6 +238,7 @@ class Sim {
     const st = e.map.stock, m = e.mult;
     for (const b of [e.inb, e.outb]) for (const k of Object.keys(b)) { st[k] += b[k] * m; delete b[k]; }
     if (e.slots) for (const s of e.slots) { st[s.item] += s.n * m; s.n = 0; }
+    if (e.data) { if (e.data.foil) { st.foil += e.data.foil * m; e.data.foil = 0; } if (e.data.ballast) { st[e.d.ballast] += e.data.ballast * m; e.data.ballast = 0; } }
     if (e.transit) for (const k of Object.keys(e.transit)) { st[k] += e.transit[k]; delete e.transit[k]; }
   }
 
@@ -302,7 +304,7 @@ class Sim {
     if (!e) return 0;
     if (e.type === 'hub') return ALL_MASK;
     if (e.slots) return e.slots.reduce((m, s) => m | bit(s.item), 0);
-    if (e.d.extract) return e.dig ? (e.d.also ? maskOf([e.dig].concat(e.d.also)) : bit(e.dig)) : 0;
+    if (e.d.extract) return e.dig ? (e.d.also ? maskOf([e.dig].concat(Object.keys(e.d.also))) : bit(e.dig)) : 0;
     return e.r ? maskOf(Object.keys(e.r.out)) : 0;
   }
 
@@ -312,15 +314,14 @@ class Sim {
     if (e.slots) return (e.slots.length < this.slotCount(e) ? ALL_MASK : e.slots.reduce((m, s) => m | bit(s.item), 0));
     if (e.d.lab) return this.research ? maskOf(Object.keys(TECHS[this.research.key].cost)) & SOLID_MASK : SOLID_MASK;
     if (e.d.fuel) return maskOf(Object.keys(e.d.fuel));
-    if (e.d.takes) return maskOf(Object.keys(e.d.takes));
-    if (e.d.burns) return maskOf(e.d.burns);
+    if (e.d.takes || e.d.burns) return maskOf(Object.keys(e.d.takes || {}).concat(e.d.burns || []));
     return e.r ? maskOf(Object.keys(e.r.in)) : 0;
   }
 
   // consumption rate per good, for machines with a fixed appetite
   needs(e) {
     const src = e.r ? e.r.in : e.d.takes;
-    if (!src) return null;
+    if (!src || e.d.burns) return null;
     const a = new Float64Array(ITEM_KEYS.length);
     for (const k of Object.keys(src)) a[ITEM_IX[k]] = src[k] * e.rate / (e.r ? e.r.t : 1);
     return a;
@@ -525,7 +526,8 @@ class Sim {
       out.extra = { composites: A.cable };
     }
     if (L.to && type === 'driver' && B.kind === 'surface') return { err: 'Ends at a catcher in space' };
-    if (type === 'tug' && (A.kind === 'surface' || B.kind === 'surface')) return { err: 'Tugs stay in space' };
+    if (L.space && (A.kind === 'surface' || B.kind === 'surface')) return { err: `${L.name}s stay in space` };
+    if (L.apart && same) return { err: 'A cycler runs between two different planets' };
     if (L.fuel) {
       const land = B.kind === 'surface' ? B.fuel * (B.air ? 0.5 : 1) : 1;
       out.fuel = type === 'tug' ? Math.ceil(2 + hop * 0.4) : Math.ceil((A.fuel + land + (same ? 0 : 3 + hop * 0.6)) * this.param('fuel'));
@@ -752,10 +754,21 @@ class Sim {
   runMine(e, speed) {
     const k = e.dig;
     if (!k) { e.active = false; e.st = 'norecipe'; return; }
-    const have = e.outb[k] || 0, cap = e.capOut[k];
-    if (have >= cap) { e.active = false; e.st = 'blocked'; e.why = k; return; }
+    const have = e.outb[k] || 0, cap = e.capOut[k], also = e.d.also;
+    // a scoop lets go of whatever has nowhere to go, as long as something sells
+    let room = have < cap;
+    if (also && !room) for (const j in also) if ((e.outb[j] || 0) < e.capOut[j]) room = true;
+    if (!room) { e.active = false; e.st = 'blocked'; e.why = k; return; }
     e.active = true; e.st = 'run'; e.why = '';
     e.prog += e.d.rate * e.factor * e.rate * speed * (e.d.stellar ? 1 : this.param('mining')) * TICK;
+    if (also) {
+      const n = Math.floor(e.prog);
+      if (n <= 0) return;
+      e.prog -= n;
+      const q = Math.min(n, Math.max(0, cap - have)); e.outb[k] = have + q; this.tally(k, q * e.mult, 0);
+      for (const j in also) { const h = e.outb[j] || 0, p = Math.min(n * also[j], Math.max(0, e.capOut[j] - h)); e.outb[j] = h + p; this.tally(j, p * e.mult, 0); }
+      return;
+    }
     const n = Math.min(Math.floor(e.prog), Math.ceil(cap - have));
     if (n > 0) { e.prog -= n; if (e.prog > 1) e.prog = 1; e.outb[k] = have + n; this.tally(k, n * e.mult, 0); }
   }
@@ -798,25 +811,40 @@ class Sim {
   }
 
   runJet(e, speed) {
-    const want = e.d.jet.flow * e.rate;
+    let want = e.d.jet.flow * e.rate;
+    const full = want;
+    if (e.d.ballast) want = Math.min(want, this.ballast(e));
     let have = 0;
     for (const k of e.d.burns) have += e.inb[k] || 0;
     const could = Math.min(want, have / TICK), flow = could * speed * e.cond;
-    e.draw = could > 0 ? e.fullDraw * could / want : 0;
+    e.draw = could > 0 ? e.fullDraw * could / full : 0;
     e.active = could > 0;
     let q = flow * TICK;
     for (const k of e.d.burns) { const t = Math.min(q, e.inb[k] || 0); if (t > 0) { e.inb[k] -= t; q -= t; this.tally(k, 0, t * e.mult); } }
     e.flow += (flow - e.flow) * 0.2;
     e.st = could <= 0 ? 'noinput' : speed < 0.02 ? 'nopower' : e.cond < 0.9 && e.lack ? 'worn' : 'run';
-    e.why = e.st === 'noinput' ? 'plasma' : e.st === 'worn' ? e.lack : e.st === 'nopower' && !e.net ? 'net' : '';
-    e.util += (flow / want - e.util) * 0.03;
+    if (want <= 0) e.st = 'noinput';
+    e.why = want <= 0 ? e.d.ballast : e.st === 'noinput' ? 'plasma' : e.st === 'worn' ? e.lack : e.st === 'nopower' && !e.net ? 'net' : '';
+    e.util += (flow / full - e.util) * 0.03;
+  }
+
+  // a tug can only pull as hard as its own gravity holds the Sun. Returns the
+  // most plasma it may throw each second, and takes on more ballast.
+  ballast(e) {
+    const D = e.data || (e.data = {}), k = e.d.ballast, v = Star.exhaust(this, e);
+    const need = Star.ballastFor(Star.jetForce(e.d.jet.flow * e.rate, v) * e.d.share);
+    D.ballast = D.ballast || 0;
+    const q = Math.min(e.d.takes[k] * e.rate * TICK, e.inb[k] || 0, Math.max(0, need - D.ballast));
+    if (q > 0) { D.ballast += q; e.inb[k] -= q; }
+    return e.d.jet.flow * e.rate * Math.min(1, D.ballast / need);
   }
 
   runMirror(e) {
     const D = e.data || (e.data = { foil: 0 }), cap = e.d.mirror * TIERS[e.tier].rate, m = e.d.takes.foil * e.rate * TICK;
-    D.foil -= D.foil * TICK * YEARS_PER_SEC / STAR.FOIL_LIFE;
+    const old = D.foil * TICK * YEARS_PER_SEC / STAR.FOIL_LIFE;
+    D.foil -= old; this.tally('foil', 0, old * e.mult);
     const q = Math.min(m, e.inb.foil || 0, Math.max(0, cap - D.foil));
-    if (q > 0) { e.inb.foil -= q; D.foil += q; this.tally('foil', 0, q * e.mult); }
+    if (q > 0) { e.inb.foil -= q; D.foil += q; }
     e.active = q > 0; e.st = D.foil >= cap * 0.99 ? 'run' : q > 0 ? 'run' : 'noinput'; e.why = e.st === 'noinput' ? 'foil' : '';
     e.util += ((D.foil / cap) - e.util) * 0.03;
   }

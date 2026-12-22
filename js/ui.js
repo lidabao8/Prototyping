@@ -137,7 +137,7 @@ class UI {
   worldFacts(id) {
     const w = WORLDS[id], has = Object.keys(Object.assign({}, w.deposits, w.polar)).filter(k => ITEMS[k]);
     const row = (a, b) => `<div class="good"><span class="gn">${a}</span><b>${b}</b></div>`;
-    return `${row('Sunlight', U.pct(w.sun))}${w.orbit ? '' : row('Gravity', U.pct(w.gravity)) + row('Air', w.air ? 'Yes' : 'None')}${w.cool ? row('Heat', w.cool > 20000 ? 'Thin air helps' : 'Only radiators') : ''}${w.fuel > 1 ? row('Propellant to leave', w.fuel) : ''}${has.length ? `<div class="good"><span class="gn">Ground</span>${has.map(k => this.item(k, 16)).join('')}</div>` : ''}${this.extraFacts(id)}`;
+    return `${row('Sunlight', U.pct(w.sun))}${w.orbit ? '' : row('Gravity', U.pct(w.gravity)) + row('Air', w.air >= 0.5 ? 'Thick' : w.air ? 'Thin' : 'None')}${w.cool ? row('Heat', w.cool > 20000 ? 'Thin air helps' : 'Only radiators') : ''}${w.fuel > 1 ? row('Propellant to leave', w.fuel) : ''}${has.length ? `<div class="good"><span class="gn">Ground</span>${has.map(k => this.item(k, 16)).join('')}</div>` : ''}${this.extraFacts(id)}`;
   }
   extraFacts() { return ''; }
 
@@ -174,7 +174,7 @@ class UI {
         h += `${row('In', p.live('s7', this.years(st.yearsLeft())))}${row('Distance now', p.live('s8', st.gap().toFixed(2) + ' pc'))}${row(f > 1 ? 'If this push lasts' : 'With no push', p.live('s9', `${g.toFixed(1)} pc, ${gr.name.toLowerCase()}`))}`;
       }
     }
-    if (b && !plan) h += `<p>Working out what the factories can keep up for ever.</p>${p.bar('bp', b.progress(), 'var(--sun)')}${this.btn('burnstop', 'Cancel', 'full')}`;
+    if (b && !plan) h += `<p>Working out what the factories can keep up forever.</p>${p.bar('bp', b.progress(), 'var(--sun)')}${this.btn('burnstop', 'Cancel', 'full')}`;
     else if (plan) h += `<button class="btn burn full" data-act="burnstop">Stop burning</button><p class="dim">${p.live('bs', U.num(STAR.BURN_SPEED * a.speed))} years a second. Nothing can be built meanwhile.</p>${plan.why.map(w => `<p class="warn">${w}</p>`).join('')}`;
     else if (f > 1) h += `<button class="btn burn full" data-act="burnstart">Start burn time</button><p class="dim">Thousands of years a second, with the factories at their steady rate. Stop whenever you like.</p>`;
     else h += '<p class="dim">Burn time opens once something is pushing on the Sun. Land a hub in close orbit and build a mirror or an engine.</p>';
@@ -342,8 +342,9 @@ class UI {
     let h = '';
     const row = (n, v) => `<div class="good"><span class="gn">${n}</span><b>${v}</b></div>`;
     if (d.jet) {
-      const v = Star.exhaust(s, e), F = Star.jetForce(e.flow, v) * e.mult, D = Star.dir(e.map, e);
-      h += `<h3>Jet</h3>${row('Throws', p.live('j1', `${U.num(e.flow)} of ${U.num(d.jet.flow * e.rate)} a second`))}${row('That is', p.live('j2', U.sci(e.flow * STAR.UNIT) + ' kg/s'))}${row('Pushes the Sun', this.compass([-D[0], -D[1]]))}${row('With', p.live('j3', U.sci(F / st.mass, 2) + ' m/s²'))}
+      const v = Star.exhaust(s, e), F = Star.jetForce(e.flow, v) * (d.share || 1) * e.mult, D = Star.aim(e.map, e), q = d.pull ? 1 : -1;
+      if (d.ballast) { const b = (e.data && e.data.ballast) || 0, need = Star.ballastFor(Star.jetForce(d.jet.flow * e.rate, v) * d.share); h += `<h3>Ballast</h3>${row(ITEMS[d.ballast].name, p.live('b5', `${U.num(b)} of ${U.num(need)}`))}${p.bar('b6', b / need, 'var(--ice)')}<p class="dim">The heavier the engine, the harder it can pull before it would drift away from the Sun.</p>`; }
+      h += `<h3>Jet</h3>${row('Throws', p.live('j1', `${U.num(e.flow)} of ${U.num(d.jet.flow * e.rate)} a second`))}${row('That is', p.live('j2', U.sci(e.flow * STAR.UNIT) + ' kg/s'))}${row(d.pull ? 'Pulls the Sun' : 'Pushes the Sun', this.compass([D[0] * q, D[1] * q]))}${row('With', p.live('j3', U.sci(F / st.mass, 2) + ' m/s²'))}
         <div class="clock"><label>Exhaust speed <b>${p.live('j4', Math.round(v / 1000).toLocaleString('en-US') + ' km/s')}</b></label><input type="range" data-in="exhaust" min="10" max="100" step="5" value="${Math.round(((e.data && e.data.v) || 1) * 100)}"><span class="dim">Push rises in step with speed, power with its square. Full draw ${p.live('j5', U.si(e.fullDraw * 1000, 'W'))}.</span></div>`;
     }
     if (d.mirror) {
@@ -451,7 +452,7 @@ class UI {
 
   // ---------------- build bar ----------------
   cats() { return CATS; }
-  shown(k) { const d = MACHINES[k]; return d.cat !== 'none' && (!d.on || d.on.includes(this.map.def.kind || 'surface') || d.on.includes(this.map.id)); }
+  shown(k) { const d = MACHINES[k], w = this.map.def; return d.cat !== 'none' && !(d.extract && !d.anywhere && !w.deposits) && (!d.on || d.on.includes(this.map.def.kind || 'surface') || d.on.includes(this.map.id)); }
 
   buildHtml(p) {
     if (!this.map.hub) return this.surveyHtml(p);
@@ -505,7 +506,7 @@ class UI {
       t += `<div>${Object.keys(r.in).map(i => this.item(i, 14) + U.num(r.in[i] / r.t * 60)).join(' ')} <i class="to"></i> ${k ? `${this.item(k, 14)}${U.perMin(r.out[k] / r.t)}` : `${U.perMin(r.launch / r.t)} collectors`}</div>${k ? this.feeds(k, r.out[k] / r.t) : ''}`;
     } else if (d.sun) t += `<div>${U.si(-d.power * m.def.sun * 1000, 'W')} in this sunlight</div>`;
     else if (d.power < 0) t += `<div>Up to ${U.si(-d.power * 1000, 'W')}</div>`;
-    if (d.jet || d.mirror) { const e = { x, y, w, h }, D = Star.dir(m, e), k = d.mirror ? 1 : -1; t += `<div>Pushes the Sun ${this.compass([D[0] * k, D[1] * k])}</div>`; }
+    if (d.jet || d.mirror) { const e = { x, y, w, h }, D = Star.dir(m, e), k = d.pull ? 1 : -1; t += `<div>${d.pull ? 'Pulls' : 'Pushes'} the Sun ${this.compass([D[0] * k, D[1] * k])}</div>`; }
     if (d.power > 0 && !Network.poweredAt(m, x, y, w, h)) t += '<div class="bad">No pylon in reach</div>';
     const c = s.costOf(type, 1), miss = Object.keys(c).filter(k => m.stock[k] < c[k]);
     if (miss.length && !s.opts.creative) t += `<div class="dim">Will wait for ${miss.map(k => ITEMS[k].name.toLowerCase()).join(', ')}</div>`;
@@ -619,6 +620,37 @@ class UI {
     this.open('title', `<h1>The Long Burn</h1>
       <p class="lead">Two white dwarfs, four parsecs away, will merge and explode in two million years. Nothing on Earth would survive it at that range. So move the Sun.</p>
       <div class="acts">${saved ? this.btn('close', 'Continue', 'main') : ''}${this.btn('newgame', 'New game', saved ? '' : 'main')}${this.btn('import', 'Open a file')}</div>${this.helpHtml()}`);
+  }
+
+  // ---------------- a new game ----------------
+  showNew() {
+    const o = this.newOpts || (this.newOpts = { preset: 'standard', start: START_WORLD, tech: 'none', rich: 1, stock: 1, years: 2e6, dist: STAR.BLAST, dir: STAR.BLAST_ANGLE, heat: 1, seed: '' });
+    const seg = (k, list) => `<span class="segs">${list.map(([v, t]) => `<button class="seg ${String(o[k]) === String(v) ? 'on' : ''}" data-act="set:${k}:${v}">${t}</button>`).join('')}</span>`;
+    const row = (n, h, d) => `<div class="opt"><b>${n}</b>${h}${d ? `<span class="dim">${d}</span>` : ''}</div>`;
+    const nova = o.years > 0;
+    this.open('new', `<button class="x" data-act="close" title="Close (Esc)">×</button><h2>New game</h2>
+      <div class="presets">${Object.keys(PRESETS).map(k => `<button class="wide ${o.preset === k ? 'on' : ''}" data-act="preset:${k}"><b>${PRESETS[k].name}</b><span class="dim">${PRESETS[k].desc}</span></button>`).join('')}</div>
+      ${row('Start on', seg('start', START_WORLDS.map(k => [k, WORLDS[k].name])))}
+      ${row('Already known', seg('tech', [['none', 'Nothing'], ['some', 'The basics'], ['all', 'Everything']]))}
+      ${row('Deposits', seg('rich', [[0.5, 'Poor'], [1, 'Normal'], [2, 'Rich'], [5, 'Absurd']]))}
+      ${row('Goods to start with', seg('stock', [[1, 'A little'], [4, 'Plenty']]))}
+      ${row('Building', seg('free', [[0, 'Costs goods'], [1, 'Free']]))}
+      ${row('Heat', seg('heat', [[1, 'Has to go somewhere'], [0, 'Ignored']]))}
+      ${row('The supernova', seg('years', [[5e5, '500,000 years'], [2e6, '2 million'], [1e7, '10 million'], [1e8, '100 million'], [0, 'Never']]))}
+      ${nova ? row('How far away', seg('dist', [[2, '2 pc'], [4, '4 pc'], [8, '8 pc'], [15, '15 pc']])) + row('In which direction', seg('dir', [[0, 'North'], [45, 'North-east'], [90, 'East'], [135, 'South-east'], [180, 'South']]), 'Engines work best at the poles, so a blast to the side is harder to dodge.') : ''}
+      <label class="name">Map number <input type="text" id="seed" maxlength="9" placeholder="Random" value="${U.esc(o.seed)}"></label>
+      ${Save.stored() ? '<p class="warn">The game saved in this browser will be replaced. Save it to a file first if you want to keep it.</p>' : ''}
+      <div class="acts">${this.btn('newstart', 'Start', 'main')}${Save.stored() ? this.btn('export', 'Save the old game to a file') : ''}${this.btn('back', 'Back')}</div>`);
+  }
+  // settings as the simulation wants them
+  chosen() {
+    const o = this.newOpts, r = { start: o.start, richness: +o.rich, stock: +o.stock, tech: o.tech };
+    if (+o.free) { r.creative = true; }
+    if (!+o.heat) r.noHeat = true;
+    if (+o.years) { r.deadline = +o.years; r.blast = +o.dist; r.blastAngle = +o.dir; } else r.endless = true;
+    const n = parseInt(o.seed, 10);
+    if (n > 0) r.seed = n;
+    return r;
   }
 
   showResult() {

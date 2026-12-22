@@ -149,6 +149,12 @@ select, input[type="text"] { background: var(--panel2); border: 1px solid var(--
 .tool b { font-weight: 400; }
 .tool.on { border-color: var(--good); color: var(--good); }
 
+#modal-box.new { width: min(980px, 95vw); }
+.presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.presets .wide { margin: 0 !important; }
+.opt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.opt > b { flex: 0 0 160px; font-weight: 400; }
+#modal-box > .opt { margin-top: 7px; }
 .print { display: flex; align-items: center; gap: 4px; }
 .print .wide { flex: 1; min-width: 0; display: flex; gap: 9px; align-items: center; margin: 0; }
 .print .wide span b { display: block; }
