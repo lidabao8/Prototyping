@@ -9,10 +9,12 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 - Milestone 4 (scale tools): done. Replicators, saved blueprints, heat and radiators, warehouses, full technology web.
 - Milestone 5 (more freedom): done. Mars, Jupiter and gas scoops, cyclers, star tug, settings for a new game.
 - Milestone 6 (polish): done. Balance checked by scripted games, first light and supernova scenes, sound that never stops, traffic and trouble views, pointers for the first steps.
+- Graphics pass: done. A camera on springs, a settings page with 28 choices, small craters, hill shadows, traced shadows, bounced light, reflections, light shafts, TAA.
 - Milestone 7 (round worlds in 3D): done. The grid on a ball, 3D models for everything, ground, sky, light, free camera. See `PLAN.md` section 14.
 
 ### Known rough spots
 - The 3D picture was only checked in a software renderer, never in a real browser with a graphics card. Frame rate, loading time and sound there are unknown.
+- Traced shadows, reflections and bounced light only know what was on the screen. Browsers give no access to the ray tracing hardware of graphics cards.
 - If 3D cannot start, the page shows the cause in small gray text. Later graphics errors show as a message in the game.
 - Saves from the flat version do not load. The new ones use another key (`longburn.save.3d`).
 - A belt that crosses another right beside a building makes a steep little bridge there.
@@ -40,6 +42,8 @@ Update this section as work goes on.
 | `js/view.js` | `MapView`: the camera on a world, what is under the cursor, marks on the ground, signs on top |
 | `js/space.js` | `SpaceView`: the whole system in 3D, then the flat chart of the stars |
 | `js/lib/three.js` | Three.js r188 as one file with a global `THREE`. Never edit it |
+| `js/gfx/settings.js` | `Gfx`: every graphics setting, what each quality picks, and the settings page |
+| `js/gfx/camera.js` | `Follow` (camera on springs), `Passage` (from one picture to another), `Turn`, `Spring`. No browser needed |
 | `js/gfx/tex.js`, `mat.js` | Textures and materials, all made in code. `Mat.patch` adds to Three's own material |
 | `js/gfx/kit.js` | `Kit`: the tools models are built with |
 | `js/gfx/models.js`, `things.js` | A model for every building; vehicles, goods, rocks and plants |
@@ -60,6 +64,8 @@ Things worth knowing:
 - A tile is `[x, y]`: x runs east and wraps, y runs south. The number of tiles in a row changes with y, so never add to x or compare x across rows by hand: use `grid.across`, `grid.delta`, `grid.wrap` and `Box`.
 - Models stand in a frame with x east, y up, z south, one unit to a tile. `test/gfx.test.js` looks for flipped faces, holes and flickering faces in all of them. Run it after any change to a model.
 - Moving parts belong to the model: `k.part(kind, pivot, axis, rate, amount, fn)`, at most 12 in one model.
+- `view.cam` and `space.cam` are what the player wants; `eye` is what is drawn and follows it. Move only the first. Set `view.eye = null` to jump. Never tie the camera to the exact height of the ground: that shook the view.
+- Rays (`Mat.TRACE`) read the last frame from `Post.prev`. `Stage.tell` turns them off; only `Stage.near` turns them on.
 - The sky's calendar is `Cosmos`, driven by `sim.time`. It never changes the simulation.
 - Open the page with `?debug` for testing buttons in the menu (know everything, fill the hub, build for free).
 - `test/bot.js` is a small scripted player for tests. Built-ins such as `Math` are slow inside `vm` contexts, so time things outside them.
@@ -86,7 +92,7 @@ The owner did not choose these, so they are assumptions that can change: browser
 
 ## GitHub Pages
 - The game is published at https://lidabao8.github.io/longburn/ straight from the root of `main` (Settings > Pages > Deploy from a branch). There is no workflow or build. The owner plays only there, so never leave `main` half finished. `.nojekyll` makes GitHub copy the files unchanged.
-- Browsers may keep old scripts for about ten minutes after a push. `index.html` and `gallery.html` load every script with a number at the end (`?v=32`). Raise it in both files with every push to `main` that changes a script or the style, so that nobody gets a mix of old and new.
+- Browsers may keep old scripts for about ten minutes after a push. `index.html` and `gallery.html` load every script with a number at the end (`?v=33`). Raise it in both files with every push to `main` that changes a script or the style, so that nobody gets a mix of old and new.
 - It runs in a subfolder, so keep every path relative and match file name case exactly.
 - Every project on `lidabao8.github.io` shares one `localStorage`, so keep the `longburn.` prefix on every key.
 

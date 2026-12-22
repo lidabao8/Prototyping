@@ -14,7 +14,7 @@ const Mat = {
     uSun: { value: new THREE.Vector3(0, 0, 1) }, uPR: { value: 100 }, uAir: { value: 0 }, uDusk: { value: new THREE.Color(1, 0.45, 0.18) },
     uTime: { value: 0 }, uDust: { value: new THREE.Color(0.35, 0.33, 0.3) }, uDustAmt: { value: 0.5 }, uNightMin: { value: 0 },
     uHaze: { value: new THREE.Color(0, 0, 0) }, uHazeK: { value: 0 }, uEye: { value: new THREE.Vector3() }, uCenter: { value: 0 },
-    uEnvRot: { value: new THREE.Matrix3() }, tHull: { value: null }, tSoil: { value: null }, tNoise: { value: null }, tRock: { value: null }, tSand: { value: null }, tLeaf: { value: null }, tGrass: { value: null },
+    uEnvRot: { value: new THREE.Matrix3() }, uRelief: { value: 0 }, uPocks: { value: 0 }, tPrev: { value: null }, uPrevVP: { value: new THREE.Matrix4() }, uTrace: { value: new THREE.Vector3() }, tHull: { value: null }, tSoil: { value: null }, tNoise: { value: null }, tRock: { value: null }, tSand: { value: null }, tLeaf: { value: null }, tGrass: { value: null },
   },
 
   ready() {
@@ -23,6 +23,9 @@ const Mat = {
     this.u.tHull.value = Tex.get('hull'); this.u.tSoil.value = Tex.get('soil'); this.u.tNoise.value = Tex.get('noise');
     this.u.tRock.value = Tex.get('rock'); this.u.tSand.value = Tex.get('sand'); this.u.tGrass.value = Tex.get('grass'); this.u.tLeaf.value = Tex.get('leaves');
   },
+
+  // make the textures again, larger or smaller
+  remake(N) { this.ready(); if (Tex.N === N) return; Tex.N = N; for (const k of ['hull', 'soil', 'noise', 'rock', 'sand', 'grass']) { const old = Tex.cache[k]; delete Tex.cache[k]; const u = this.u['t' + k[0].toUpperCase() + k.slice(1)]; u.value = Tex.get(k); if (old) old.dispose(); } },
 
   COMMON: `
     uniform vec3 uSun, uDusk, uDust, uHaze, uEye;
@@ -49,6 +52,31 @@ const Mat = {
       return mix(c, air, thick);
     }`,
 
+  // Rays followed through the last frame, kept as color and distance (Post.keep).
+  // uTrace: steps for shadows, steps for reflections, a number that changes each frame
+  TRACE: `
+    uniform sampler2D tPrev; uniform highp mat4 uPrevVP; uniform vec3 uTrace;
+    float lbDice() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTrace.z * 5.588238, vec2(0.06711056, 0.00583715)))); }
+    // is something between a point and the Sun?
+    float sunTrace(vec3 p, vec3 n) {
+      int N = int(uTrace.x); float z = distance(p, uEye), L = clamp(z * 0.09, 0.5, 5.0), j = lbDice(), e = 0.012 + z * 0.0035; vec3 o = p + n * e; float lit = 1.0;
+      for (int i = 0; i < N; i++) { float k = (float(i) + j) / float(N), t = e + k * k * L; vec4 q = uPrevVP * vec4(o + uSun * t, 1.0); if (q.w <= 0.0) break; vec2 u = q.xy / q.w * 0.5 + 0.5; if (u != clamp(u, 0.0, 1.0)) break; float d = textureLod(tPrev, u, 0.0).a, g = q.w - d; if (g > e && g < 0.10 + z * 0.004 + t * 0.22) { lit = smoothstep(0.45, 1.0, k); break; } }
+      return lit;
+    }
+    // what a mirror would show; w is how sure it is
+    vec4 mirror(vec3 p, vec3 r) {
+      int N = int(uTrace.y); float z = distance(p, uEye), t = z * 0.012 + 0.02, g = pow(90.0, 1.0 / float(N)), was = 0.0; t *= 1.0 + 0.4 * lbDice() * (g - 1.0);
+      for (int i = 0; i < N; i++) {
+        vec4 q = uPrevVP * vec4(p + r * t, 1.0); if (q.w <= 0.0) break; vec2 u = q.xy / q.w * 0.5 + 0.5; if (u != clamp(u, 0.0, 1.0)) break; float d = textureLod(tPrev, u, 0.0).a;
+        if (q.w > d + 0.01 + z * 0.002 && q.w - d < (t - was) * 1.6 + 0.3) {
+          float a = was, b = t; for (int k = 0; k < 5; k++) { float m = (a + b) * 0.5; q = uPrevVP * vec4(p + r * m, 1.0); u = q.xy / q.w * 0.5 + 0.5; d = textureLod(tPrev, u, 0.0).a; if (q.w > d) b = m; else a = m; }
+          vec2 f = smoothstep(0.0, 0.12, u) * smoothstep(0.0, 0.12, 1.0 - u); return vec4(textureLod(tPrev, u, 0.0).rgb, f.x * f.y);
+        }
+        was = t; t *= g;
+      }
+      return vec4(0.0);
+    }`,
+
   // add the shared parts to a standard material and let the caller add its own
   patch(m, o) {
     m.onBeforeCompile = (s) => {
@@ -62,15 +90,18 @@ const Mat = {
             q = instanceMatrix * q;
           #endif
           vWP = (modelMatrix * q).xyz; }\n` + (o.vEnd || ''));
-      let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + this.COMMON + (o.fHead || ''));
+      let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + this.COMMON + this.TRACE + (o.fHead || ''));
       f = f.replace('#include <color_fragment>', '#include <color_fragment>\n' + (o.fColor || ''))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (o.fRough || ''))
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (o.fMetal || ''))
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (o.fNormal || ''))
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (o.fGlow || ''))
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + (o.fAO || ''))
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + (o.fAO || '') + `
+          if (uTrace.y > 0.5 && material.roughness < 0.42) { vec3 mn = normalize((vec4(normal, 0.0) * viewMatrix).xyz), mv = normalize(vWP - uEye), mr = reflect(mv, mn); vec4 mq = mirror(vWP, mr); vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor); float nv = clamp(-dot(mv, mn), 0.0, 1.0); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, mq.rgb * (f0 + (1.0 - f0) * pow(1.0 - nv, 5.0) * (1.0 - material.roughness)), mq.w * smoothstep(0.42, 0.2, material.roughness)); }`)
+        // more samples than Three's five, so soft edges are not grainy
+        .replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \(\s*texture\( shadowMap, vec3\([\s\S]*?\) \* 0\.2;/, 'shadow = 0.0; for (int i = 0; i < 12; i++) shadow += texture(shadowMap, vec3(shadowCoord.xy + vogelDiskSample(i, 12, phi) * radius, shadowCoord.z)); shadow /= 12.0;'))
         .replace('#include <opaque_fragment>', (o.fOut || '') + '\noutgoingLight = throughAir(outgoingLight, vWP);\n#include <opaque_fragment>')
-        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= sunThrough(vWP) * smoothstep(-0.03, 0.07, dot(nonPerturbedNormal, directLight.direction));'));
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= sunThrough(vWP) * smoothstep(-0.03, 0.07, dot(nonPerturbedNormal, directLight.direction));\n if ( UNROLLED_LOOP_INDEX == 0 && uTrace.x > 0.5 && dot(directLight.color, vec3(1.0)) > 0.001 ) directLight.color *= sunTrace(vWP, normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz));'));
       s.fragmentShader = f;
       s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', 'uniform mat3 uEnvRot;\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/envMapRotation \*/g, 'uEnvRot *'));
       if (o.after) o.after(s);

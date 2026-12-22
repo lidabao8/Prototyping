@@ -7,11 +7,13 @@
 //
 // cam: the body looked at, the way it is looked at from (yaw and height), and the
 // distance d. Past CHART the distance drives the scale of the chart instead.
+// shown is what is drawn: it follows cam smoothly.
 
 const CHART = 30000, CHART_POW = 3.35;
 
 class SpaceView {
-  constructor(app) { this.app = app; this.cam = { focus: 'earth', yaw: 0.6, el: 0.5, d: 500, x: 0, y: 0 }; this.sel = 'earth'; this.hits = []; this.hover = null; this.hoverMap = null; this.goal = null; this.blend = null; }
+  constructor(app) { this.app = app; this.cam = { focus: 'earth', yaw: 0.6, el: 0.5, d: 500, x: 0, y: 0 }; this.sel = 'earth'; this.hits = []; this.hover = null; this.hoverMap = null; this.goal = null; this.blend = null; this.shown = null; }
+  get eye() { return this.shown || (this.shown = Object.assign({}, this.cam)); }
   get v() { return this.app.view; }
   get sim() { return this.app.sim; }
   size() { return Math.min(this.v.cw, this.v.ch); }
@@ -22,16 +24,16 @@ class SpaceView {
   dir(c) { const e = Math.cos(c.el); return [Math.sin(c.yaw) * e, Math.sin(c.el), Math.cos(c.yaw) * e]; }
   // place and directions in the frame of the cosmos
   pose() {
-    const c = this.cam, b = this.dir(c), D = Math.min(c.d, CHART * 1.6), F = this.at || Cosmos.pos(c.focus, this.time()); let p = U3.add(F, U3.mul(b, D)), r = U3.norm(U3.cross([0, 1, 0], b)), u = U3.cross(b, r); const q = this.blend;
-    if (q) { const k = U.smooth(q.t), o = q.from, rel = o.rel, l0 = Math.hypot(...rel), l = Math.exp(U.lerp(Math.log(l0), Math.log(D), k)), d = U3.norm([0, 1, 2].map((i) => rel[i] / l0 * (1 - k) + b[i] * k)); p = U3.add(F, U3.mul(d, l)); const bb = U3.norm([0, 1, 2].map((i) => o.b[i] * (1 - k) + d[i] * k)), uu = U3.norm([0, 1, 2].map((i) => o.u[i] * (1 - k) + u[i] * k)); r = U3.norm(U3.cross(uu, bb)); u = U3.cross(bb, r); return { p, r, u, b: bb }; }
+    const c = this.eye, b = this.dir(c), D = Math.min(c.d, CHART * 1.6), F = this.at || Cosmos.pos(this.cam.focus, this.time()); let p = U3.add(F, U3.mul(b, D)), r = U3.norm(U3.cross([0, 1, 0], b)), u = U3.cross(b, r); const q = this.blend;
+    if (q) { const c = q.way.to({ p: U3.mul(b, D), r, u, b }); return { p: U3.add(F, c.p), r: c.r, u: c.u, b: c.b }; }
     return { p, r, u, b };
   }
   // 0 among the worlds, 1 among the stars
-  starry() { return U.smooth((this.cam.d / CHART - 0.75) / 0.75); }
+  starry() { return U.smooth((this.eye.d / CHART - 0.75) / 0.75); }
   minD(b) { return Cosmos.radius(b) * (b === 'sun' ? 1.5 : 2.2); }
   maxD() { return CHART * Math.pow(150 * PHYS.PC / (90 * PHYS.AU), 1 / CHART_POW); }
   // pixels to a meter on the chart
-  scale() { return this.size() / (90 * PHYS.AU * Math.pow(Math.max(0.2, this.cam.d / CHART), CHART_POW)); }
+  scale() { return this.size() / (90 * PHYS.AU * Math.pow(Math.max(0.2, this.eye.d / CHART), CHART_POW)); }
   dFor(s) { return CHART * Math.pow(this.size() / s / (90 * PHYS.AU), 1 / CHART_POW); }
 
   refocus(b) { if (b === this.cam.focus) return; const t = this.time(), a = this.at || Cosmos.pos(this.cam.focus, t); this.cam.focus = b; this.slide = { from: a, t: 0 }; }
@@ -44,22 +46,26 @@ class SpaceView {
     } else if (c.focus !== 'sun') { const B = BODIES[c.focus], r = Cosmos.ORBIT[c.focus]; if (c.d > r * 1.5) this.refocus(B.parent || 'sun'); }
     c.d = Math.min(this.maxD(), c.d / f);
   }
-  pan(dx, dy) { const c = this.cam; this.goal = null; if (this.starry() > 0.6) { const s = this.scale(); c.x -= dx / s; c.y -= dy / s; return; } c.yaw -= dx * 0.005; c.el = U.clamp(c.el + dy * 0.005, -1.45, 1.45); }
+  pan(dx, dy) { const c = this.cam; this.goal = null; if (this.starry() > 0.6) { const s = this.scale(); c.x -= dx / s; c.y -= dy / s; return; } c.yaw -= dx * 0.005 * CAMERA.turn; c.el = U.clamp(c.el + dy * 0.005 * CAMERA.turn, -1.45, 1.45); }
 
   // come out of a map: the camera starts where it was
   from(map) {
-    const b = map.def.body, t = this.time(), p = this.v.pose(), P = Cosmos.toWorld(b, p.p, t), d = Math.hypot(...P), n = U3.mul(P, 1 / d); this.cam = { focus: b, yaw: Math.atan2(n[0], n[2]), el: U.clamp(Math.asin(U.clamp(n[1], -1, 1)), -1.2, 1.2), d: Math.max(d, this.minD(b) * 1.08), x: 0, y: 0 }; this.sel = b; this.at = null; this.slide = null; this.goal = { d: this.cam.d * 1.45 };
-    this.blend = { t: 0, from: { rel: P, u: Cosmos.toWorld(b, p.u, t), b: Cosmos.toWorld(b, p.b, t) } };
+    const b = map.def.body, t = this.time(), p = this.v.pose(), P = Cosmos.toWorld(b, p.p, t), d = Math.hypot(...P), n = U3.mul(P, 1 / d); this.cam = { focus: b, yaw: Math.atan2(n[0], n[2]), el: U.clamp(Math.asin(U.clamp(n[1], -1, 1)), -1.2, 1.2), d: Math.max(d, this.minD(b) * 1.08), x: 0, y: 0 }; this.sel = b; this.shown = null; this.at = null; this.slide = null; this.goal = { d: this.cam.d * 1.45 };
+    this.blend = { way: new Passage({ p: P, r: Cosmos.toWorld(b, p.r, t), u: Cosmos.toWorld(b, p.u, t), b: Cosmos.toWorld(b, p.b, t) }) };
   }
   look(b) { this.sel = b; this.refocus(b); this.cam.x = this.cam.y = 0; this.goal = { d: b === 'sun' ? 9500 : Cosmos.radius(b) * 5.2 }; if (b === 'sun') this.goal.el = 0.62; else { const P = Cosmos.pos(b, this.time()); this.goal.el = 0.3; let a = Math.atan2(-P[0], -P[2]) + 0.75 - this.cam.yaw; a -= TAU * Math.round(a / TAU); this.goal.yaw = this.cam.yaw + a; } }
-  drift(dx, dy) { for (const c of [this.cam, this.goal]) if (c && c.x !== undefined) { c.x -= dx; c.y += dy; } }
+  drift(dx, dy) { for (const c of [this.cam, this.goal, this.shown]) if (c && c.x !== undefined) { c.x -= dx; c.y += dy; } }
   // frame the Sun, the blast and the way ahead
   showStars() {
     const st = this.sim.star, B = st.blastPos(), f = this.app.forecast() || st.pos, pts = [st.pos, [0, 0], f].concat(isFinite(st.deadline) ? [B] : []), x = pts.map((p) => p[0]), y = pts.map((p) => p[1]), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
     this.refocus('sun'); this.sel = 'sun'; const span = Math.max(x1 - x0, y1 - y0, 6 * PHYS.PC) * 1.8; this.goal = { d: this.dFor(this.size() / span), x: (x0 + x1) / 2 - st.pos[0], y: -((y0 + y1) / 2 - st.pos[1]) };
   }
   move(dt) {
-    const c = this.cam, g = this.goal; if (this.blend) { this.blend.t += dt / 0.9; if (this.blend.t >= 1) this.blend = null; }
+    this.steer(dt); const s = this.eye, c = this.cam, w = CAMERA.STIFF[CAMERA.smooth] * 0.8; s.focus = c.focus; if (!w) { this.shown = Object.assign({}, c); return; }
+    const l = { d: Math.log(s.d), v_d: s.v_d }; Spring.one(l, 'd', Math.log(c.d), w, dt); s.d = Math.exp(l.d); s.v_d = l.v_d; for (const k of ['yaw', 'el', 'x', 'y']) Spring.one(s, k, c[k], w, dt);
+  }
+  steer(dt) {
+    const c = this.cam, g = this.goal; if (this.blend && !this.blend.way.step(dt)) this.blend = null;
     if (this.slide) { this.slide.t += dt / 0.8; const F = Cosmos.pos(c.focus, this.time()), k = U.smooth(Math.min(1, this.slide.t)); this.at = [0, 1, 2].map((i) => U.lerp(this.slide.from[i], F[i], k)); if (this.slide.t >= 1) { this.slide = null; this.at = null; } } else this.at = null;
     if (!g) return; const k = 1 - Math.exp(-dt * 3.0); c.d = Math.exp(U.lerp(Math.log(c.d), Math.log(g.d), k)); if (g.x !== undefined) { c.x = U.lerp(c.x, g.x, k); c.y = U.lerp(c.y, g.y, k); } if (g.el !== undefined) c.el = U.lerp(c.el, g.el, k); if (g.yaw !== undefined) c.yaw = U.lerp(c.yaw, g.yaw, k); if (Math.abs(Math.log(c.d / g.d)) < 0.004 && (g.x === undefined || Math.hypot(c.x - g.x, c.y - g.y) * this.scale() < 1)) this.goal = null;
   }
@@ -67,7 +73,7 @@ class SpaceView {
   // ---------------- drawing ----------------
   project(p) { const c = this.now, v = U3.sub(p, c.p), z = -U3.dot(v, c.b), T = this.v.tan; if (z < 1) return { x: -9999, y: -9999, z, off: true }; const k = this.v.ch / 2; return { x: this.v.cw / 2 + U3.dot(v, c.r) / z / T * k, y: k - U3.dot(v, c.u) / z / T * k, z, r: 1 / z / T * k }; }
   // the chart's own projection: meters east and north of where the Sun began
-  toScreen(p) { const s = this.scale(); return { x: (p.x - this.cam.x) * s + this.v.cw / 2, y: (p.y - this.cam.y) * s + this.v.ch / 2 }; }
+  toScreen(p) { const s = this.scale(); return { x: (p.x - this.eye.x) * s + this.v.cw / 2, y: (p.y - this.eye.y) * s + this.v.ch / 2 }; }
   among(q) { const p = this.sim.star.pos; return this.toScreen({ x: q[0] - p[0], y: -(q[1] - p[1]) }); }
 
   draw(dt, alpha) {

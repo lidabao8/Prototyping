@@ -8,8 +8,9 @@ const App = {
 
   init() {
     this.canvas = $('#canvas');
-    try { this.view = new MapView(this.canvas, this); } catch (e) { console.error(e); this.noGraphics(e); return; }
     this.recallGfx();
+    try { this.view = new MapView(this.canvas, this); } catch (e) { console.error(e); this.noGraphics(e); return; }
+    this.useGfx();
     this.ui = new UI(this);
     this.spaceView = new SpaceView(this);
     window.addEventListener('resize', () => this.view.resize());
@@ -26,13 +27,22 @@ const App = {
   },
 
   // ---------------- graphics settings ----------------
-  GFX_KEY: 'longburn.gfx', gfx: { q: 'high', day: 0, auto: true },
-  recallGfx() { try { Object.assign(this.gfx, JSON.parse(localStorage.getItem(this.GFX_KEY)) || {}); } catch (e) { /* default */ } if (!QUALITY[this.gfx.q]) this.gfx.q = 'high'; this.useGfx(); },
-  useGfx() { Cosmos.still = !!this.gfx.day; this.view.stage.setQuality(this.gfx.q); this.view.stage.scale = 1; this.pace = { sum: 0, n: 0, wait: 6, good: 0 }; },
-  setGfx(k, v) { this.gfx[k] = v; if (k === 'q') this.gfx.auto = false; try { localStorage.setItem(this.GFX_KEY, JSON.stringify(this.gfx)); } catch (e) { /* not kept */ } this.useGfx(); },
+  GFX_KEY: 'longburn.gfx', gfx: { q: 'high', day: 0, auto: true, set: {} }, // set: choices that differ from the ready-made quality q
+  recallGfx() { const g = this.gfx; try { Object.assign(g, JSON.parse(localStorage.getItem(this.GFX_KEY)) || {}); } catch (e) { /* default */ } if (!QUALITY[g.q]) g.q = 'high'; if (!g.set || typeof g.set !== 'object') g.set = {}; Tex.N = Gfx.choose(g.q, g.set).tex; },
+  useGfx() {
+    const q = Gfx.resolve(this.gfx.q, this.gfx.set), v = this.view; Cosmos.still = !!this.gfx.day; v.stage.setQuality(q); v.stage.scale = 1; this.pace = { sum: 0, n: 0, wait: 6, good: 0 }; CAMERA.smooth = q.smooth; CAMERA.turn = q.turn; FOV = q.fov; v.tan = Math.tan(FOV * Math.PI / 360); $('#fps').classList.toggle('hidden', !q.fps);
+    // textures take a few seconds, so let the page show the new choice first
+    if (q.tex !== Tex.N) { this.ui.toast('Making the textures. This takes a moment'); clearTimeout(this.texT); this.texT = setTimeout(() => { Mat.remake(Gfx.resolve(this.gfx.q, this.gfx.set).tex); this.onClose(); }, 120); }
+  },
+  keepGfx() { try { localStorage.setItem(this.GFX_KEY, JSON.stringify(this.gfx)); } catch (e) { /* not kept */ } this.useGfx(); },
+  // a ready-made quality clears the player's own changes to the picture, but not to the camera
+  setGfx(q) { const own = this.gfx.set; this.gfx.q = q; this.gfx.auto = false; this.gfx.set = {}; for (const [k] of Gfx.GROUPS.find((g) => g[0] === 'Camera')[1]) if (own[k] !== undefined) this.gfx.set[k] = own[k]; this.keepGfx(); },
+  setOption(k, v) {
+    if (k === 'day') this.gfx.day = +v; else { const d = Gfx.all.find((q) => q[0] === k), c = d && d[2].find((q) => String(q[0]) === v); if (!c) return; if (Gfx.choose(this.gfx.q, {})[k] === c[0]) delete this.gfx.set[k]; else this.gfx.set[k] = c[0]; this.gfx.auto = false; } this.keepGfx();
+  },
   // keep the picture smooth: fewer pixels first, then a lower quality unless one was chosen
   keepPace(dt) {
-    const p = this.pace, st = this.view.stage; if (dt <= 0 || dt >= 0.1 || document.hidden) return; p.sum += dt; if (++p.n < 50) return; const a = p.sum / p.n; p.sum = p.n = 0; this.fps = Math.round(1 / a);
+    const p = this.pace, st = this.view.stage; if (dt <= 0 || dt >= 0.1 || document.hidden) return; p.sum += dt; if (++p.n < 50) return; const a = p.sum / p.n; p.sum = p.n = 0; this.fps = Math.round(1 / a); if (st.q.fps) $('#fps').textContent = this.fps + ' fps'; if (!st.q.dynamic) return;
     if (a > 0.0235) { p.good = 0; if (st.scale > 0.62) { st.scale = Math.max(0.6, st.scale * 0.87); p.wait = Math.min(120, p.wait * 1.7); } else if (this.gfx.auto && this.gfx.q !== 'low') { const L = Object.keys(QUALITY); this.gfx.q = L[L.indexOf(this.gfx.q) - 1]; const w = p.wait; this.useGfx(); st.scale = 0.8; this.pace.wait = w; } } else if (a < 0.0178 && st.scale < 1 && ++p.good > p.wait) { p.good = 0; st.scale = Math.min(1, st.scale * 1.12); }
   },
 
@@ -104,7 +114,7 @@ const App = {
   },
   running() { return this.started && !this.paused && !this.burn && this.novaT === undefined && this.ui.screen !== 'title'; },
   drawView(dt) {
-    const a = this.running() ? U.clamp(this.acc / TICK, 0, 1) : 0;
+    const a = U.clamp(this.acc / TICK, 0, 1); // also while paused, or everything would hop back
     if (this.space) this.space.draw(dt, a); else this.view.draw(dt, a);
     this.drawFade(dt);
   },
@@ -205,7 +215,8 @@ const App = {
     v.setMap(m);
     if (same && near) {
       // go on from where the camera was, over the same ground
-      const p = Cosmos.toLocal(b, U3.sub(S.p, Cosmos.pos(b, t)), t), u = U3.norm(p), up = Cosmos.toLocal(b, S.u, t); v.cam = { u, f: U3.norm(U3.sub(up, U3.mul(u, U3.dot(up, u)))), d: Math.min(v.far() * 0.98, Math.hypot(...p) - m.R), p: 0.72 }; v.now = null;
+      const p = Cosmos.toLocal(b, U3.sub(S.p, Cosmos.pos(b, t)), t), u = U3.norm(p), up = Cosmos.toLocal(b, S.u, t); v.cam = { u, f: U3.norm(U3.sub(up, U3.mul(u, U3.dot(up, u)))), d: Math.min(v.far() * 0.98, Math.hypot(...p) - m.R), p: 0.72 }; v.now = null; v.eye = null;
+      v.passage = new Passage({ p, r: Cosmos.toLocal(b, S.r, t), u: up, b: Cosmos.toLocal(b, S.b, t) }); // the tilt comes in slowly
       const h = m.hub && !m.def.space ? m.middle(m.hub) : null; if (h && U3.dot(h, u) > 0.35) v.goal = { u: h, d: m.R * 0.75 }; else v.goal = { u, d: m.R * 1.1 };
     } else if (!m.hub) { v.cam.d = m.R * 0.9; v.goal = { u: v.cam.u, d: m.R * 0.5 }; }
     else if (!seen || v.cam.d > m.R) { v.look(m.middle(m.hub), 46, true); v.cam.d = m.R * 0.9; v.goal = { u: m.middle(m.hub), d: 46 }; }
@@ -250,7 +261,7 @@ const App = {
     let dx = 0, dy = 0;
     if (k.KeyA || k.ArrowLeft) dx += v; if (k.KeyD || k.ArrowRight) dx -= v;
     if (k.KeyW || k.ArrowUp) dy += v; if (k.KeyS || k.ArrowDown) dy -= v;
-    if (dx || dy) { this.activeView().pan(dx, dy); this.hoverChanged(true); }
+    if (dx || dy) { this.activeView().pan(dx, dy); this.hoverChanged(true); } else if (!this.space && this.view.eye && this.view.eye.moving) this.hoverChanged(); // the camera is still coming to rest
   },
   activeView() { return this.space || this.view; },
 
@@ -672,7 +683,7 @@ const App = {
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') { if (e.code === 'Escape') e.target.blur(); return; }
     const ctrl = e.ctrlKey || e.metaKey, ui = this.ui;
     if (this.novaT !== undefined && (e.code === 'Escape' || e.code === 'Space')) { e.preventDefault(); this.endNova(); return; }
-    if (e.code === 'Escape') { if (ui.screen) { if (ui.screen === 'new' && !this.started) ui.showTitle(!!Save.stored()); else if (ui.screen !== 'title') ui.close(); } else if (this.view.tool) this.setTool(null); else this.deselect(); return; }
+    if (e.code === 'Escape') { if (ui.screen) { if ((ui.screen === 'new' || ui.screen === 'gfx') && !this.started) ui.showTitle(!!Save.stored()); else if (ui.screen !== 'title') ui.close(); } else if (this.view.tool) this.setTool(null); else this.deselect(); return; }
     if (ui.screen) { if ((e.code === 'KeyT' && ui.screen === 'tech') || (e.code === 'KeyG' && ui.screen === 'stats')) ui.close(); return; }
     if (ctrl) {
       if (e.code === 'KeyZ') { e.preventDefault(); this.undo(e.shiftKey); } else if (e.code === 'KeyY') { e.preventDefault(); this.undo(true); } else if (e.code === 'KeyC') { this.copySelection(); } else if (e.code === 'KeyV') { this.pasteClip(); }
@@ -812,9 +823,11 @@ const App = {
       case 'pause': this.togglePause(); break;
       case 'overlay': this.toggleOverlay(x); break;
       case 'menu': ui.showMenu(); break;
-      case 'gfx': this.setGfx('q', x); ui.showMenu(); break;
-      case 'day': this.setGfx('day', +x); ui.showMenu(); break;
-      case 'close': if (ui.screen === 'new' && !this.started) { ui.showTitle(!!Save.stored()); break; } this.started = true; ui.close(); break;
+      case 'gfx': this.setGfx(x); if (ui.screen === 'gfx') ui.showGfx(); else ui.showMenu(); break;
+      case 'gfxpage': ui.showGfx(); break;
+      case 'gset': this.setOption(x, y); ui.showGfx(); break;
+      case 'day': this.setOption('day', x); ui.showMenu(); break;
+      case 'close': if ((ui.screen === 'new' || ui.screen === 'gfx') && !this.started) { ui.showTitle(!!Save.stored()); break; } this.started = true; ui.close(); break;
       case 'tech': ui.showTech(); break;
       case 'stats': ui.showStats(); break;
       case 'node': ui.showTech(x); break;

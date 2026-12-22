@@ -4,7 +4,9 @@
 // tile. Layout: R height or roughness, G and B the normal's x and y, A a mask.
 
 const Tex = {
-  cache: {},
+  cache: {}, N: 512, sharp: 8,
+  // how well textures hold up at a low angle
+  aniso(n) { this.sharp = n; for (const t of Object.values(this.cache)) if (t.anisotropy !== n) { t.anisotropy = n; t.needsUpdate = true; } },
 
   // noise that repeats every `per` cells
   noise(seed) {
@@ -23,7 +25,7 @@ const Tex = {
       const m = p + (q - p) * u;
       return (m + (s + (t - s) * u - m) * v) * 1.4;
     };
-    const fbm = (x, y, per, oct, gain) => { let v = 0, a = 1, n = 0; for (let i = 0; i < oct; i++) { v += a * at(x * per, y * per, per, per); n += a; a *= gain || 0.5; per *= 2; } return v / n; };
+    const more = Math.max(0, Math.log2(this.N / 512)), fbm = (x, y, per, oct, gain) => { if (oct >= 5) oct += more; let v = 0, a = 1, n = 0; for (let i = 0; i < oct; i++) { v += a * at(x * per, y * per, per, per); n += a; a *= gain || 0.5; per *= 2; } return v / n; };
     // distance to the nearest and the next of scattered points
     const pts = new Map();
     const cells = (x, y, per) => {
@@ -43,6 +45,7 @@ const Tex = {
 
   // height field to a packed texture; mask is a second field
   pack(N, H, strength, mask) {
+    strength *= N / 512;               // the same slopes whatever the size
     const d = new Uint8Array(N * N * 4), w = (i) => (i + N) & (N - 1);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const i = y * N + x, dx = (H[y * N + w(x - 1)] - H[y * N + w(x + 1)]) * strength, dy = (H[w(y - 1) * N + x] - H[w(y + 1) * N + x]) * strength;
@@ -58,7 +61,7 @@ const Tex = {
     const t = new THREE.DataTexture(data, w, h, o.format || THREE.RGBAFormat, o.type || THREE.UnsignedByteType);
     t.wrapS = o.wrap || THREE.RepeatWrapping; t.wrapT = o.wrapT || o.wrap || THREE.RepeatWrapping;
     t.magFilter = o.near ? THREE.NearestFilter : THREE.LinearFilter; t.minFilter = o.near ? THREE.NearestFilter : o.flat ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = !o.near && !o.flat; t.anisotropy = o.near || o.flat ? 1 : 8;
+    t.generateMipmaps = !o.near && !o.flat; t.anisotropy = o.near || o.flat ? 1 : this.sharp;
     t.needsUpdate = true;
     return t;
   },
@@ -70,7 +73,7 @@ const Tex = {
   kinds: {
     // loose ground: dust, grit and half buried stones
     soil() {
-      const N = 512, n = this.noise(5), M = new Float32Array(N * N);
+      const N = this.N, n = this.noise(5), M = new Float32Array(N * N);
       const H = this.field(N, (x, y) => {
         const i = Math.round(y * N) * N + Math.round(x * N), base = n.fbm(x, y, 4, 6, 0.55) * 0.5;
         let h = 0.42 + base * 0.7, m = 0.5 + n.fbm(x + 0.37, y + 0.11, 3, 5, 0.6) * 1.1;
@@ -85,7 +88,7 @@ const Tex = {
     },
     // bare rock: broken faces, cracks and layers
     rock() {
-      const N = 512, n = this.noise(17), M = new Float32Array(N * N);
+      const N = this.N, n = this.noise(17), M = new Float32Array(N * N);
       const H = this.field(N, (x, y) => {
         const i = Math.round(y * N) * N + Math.round(x * N), wx = x + n.fbm(x, y, 3, 3) * 0.09, wy = y + n.fbm(x + 0.5, y, 3, 3) * 0.09;
         const [a, b, id] = n.cells(wx, wy, 6), [c, d] = n.cells(wx, wy, 17);
@@ -98,7 +101,7 @@ const Tex = {
     },
     // wind ripples
     sand() {
-      const N = 512, n = this.noise(23), M = new Float32Array(N * N);
+      const N = this.N, n = this.noise(23), M = new Float32Array(N * N);
       const H = this.field(N, (x, y) => {
         const i = Math.round(y * N) * N + Math.round(x * N), w = n.fbm(x, y, 3, 5) * 0.34, r = Math.sin((x * 3 + y * 17 + w * 9) * 6.2832) * U.clamp(0.5 + n.fbm(x + 0.6, y + 0.2, 4, 3) * 2.2, 0, 1);
         M[i] = 0.5 + n.fbm(x + 0.3, y, 4, 6, 0.62) * 0.8;
@@ -108,7 +111,7 @@ const Tex = {
     },
     // short plants seen from above
     grass() {
-      const N = 512, n = this.noise(31), M = new Float32Array(N * N);
+      const N = this.N, n = this.noise(31), M = new Float32Array(N * N);
       const H = this.field(N, (x, y) => {
         const i = Math.round(y * N) * N + Math.round(x * N), [d, , id] = n.cells(x, y, 34), [e, , jd] = n.cells(x, y, 90);
         const tuft = Math.max(0, 1 - d * 1.5) * (0.4 + 0.6 * id), blade = Math.max(0, 1 - e * 1.6) * jd;
@@ -119,7 +122,7 @@ const Tex = {
     },
     // painted metal: R wear and stains, normals of plate seams and rivets, A seams
     hull() {
-      const N = 512, n = this.noise(41), M = new Float32Array(N * N), W = new Float32Array(N * N), rnd = U.rng(77);
+      const N = this.N, n = this.noise(41), M = new Float32Array(N * N), W = new Float32Array(N * N), rnd = U.rng(77);
       // plates of a few sizes on an 8 x 8 grid
       const G = 8, own = new Int16Array(G * G).fill(-1), rects = [];
       for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
@@ -146,7 +149,7 @@ const Tex = {
     },
     // four unrelated noises, for clouds, water and fire
     noise() {
-      const N = 256, L = [51, 52, 53, 54].map(s => this.noise(s)), d = new Uint8Array(N * N * 4);
+      const N = this.N >> 1, L = [51, 52, 53, 54].map(s => this.noise(s)), d = new Uint8Array(N * N * 4);
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let k = 0; k < 4; k++) d[(y * N + x) * 4 + k] = U.clamp(0.5 + L[k].fbm(x / N, y / N, 4 + k * 2, 5, 0.56) * 0.95, 0, 1) * 255;
       return this.make(d, N, N);
     },

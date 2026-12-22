@@ -8,10 +8,10 @@
 // much grows; snow: height it starts at and how far from the poles it reaches
 const LOOK = {
   earth: { low: '#7a6244', mid: '#6d5c42', high: '#8a7a62', rock: '#6f6a64', sand: '#c2a878', grass: 0.9, snow: [6.2, 0.80], sea: '#07304a', shallow: '#1f7f86', air: '#5f9be0', airK: 1, dust: '#8a7a62', sky: ['#1a4c9c', '#9cc4ea'], dusk: '#ff9a58' },
-  moon: { low: '#5f5d5b', mid: '#7b7875', high: '#979490', rock: '#6d6b69', sand: '#8b8883', grass: 0, snow: [99, 9], dust: '#85827d' },
-  mercury: { low: '#5c5049', mid: '#76695f', high: '#a39484', rock: '#655a52', sand: '#8d7e70', grass: 0, snow: [99, 9], dust: '#8a7b6d' },
-  ceres: { low: '#43423f', mid: '#575652', high: '#75736e', rock: '#4c4b48', sand: '#a9adb0', grass: 0, snow: [99, 9], dust: '#62605c' },
-  mars: { low: '#6f4632', mid: '#94603f', high: '#b98a62', rock: '#6f4a3a', sand: '#b98a62', grass: 0, snow: [99, 0.93], air: '#c98a5c', airK: 0.42, dust: '#b06c40', sky: ['#8a5a3c', '#d9a878'], dusk: '#7fa8d8' },
+  moon: { pock: 1, low: '#5f5d5b', mid: '#7b7875', high: '#979490', rock: '#6d6b69', sand: '#8b8883', grass: 0, snow: [99, 9], dust: '#85827d' },
+  mercury: { pock: 1, low: '#5c5049', mid: '#76695f', high: '#a39484', rock: '#655a52', sand: '#8d7e70', grass: 0, snow: [99, 9], dust: '#8a7b6d' },
+  ceres: { pock: 0.85, low: '#43423f', mid: '#575652', high: '#75736e', rock: '#4c4b48', sand: '#a9adb0', grass: 0, snow: [99, 9], dust: '#62605c' },
+  mars: { pock: 0.45, low: '#6f4632', mid: '#94603f', high: '#b98a62', rock: '#6f4a3a', sand: '#b98a62', grass: 0, snow: [99, 0.93], air: '#c98a5c', airK: 0.42, dust: '#b06c40', sky: ['#8a5a3c', '#d9a878'], dusk: '#7fa8d8' },
   venus: { low: '#b89058', mid: '#d8b880', high: '#efe0b4', air: '#f0d8a0', airK: 0.8, bands: ['#e8d3a0', '#d9bb7c', '#f0e2ba', '#cfae72', '#e6cf98', '#dcc086'], swirl: 0.5, dusk: '#ffb060' },
   jupiter: { bands: ['#b98a62', '#e6d3b4', '#c79a70', '#efe3cc', '#a86f48', '#dcc19c', '#e9dac0', '#b17d56', '#d9b98e'], air: '#e8c79a', airK: 0.6, dust: '#c9a27a', spot: true, swirl: 1, sky: ['#a87d54', '#ecd2a8'], dusk: '#ff9850' },
   saturn: { bands: ['#d8c08a', '#ecdcb0', '#cbb078', '#e6d3a2', '#d3ba84', '#f0e4c0'], air: '#ecd9a8', airK: 0.5, swirl: 0.4, ring: true, dusk: '#ffb060' },
@@ -87,13 +87,15 @@ class Ground {
     this.skirt.forEach((s, i) => { const v = w * w + i; for (let k = 0; k < 3; k++) pos[v * 3 + k] = pos[s * 3 + k] * drop; for (let k = 0; k < 4; k++) { nor[v * 4 + k] = nor[s * 4 + k]; lay[v * 4 + k] = lay[s * 4 + k]; dp[v * 4 + k] = dp[s * 4 + k]; } });
     const G = new THREE.BufferGeometry(); G.setIndex(this.index); G.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nor, 4), 3, 0, true)); G.setAttribute('aLay', new THREE.BufferAttribute(lay, 4, true)); G.setAttribute('aDep', new THREE.BufferAttribute(dp, 4, true));
     const c = new THREE.Vector3(n.u[0] * R, n.u[1] * R, n.u[2] * R); G.boundingSphere = new THREE.Sphere(c, n.size * 0.78 + 7);
-    n.mesh = new THREE.Mesh(G, this.mat); n.mesh.receiveShadow = true; n.mesh.castShadow = false; n.mesh.visible = false; n.mesh.matrixAutoUpdate = false; this.group.add(n.mesh);
+    n.mesh = new THREE.Mesh(G, this.mat); n.mesh.receiveShadow = true; n.mesh.castShadow = !!this.cast; n.mesh.visible = false; n.mesh.matrixAutoUpdate = false; this.group.add(n.mesh);
     if (this.sea && low < 0.02) {
       const wp = new Float32Array(w * w * 3), wd = new Float32Array(w * w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const v = j * w + i, k = (j + 1) * W + i + 1, r = R / (R + H[k]); wp[v * 3] = P[k * 3] * r; wp[v * 3 + 1] = P[k * 3 + 1] * r; wp[v * 3 + 2] = P[k * 3 + 2] * r; wd[v] = -H[k]; }
       const Q = new THREE.BufferGeometry(); Q.setIndex(this.flatIndex); Q.setAttribute('position', new THREE.BufferAttribute(wp, 3)); Q.setAttribute('aDeep', new THREE.BufferAttribute(wd, 1)); Q.boundingSphere = G.boundingSphere;
       n.sea = new THREE.Mesh(Q, this.sea); n.sea.visible = false; n.sea.renderOrder = 1; n.sea.matrixAutoUpdate = false; this.water.add(n.sea);
     }
   }
+  // hills throw shadows; whatever is built later follows the same setting
+  casts(on) { if (this.cast === on) return; this.cast = on; for (const n of this.nodes.values()) if (n.mesh) n.mesh.castShadow = on; }
   drop(n) { for (const m of [n.mesh, n.sea]) if (m) { m.parent.remove(m); m.geometry.setIndex(null); m.geometry.dispose(); } n.mesh = n.sea = null; }
 
   // choose pieces for an eye at p; detail is a quality factor
@@ -124,30 +126,47 @@ class Ground {
   soil() {
     Mat.ready(); const l = this.look, g = this.map.grid, m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
     this.u = { uLow: { value: lin(l.low || '#888888') }, uMid: { value: lin(l.mid || '#888888') }, uHigh: { value: lin(l.high || '#888888') }, uRock: { value: lin(l.rock || '#888888') }, uSand: { value: lin(l.sand || '#888888') }, uGrassy: { value: l.grass || 0 }, uSnow: { value: new THREE.Vector2(...(l.snow || [99, 9])) },
-      tCols: { value: this.tCols }, tTile: { value: this.tTile }, uRows: { value: g.h }, uGrid: { value: 0 }, uGridAt: { value: new THREE.Vector3(0, 0, 1) }, uGridR: { value: 16 }, uSea: { value: this.map.def.sea ? 1 : 0 } };
+      tCols: { value: this.tCols }, tTile: { value: this.tTile }, uRows: { value: g.h }, uGrid: { value: 0 }, uGridAt: { value: new THREE.Vector3(0, 0, 1) }, uGridR: { value: 16 }, uSea: { value: this.map.def.sea ? 1 : 0 }, uPock: { value: l.pock || 0 } };
     return Mat.patch(m, {
       key: 'soil', uniforms: this.u,
       vHead: 'attribute vec4 aLay, aDep; varying vec4 vLay, vDep; varying vec3 vGN;', vEnd: 'vLay = aLay; vDep = aDep; vGN = normal;',
       fHead: `
         uniform sampler2D tSoil, tRock, tSand, tGrass, tNoise, tCols, tTile;
-        uniform vec3 uLow, uMid, uHigh, uRock, uSand, uGridAt; uniform float uGrassy, uRows, uGrid, uGridR, uSea; uniform vec2 uSnow;
+        uniform vec3 uLow, uMid, uHigh, uRock, uSand, uGridAt; uniform float uGrassy, uRows, uGrid, uGridR, uSea, uPock, uPocks, uRelief; uniform vec2 uSnow;
         varying vec4 vLay, vDep; varying vec3 vGN;
-        ivec3 maI, miI; float wA, wB; vec3 lbP; vec3 lbNw; float lbR; vec3 lbE;
+        ivec3 maI, miI; float wA, wB; vec3 lbP, lbDx, lbDy; vec3 lbNw; float lbR; vec3 lbE;
         // the two planes that face this ground best
         void planes(vec3 n) { n = abs(n); maI = n.x > n.y && n.x > n.z ? ivec3(0, 1, 2) : n.y > n.z ? ivec3(1, 2, 0) : ivec3(2, 0, 1); ivec3 mi = n.x < n.y && n.x < n.z ? ivec3(0, 1, 2) : n.y < n.z ? ivec3(1, 2, 0) : ivec3(2, 0, 1); int me = 3 - mi.x - maI.x; miI = me == 0 ? ivec3(0, 1, 2) : me == 1 ? ivec3(1, 2, 0) : ivec3(2, 0, 1); vec2 w = vec2(n[maI.x], n[miI.x]); w = clamp((w - 0.5773) / (1.0 - 0.5773), 0.0, 1.0); w = pow(w, vec2(1.2)); float s = w.x + w.y + 1e-4; wA = w.x / s; wB = 1.0 - wA; }
         // color channels in the result, slope added to nw
-        vec4 two(sampler2D t, float k, float b, inout vec3 nw) { vec3 p = lbP * k, dx = dFdx(p), dy = dFdy(p); vec4 a = textureGrad(t, vec2(p[maI.y], p[maI.z]), vec2(dx[maI.y], dx[maI.z]), vec2(dy[maI.y], dy[maI.z])), c = wB > 0.02 ? textureGrad(t, vec2(p[miI.y], p[miI.z]), vec2(dx[miI.y], dx[miI.z]), vec2(dy[miI.y], dy[miI.z])) : a; vec2 na = (a.gb * 2.0 - 1.0) * b * wA, nc = (c.gb * 2.0 - 1.0) * b * wB; nw[maI.y] += na.x; nw[maI.z] += na.y; nw[miI.y] += nc.x; nw[miI.z] += nc.y; return a * wA + c * wB; }
-        float ridge(float a, float b, float x) { return smoothstep(a, b, x); }`,
+        vec4 two(sampler2D t, float k, float b, inout vec3 nw) { vec3 p = lbP * k, dx = lbDx * k, dy = lbDy * k; vec4 a = textureGrad(t, vec2(p[maI.y], p[maI.z]), vec2(dx[maI.y], dx[maI.z]), vec2(dy[maI.y], dy[maI.z])), c = wB > 0.02 ? textureGrad(t, vec2(p[miI.y], p[miI.z]), vec2(dx[miI.y], dx[miI.z]), vec2(dy[miI.y], dy[miI.z])) : a; vec2 na = (a.gb * 2.0 - 1.0) * b * wA, nc = (c.gb * 2.0 - 1.0) * b * wB; nw[maI.y] += na.x; nw[maI.z] += na.y; nw[miI.y] += nc.x; nw[miI.z] += nc.y; return a * wA + c * wB; }
+        vec3 dice3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+        float mist(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float s = 0.0; for (int k = 0; k < 8; k++) { vec3 o = vec3(k & 1, (k >> 1) & 1, k >> 2), w = mix(1.0 - f, f, o); s += dice3(i + o).x * w.x * w.y * w.z; } return s; }
+        // round pits with raised rims: bends the normal, returns height (x) and pale thrown dust (y)
+        vec2 pocks(vec3 p, float size, float px, inout vec3 nd) {
+          float seen = 1.0 - smoothstep(0.07, 0.22, px / size); if (seen <= 0.0) return vec2(0.0); p /= size; vec3 b = floor(p - 0.5); vec2 s = vec2(0.0);
+          for (int k = 0; k < 8; k++) { vec3 c = b + vec3(k & 1, (k >> 1) & 1, k >> 2), r = dice3(c + size * 7.0), m = c + 0.5 + (r - 0.5) * 0.5 - p; float R = 0.11 + 0.20 * r.x * r.x, d = length(m), q = d / R; if (q > 2.2) continue; float fresh = smoothstep(0.55, 1.0, r.y), out_ = exp(-(q - 1.0) * 3.2) * smoothstep(2.2, 1.5, q), slope = q < 1.0 ? 1.5 * q * q * smoothstep(0.12, 0.6, q) : -0.75 * out_; nd += m / max(d, 1e-4) * slope * (0.45 + 0.55 * fresh) * seen; s += vec2(q < 1.0 ? (q * q - 1.0) * 0.8 + 0.35 * q * q : 0.35 * out_, q > 0.9 ? out_ * fresh : 0.0) * seen; }
+          return s;
+        }`,
       fColor: `
-        lbP = vWP; vec3 gn = normalize(vGN), up = normalize(vWP); planes(gn); float px = length(fwidth(vWP));
+        lbP = vWP; lbDx = dFdx(vWP); lbDy = dFdy(vWP); vec3 gn = normalize(vGN), up = normalize(vWP); planes(gn); float px = length(fwidth(vWP));
+        // look along the ray into the ground until it meets the stones
+        if (uRelief > 0.5 && px < 0.045) {
+          vec3 e = normalize(uEye - vWP); float nv = max(0.22, dot(e, gn)); vec3 go = -(e - gn * dot(e, gn)) / nv * 0.11 * (1.0 - smoothstep(0.018, 0.045, px)); float n = uRelief, h0 = 1.0, a = 0.0; vec2 du = vec2(lbDx[maI.y], lbDx[maI.z]) * 0.23, dv = vec2(lbDy[maI.y], lbDy[maI.z]) * 0.23;
+          for (float i = 1.0; i <= n; i++) { float k = i / n; vec3 p = (vWP + go * k) * 0.23; float h = textureGrad(tSoil, vec2(p[maI.y], p[maI.z]), du, dv).r, gap = h - (1.0 - k); if (gap >= 0.0) { a = k - gap / max(1e-4, gap + h0) / n; break; } h0 = -gap; a = k; }
+          lbP = vWP + go * a;
+        }
         vec3 z = vec3(0.0), nSoil = vec3(0.0), nRock = vec3(0.0), nTop = vec3(0.0);
         vec4 so = two(tSoil, 0.23, 1.0, nSoil), ma = two(tNoise, 0.0093, 0.0, z), mb = two(tNoise, 0.041, 0.0, z), rk = two(tRock, 0.115, 0.62, nRock), r2 = two(tRock, 0.41, 0.55, nRock); rk = vec4(mix(rk.r, r2.r, 0.42));
         float h = (vLay.z * 255.0 - 60.0) / 14.0, wet = (vLay.x * 255.0 - 128.0) / 400.0, crag = (vLay.y * 255.0 - 128.0) / 500.0, slope = 1.0 - dot(gn, up), lat = abs(up.y);
         // broad patches first, then grain
-        float patch_ = ma.r * 0.62 + mb.r * 0.38; vec3 c = mix(uLow, uMid, smoothstep(0.30, 0.52, patch_)); c = mix(c, uHigh, smoothstep(0.52, 0.76, patch_ + clamp(h, 0.0, 6.0) * 0.02));
+        float patch_ = ma.r * 0.62 + mb.r * 0.38; vec2 pit = vec2(0.0); vec3 nPit = vec3(0.0);
+        // far off, the repeats of the soil picture would show
+        if (uPock > 0.0) so = mix(so, vec4(0.47, 0.5, 0.5, 0.45), smoothstep(0.02, 0.10, px) * 0.85);
+        if (uPock > 0.0) { patch_ = patch_ * 0.45 + 0.55 * (0.5 + (mist(vWP * 0.021) * 0.55 + mist(vWP * 0.057 + 9.0) * 0.3 + mist(vWP * 0.16 + 5.0) * 0.15 - 0.5) * 1.5); mb = vec4(mix(mb.rgb, vec3(mist(vWP * 0.11 + 3.0)), smoothstep(0.06, 0.25, px) * 0.8), mb.a); float S = 34.0; for (float i = 0.0; i < uPocks; i++) { pit += pocks(vWP, S, px, nPit) * vec2(1.0, 1.0 - i * 0.2); S *= 0.31; } pit *= uPock; } vec3 c = mix(uLow, uMid, smoothstep(0.30, 0.52, patch_)); c = mix(c, uHigh, smoothstep(0.52, 0.76, patch_ + clamp(h, 0.0, 6.0) * 0.02));
         c *= mix(0.62, 1.30, so.r) * mix(0.86, 1.12, mb.g); float rough = mix(0.98, 0.84, so.a * 0.5); vec3 nd = nSoil * 0.85;
         // pebbles stand out from the soil
         c = mix(c, uRock * (0.7 + 0.9 * so.r), smoothstep(0.62, 0.8, so.a) * 0.55);
+        c *= 1.0 + clamp(pit.x, -0.7, 0.5) * 0.45; c = mix(c, uHigh * 1.45, clamp(pit.y, 0.0, 1.0) * 0.55);
         float grassy = 0.0;
         if (uGrassy > 0.0) {
           vec4 gr = two(tGrass, 0.31, 1.0, nTop); float dry = smoothstep(0.50, 0.72, ma.b + (mb.b - 0.5) * 0.3);
@@ -167,7 +186,7 @@ class Ground {
         c = mix(c, vec3(0.20, 0.10, 0.34) * mix(0.55, 1.6, rk.r), dw.w * 0.80); rough = mix(rough, 0.36, dw.w * 0.7); nd = mix(nd, nRock, clamp(dw.x + dw.y + dw.z + dw.w, 0.0, 1.0) * 0.7);
         // snow and polar frost
         float sn = max(smoothstep(uSnow.x, uSnow.x + 1.6, h + (mb.r - 0.5) * 3.0 + (so.r - 0.5)), smoothstep(uSnow.y, uSnow.y + 0.07, lat + (ma.r - 0.5) * 0.16 + (mb.r - 0.5) * 0.06)) * (1.0 - smoothstep(0.16, 0.34, slope)); c = mix(c, vec3(0.80, 0.86, 0.93) * mix(0.9, 1.05, so.r), sn); nd *= 1.0 - sn * 0.7; rough = mix(rough, 0.55, sn);
-        float fade = 1.0 / (1.0 + px * px * 9.0); nd *= mix(0.25, 1.0, fade);
+        float fade = 1.0 / (1.0 + px * px * 9.0); nd = nd * mix(uPock > 0.0 ? 0.0 : 0.25, 1.0, fade) + nPit * 0.85 * uPock * (1.0 - steep * 0.6);
         lbNw = normalize(gn + (nd - gn * dot(nd, gn))); lbR = rough; lbE = vec3(0.0);
         c *= mix(1.0, 0.72 + 0.28 * so.r, fade);
         if (uGrid > 0.001) {

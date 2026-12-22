@@ -227,3 +227,12 @@ select, input[type="text"] { background: var(--panel2); border: 1px solid var(--
 #loading p { color: var(--dim); }
 #loading .bar { width: min(420px, 70vw); height: 4px; margin: 0; }
 #loadbar { display: block; height: 100%; width: 0; background: var(--sun); }
+
+/* graphics settings: to one side, so that the change shows behind the page */
+#modal:has(> #modal-box.gfx) { background: none; justify-content: flex-end; }
+#modal-box.gfx { width: min(620px, 100vw); height: 100vh; max-height: none; border-radius: 0; border-width: 0 0 0 1px; }
+#modal-box.gfx > .opt { gap: 4px 12px; margin-top: 12px; }
+#modal-box.gfx > .opt > .dim { flex: 1 1 100%; font-size: 12.5px; }
+#modal-box.gfx > h3 { margin-top: 24px; }
+#fps { position: absolute; right: 12px; top: 58px; padding: 2px 8px; background: rgba(10, 14, 23, 0.75); border-radius: 4px; font-variant-numeric: tabular-nums; pointer-events: none; }
+#fps.hidden { display: none; }

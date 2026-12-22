@@ -6,11 +6,16 @@
 // cam.u is the point looked at, cam.f the way that is up on the screen (a
 // direction along the ground), cam.d the distance and cam.p the tilt. The
 // direction is carried along as the camera moves, so the poles are nothing special.
+//
+// cam is where the player wants to look. What is drawn, this.eye, follows it
+// smoothly (js/gfx/camera.js). Moving the camera reckons with an even ball, not
+// with the hills, so that dragging and zooming are never thrown about by them.
 
 const ST_COLOR = { run: INK.good, noinput: INK.warn, blocked: INK.blue, nopower: INK.bad, wait: '#8a97b0', off: '#5b6780', idle: '#8a97b0', norecipe: INK.warn, worn: INK.warn };
 const FONT = '"DIN Alternate", Bahnschrift, "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif';
 const LINE_EDGE = [null, '#667aa6', '#8fc7ff', '#e0b8ff'];
-const FOV = 42, D_MIN = 5.5, P_MAX = 1.5;
+let FOV = 42;
+const D_MIN = 5.5, P_MAX = 1.5;
 const rgba = (hex, a, k) => { const c = lin(hex); k = k || 1; return [c.r * k, c.g * k, c.b * k, a]; };
 
 class MapView {
@@ -21,7 +26,7 @@ class MapView {
     this.paint = null; this.tan = Math.tan(FOV * Math.PI / 360);
   }
   // pixels a tile covers at the middle of the screen
-  get ppt() { return this.ch / (2 * this.tan * this.cam.d); }
+  get ppt() { return this.ch / (2 * this.tan * (this.now ? this.now.dist : this.cam.d)); }
 
   resize() {
     const r = this.canvas.parentElement.getBoundingClientRect(); this.dpr = Math.min(2, window.devicePixelRatio || 1); this.cw = r.width || 800; this.ch = r.height || 600; this.canvas.width = Math.round(this.cw * this.dpr); this.canvas.height = Math.round(this.ch * this.dpr);
@@ -31,18 +36,26 @@ class MapView {
   setMap(map) {
     if (this.map) this.cams[this.map.id] = JSON.parse(JSON.stringify(this.cam)); this.map = map; this.goal = null; const c = this.cams[map.id];
     if (c) this.cam = JSON.parse(JSON.stringify(c)); else { const u = map.grid.unit(map.landing.x + 0.5, map.landing.y + 0.5); this.cam = { u, f: MapView.north(u), d: 34, p: 0.72 }; }
-    this.site = null; this.stage.hurry = true; this.sel.clear(); this.selSeg = null; this.selLink = null; this.fx.length = 0; if (this.stage.worlds.get(map.def.body)) this.stage.worlds.get(map.def.body).puffs.clear();
+    this.eye = null; this.passage = null; this.now = null; this.site = null; this.stage.hurry = true; this.sel.clear(); this.selSeg = null; this.selLink = null; this.fx.length = 0; if (this.stage.worlds.get(map.def.body)) this.stage.worlds.get(map.def.body).puffs.clear();
   }
   static north(u) { const n = Math.abs(u[1]) > 0.999 ? [0, 0, -1] : [0, 1, 0]; return U3.norm(U3.sub(n, U3.mul(u, U3.dot(n, u)))); }
 
   // ---------------- the camera ----------------
   heightAt(u) { const m = this.map; return m.def.space || m.def.gas ? 0 : Math.max(0, m.land.height(u)); }
-  tilt(d) { const R = this.map.R; return this.cam.p * (1 - U.smooth((d - R * 0.7) / (R * 1.5))); }
-  pose(c) {
-    c = c || this.cam; const R = this.map.R; if (this.hu !== c.u) { this.hu = c.u; this.h0 = this.heightAt(c.u); } const h = this.h0, T = U3.mul(c.u, R + h), p = this.tilt(c.d), cp = Math.cos(p), sp = Math.sin(p), b = U3.norm([0, 1, 2].map((i) => c.u[i] * cp - c.f[i] * sp)); let e = [0, 1, 2].map((i) => T[i] + b[i] * c.d);
-    // stay above the hills
-    const l = Math.hypot(...e), g = R + this.heightAt(U3.mul(e, 1 / l)) + 1.3; if (l < g) e = U3.mul(e, g / l); const back = U3.norm(U3.sub(e, T)), right = U3.norm(U3.cross(c.f, back)), up = U3.cross(back, right); return { p: e, r: right, u: up, b: back, at: T, dist: c.d };
+  tilt(d, p) { const R = this.map.R; return p * (1 - U.smooth((d - R * 0.7) / (R * 1.5))); }
+  // a camera h above the even ball, as a place and three directions
+  frame(c, h) {
+    const T = U3.mul(c.u, this.map.R + h), p = this.tilt(c.d, c.p), cp = Math.cos(p), sp = Math.sin(p), b = U3.norm([0, 1, 2].map((i) => c.u[i] * cp - c.f[i] * sp)), r = U3.norm(U3.cross(c.f, b));
+    return { p: [0, 1, 2].map((i) => T[i] + b[i] * c.d), r, u: U3.cross(b, r), b, at: T, dist: c.d };
   }
+  follow() { if (!this.eye) { this.eye = new Follow(this.cam, this.heightAt(this.cam.u)); this.h0 = this.eye.h; this.clearHills(1); } return this.eye; }
+  // keep above the hills, looking a little way ahead
+  clearHills(dt) {
+    const e = this.eye, c = this.frame(e.see(), e.h), l = Math.hypot(...c.p), n = U3.mul(c.p, 1 / l), k = Math.max(1, e.see().d * 0.05) / this.map.R, alt = l - this.map.R; if (alt > 40) { e.clear(0, 0, dt); return; }
+    let top = this.heightAt(n); const here = top; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0, -2]]) top = Math.max(top, this.heightAt(U3.norm([0, 1, 2].map((i) => n[i] + (c.r[i] * x - c.b[i] * y) * k)))); e.clear(top + 1.3 - alt, here + 0.5 - alt, dt);
+  }
+  pose() { const e = this.follow(), c = this.frame(e.see(), e.h); if (e.lift) { const q = U3.mul(U3.norm(c.p), e.lift); c.p = U3.add(c.p, q); c.at = U3.add(c.at, q); } return this.passage ? this.passage.to(c) : c; }
+  glideOn(dt) { this.glide(dt); const e = this.follow(); e.step(this.cam, dt, (u) => this.heightAt(u), this.map.R); this.h0 = e.h; this.clearHills(dt); if (this.passage && !this.passage.step(dt)) this.passage = null; this.now = null; }
   ray(sx, sy) { const c = this.now || (this.now = this.pose()), x = (sx / this.cw * 2 - 1) * this.tan * this.cw / this.ch, y = (1 - sy / this.ch * 2) * this.tan; return [c.p, U3.norm([0, 1, 2].map((i) => c.r[i] * x + c.u[i] * y - c.b[i]))]; }
   static sphere(o, d, r) { const b = U3.dot(o, d), c = U3.dot(o, o) - r * r, h = b * b - c; if (h < 0) return -1; const s = Math.sqrt(h), t = -b - s; return t > 0 ? t : -b + s; }
   // the point on the ground under a point on the screen, or null
@@ -63,20 +76,26 @@ class MapView {
 
   // turn the world so that the ground at a comes to b
   carry(a, b) { const c = this.cam, ax = U3.cross(a, b), s = Math.hypot(...ax); if (s < 1e-9) return; const k = U3.mul(ax, 1 / s), t = Math.atan2(s, U3.dot(a, b)), co = Math.cos(t), si = Math.sin(t), rot = (v) => { const w = U3.cross(k, v), d = U3.dot(k, v); return [0, 1, 2].map((i) => v[i] * co + w[i] * si + k[i] * d * (1 - co)); }; c.u = U3.norm(rot(c.u)); c.f = rot(c.f); c.f = U3.norm(U3.sub(c.f, U3.mul(c.u, U3.dot(c.f, c.u)))); this.now = null; }
-  // hold the ground under the cursor
-  drag(x0, y0, x1, y1) { const a = this.groundAt(x0, y0), b = this.groundAt(x1, y1); if (a && b) this.carry(b, a); else this.pan(x1 - x0, y1 - y0); this.goal = null; }
+  // where a point on the screen meets the even ball, for the camera that is wanted
+  shell(sx, sy) { const h = this.follow().h, c = this.frame(this.cam, h), x = (sx / this.cw * 2 - 1) * this.tan * this.cw / this.ch, y = (1 - sy / this.ch * 2) * this.tan, d = U3.norm([0, 1, 2].map((i) => c.r[i] * x + c.u[i] * y - c.b[i])), t = MapView.sphere(c.p, d, this.map.R + h); return t > 0 ? U3.norm(U3.add(c.p, U3.mul(d, t))) : null; }
+  // move the middle of the view as the ground at a goes to b, at most a given angle, without turning the view
+  shift(a, b, most) { const ax = U3.cross(a, b), s = Math.hypot(...ax); if (s < 1e-12) return; const t = Math.min(most, Math.atan2(s, U3.dot(a, b))), k = U3.mul(ax, 1 / s), u = this.cam.u, w = U3.cross(k, u), d = U3.dot(k, u), co = Math.cos(t), si = Math.sin(t); this.carry(u, U3.norm([0, 1, 2].map((i) => u[i] * co + w[i] * si + k[i] * d * (1 - co)))); }
+  // hold the ground under the cursor, but near the horizon do not race
+  drag(x0, y0, x1, y1) { const a = this.shell(x0, y0), b = this.shell(x1, y1); if (a && b) this.shift(b, a, 2.5 * Math.hypot(x1 - x0, y1 - y0) * this.perPixel()); else this.pan((x1 - x0) * 1.5, (y1 - y0) * 1.5); this.goal = null; }
+  // angle along the ground that one pixel covers at the middle of the screen
+  perPixel() { return 2 * this.tan * this.cam.d / this.ch / this.map.R; }
   // slide by pixels
-  pan(dx, dy) { const c = this.cam, k = 2 * this.tan * c.d / this.ch / this.map.R, r = U3.cross(c.f, c.u), v = U3.norm([0, 1, 2].map((i) => c.u[i] - r[i] * dx * k + c.f[i] * dy * k)); this.carry(c.u, v); this.goal = null; }
-  orbit(dx, dy) { const c = this.cam, a = dx * 0.0055, r = U3.cross(c.f, c.u), co = Math.cos(a), s = Math.sin(a); c.f = U3.norm([0, 1, 2].map((i) => c.f[i] * co + r[i] * s)); c.p = U.clamp(c.p - dy * 0.0045, 0, P_MAX); this.now = null; }
-  zoomAt(sx, sy, f) { const a = this.groundAt(sx, sy), c = this.cam; this.goal = null; c.d = U.clamp(c.d / f, D_MIN, this.far()); this.now = null; if (a && f > 1 || a && c.d < this.map.R) { const b = this.groundAt(sx, sy); if (b && this.map.grid.dist(a, b) < c.d * 1.5) this.carry(b, a); } this.wheelD = 0; }
+  pan(dx, dy) { const c = this.cam, k = this.perPixel(), r = U3.cross(c.f, c.u), v = U3.norm([0, 1, 2].map((i) => c.u[i] - r[i] * dx * k + c.f[i] * dy * k)); this.carry(c.u, v); this.goal = null; }
+  orbit(dx, dy) { const c = this.cam, a = dx * 0.0055 * CAMERA.turn, r = U3.cross(c.f, c.u), co = Math.cos(a), s = Math.sin(a); c.f = U3.norm([0, 1, 2].map((i) => c.f[i] * co + r[i] * s)); c.p = U.clamp(c.p - dy * 0.0045 * CAMERA.turn, 0, P_MAX); this.now = null; }
+  zoomAt(sx, sy, f) { const a = this.shell(sx, sy), c = this.cam, d = c.d; this.goal = null; c.d = U.clamp(c.d / f, D_MIN, this.far()); this.now = null; const b = a && (f > 1 || c.d < this.map.R) ? this.shell(sx, sy) : null; if (b) this.shift(b, a, 1.6 * Math.abs(c.d - d) / this.map.R); }
   // past this distance the view opens out to the whole system
   far() { return this.map.R * 2.6; }
   // glide to a place; now: jump
-  look(u, d, now) { const c = this.cam; if (now) { this.carry(c.u, u); if (d) c.d = d; this.goal = null; return; } this.goal = { u, d: d || c.d }; }
+  look(u, d, now) { const c = this.cam; if (now) { this.carry(c.u, u); if (d) c.d = d; this.goal = null; this.eye = null; return; } this.goal = { u, d: d || c.d }; }
   lookAt(e, d, now) { this.look(e.u || this.map.middle(e), d, now); }
   northUp() { this.goal = { u: this.cam.u, d: this.cam.d, f: MapView.north(this.cam.u) }; }
   glide(dt) {
-    const g = this.goal, c = this.cam; if (!g) return; const k = 1 - Math.exp(-dt * 5.5), v = U3.norm([0, 1, 2].map((i) => c.u[i] + (g.u[i] - c.u[i]) * k)); if (U3.dot(c.u, g.u) > -0.95) this.carry(c.u, v); else this.carry(c.u, g.u); c.d = Math.exp(U.lerp(Math.log(c.d), Math.log(g.d), k)); if (g.f) { const f = U3.add(U3.mul(c.f, 1 - k), U3.mul(g.f, k)); c.f = U3.norm(U3.sub(f, U3.mul(c.u, U3.dot(f, c.u)))); } this.now = null;
+    const g = this.goal, c = this.cam; if (!g) return; const k = 1 - Math.exp(-dt * 5.5), v = U3.norm([0, 1, 2].map((i) => c.u[i] + (g.u[i] - c.u[i]) * k)); if (U3.dot(c.u, g.u) > -0.95) this.carry(c.u, v); else { const s = U3.cross(c.f, c.u); this.carry(c.u, U3.norm([0, 1, 2].map((i) => c.u[i] + s[i] * k))); } c.d = Math.exp(U.lerp(Math.log(c.d), Math.log(g.d), k)); if (g.f) { const f = U3.add(U3.mul(c.f, 1 - k), U3.mul(g.f, k)); c.f = U3.norm(U3.sub(f, U3.mul(c.u, U3.dot(f, c.u)))); } this.now = null;
     if (U3.dot(c.u, g.u) > 1 - 1e-9 && Math.abs(c.d / g.d - 1) < 0.003 && (!g.f || U3.dot(c.f, g.f) > 0.99999)) this.goal = null;
   }
 
@@ -88,7 +107,7 @@ class MapView {
   still() { return Cosmos.still; }
 
   draw(dt, alpha) {
-    const m = this.map, st = this.stage; this.t += dt; this.alpha = alpha; this.now = null; this.glide(dt); const c = this.now = this.pose(); st.resize(this.cw, this.ch, window.devicePixelRatio || 1); this.stage.cam.fov = FOV;
+    const m = this.map, st = this.stage; this.t += dt; this.alpha = alpha; this.glideOn(dt); const c = this.now = this.pose(); st.resize(this.cw, this.ch, window.devicePixelRatio || 1); this.stage.cam.fov = FOV;
     const w = st.world(m.def.body, this.sim), site = this.site = w.site(this, m); if (!this.paint || this.paint.view !== site) { if (this.paint) for (const p of [this.paint, this.base]) p.mesh.parent && p.mesh.parent.remove(p.mesh); this.paint = new Paint(site, 0.13); this.base = new Paint(site, 0.09); this.baseKey = ''; }
     this.paint.clear(); const ghosts = this.marksOn(this.paint, dt); this.standing(dt);
     if (w.ground && w.ground.u) { const t = this.tool, on = t && t.kind !== 'land' && !m.def.space ? 1 : t && t.kind === 'land' ? 0.7 : 0; w.ground.u.uGrid.value = U.lerp(w.ground.u.uGrid.value, c.dist < 260 ? on : 0, Math.min(1, dt * 9)); const a = this.mouse.inside && this.groundAt(this.mouse.x, this.mouse.y); if (a) w.ground.u.uGridAt.value.set(...a); w.ground.u.uGridR.value = U.clamp(c.dist * 0.8, 14, 90); }
@@ -97,7 +116,7 @@ class MapView {
   }
   sky() { return this.sim ? this.sim.time * 1 + this.alpha * TICK : 0; }
   // eyes get used to the dark
-  exposure(dt) { const s = this.stage.sunNow, m = this.map; let e = 1; if (s && m.def.kind !== 'sun') { const d = U3.dot(this.cam.u, s); e = U.lerp(2.3, 1.0, U.smooth((d + 0.2) / 0.5)); } else if (m.def.kind === 'sun') e = 0.82; this.ex = U.lerp(this.ex || e, e, Math.min(1, dt * 1.5)); return this.ex; }
+  exposure(dt) { const s = this.stage.sunNow, m = this.map; let e = 1; if (s && m.def.kind !== 'sun') { const d = U3.dot(U3.norm(this.now ? this.now.at : this.cam.u), s); e = U.lerp(2.3, 1.0, U.smooth((d + 0.2) / 0.5)); } else if (m.def.kind === 'sun') e = 0.82; this.ex = U.lerp(this.ex || e, e, Math.min(1, dt * 1.5)); return this.ex; }
   starK(c) { const l = LOOK[this.map.def.body]; if (!l || !l.air || !this.stage.sunNow) return 1; const h = Math.hypot(...c.p) - this.map.R, s = U3.dot(U3.norm(c.p), this.stage.sunNow); return U.lerp(1, U.clamp(h / 200, 0.12, 1), U.smooth((s + 0.1) / 0.3) * (l.airK || 1)); }
 
   // ---------------- marks on the ground ----------------

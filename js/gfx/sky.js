@@ -99,7 +99,7 @@ const Air = {
     m.frustumCulled = false; return m;
   },
   clouds(R) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(R * 1.062, 160, 80), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uSunL: { value: new THREE.Vector3(0, 0, 1) }, uTime: { value: 0 }, uFade: { value: 1 }, uEyeC: { value: new THREE.Vector3() }, tNoise: { value: Tex.get('noise') }, uR: { value: R } },
+    const m = new THREE.Mesh(new THREE.SphereGeometry(R * 1.062, 160, 80), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uSunL: { value: new THREE.Vector3(0, 0, 1) }, uTime: { value: 0 }, uFade: { value: 1 }, uEyeC: { value: new THREE.Vector3() }, tNoise: Mat.u.tNoise, uR: { value: R } },
       vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 vP; uniform vec3 uSunL; uniform float uTime, uFade, uR; uniform vec3 uEyeC; uniform sampler2D tNoise;
         float n3(vec3 p) { vec3 a = abs(normalize(vP)); a = pow(a, vec3(6.0)); a /= a.x + a.y + a.z; return texture2D(tNoise, p.zy).r * a.x + texture2D(tNoise, p.xz).r * a.y + texture2D(tNoise, p.xy).r * a.z; }
@@ -137,7 +137,7 @@ class FarWorld {
 // light coming from all around, baked from a small painted sky
 class Around {
   constructor(renderer) {
-    this.pm = new THREE.PMREMGenerator(renderer); this.scene = new THREE.Scene(); this.key = '';
+    this.pm = new THREE.PMREMGenerator(renderer); this.scene = new THREE.Scene(); this.kept = new Map(); this.ids = new Map();
     this.u = { uE: { value: 0.5 }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uDsk: { value: new THREE.Color() }, uAirK: { value: 0 }, uBelow: { value: 0 } };
     this.scene.add(new THREE.Mesh(new THREE.SphereGeometry(20, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: this.u, vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 vP; uniform float uE, uAirK, uBelow; uniform vec3 uZen, uHor, uGnd, uDsk; ${FS_NOISE}
@@ -147,12 +147,16 @@ class Around {
           if (uBelow > 0.5) c = mix(vec3(2.6, 1.25, 0.42) * (0.7 + 0.6 * vn(d * 7.0)), vec3(0.10, 0.075, 0.07), smoothstep(-0.28, 0.12, u)) + vec3(0.9, 0.62, 0.4) * pow(max(0.0, u), 3.0) * 0.5;
           gl_FragColor = vec4(c, 1.0); }` })));
   }
-  // elev: sine of the Sun's height
-  update(look, elev, below) {
-    const k = [look === this.look, Math.round(elev * 26), below].join(); if (k === this.key && this.tex) return this.tex;
-    const now = performance.now(); if (this.tex && look === this.look && now - (this.at || 0) < 900) return this.tex; this.at = now; this.key = [true, Math.round(elev * 26), below].join(); this.look = look;
+  // elev: sine of the Sun's height. Each sky is painted once and kept: painting
+  // them again and again made the picture stop for a moment while moving
+  update(look, elev, below, now) {
+    elev = U.clamp(elev, -0.3, 1); if (!this.ids.has(look)) this.ids.set(look, this.ids.size); const step = Math.round(elev * 40), key = this.ids.get(look) + ',' + step + ',' + !!below; let e = this.kept.get(key);
+    if (!e) { const t = performance.now(); if (!now && this.of === look && this.tex && t - (this.at || 0) < 120) return this.tex; this.at = t; e = this.paint(look, step / 40, below); }
+    this.kept.delete(key); this.kept.set(key, e); if (this.kept.size > 60) { const [k, o] = this.kept.entries().next().value; this.kept.delete(k); o.dispose(); } this.of = look; return this.tex = e.texture;
+  }
+  paint(look, elev, below) {
     const s = look && look.sky; this.u.uE.value = elev; this.u.uAirK.value = s ? (look.airK || 1) : 0; if (s) { this.u.uZen.value.set(s[0]); this.u.uHor.value.set(s[1]); } this.u.uDsk.value.set((look && look.dusk) || '#ff8040'); this.u.uGnd.value.set((look && (look.mid || look.dust)) || '#555555'); this.u.uBelow.value = below ? 1 : 0;
-    const old = this.rt; this.rt = this.pm.fromScene(this.scene, 0.02, 0.1, 100, { size: 128 }); this.tex = this.rt.texture; if (old) old.dispose(); return this.tex;
+    return this.pm.fromScene(this.scene, 0.02, 0.1, 100, { size: 128 });
   }
   // from map directions to the painted sky's: up is y, the Sun stands over z
   static frame(m3, up, sun) { let z = U3.sub(sun, U3.mul(up, U3.dot(up, sun))); if (Math.hypot(...z) < 1e-3) z = Math.abs(up[1]) < 0.9 ? U3.cross(up, [0, 1, 0]) : [1, 0, 0]; z = U3.norm(z); const x = U3.cross(up, z); m3.set(x[0], x[1], x[2], up[0], up[1], up[2], z[0], z[1], z[2]); return m3; }
