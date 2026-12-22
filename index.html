@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Long Burn</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="stage">
+    <canvas id="canvas" tabindex="0" aria-label="Factory map"></canvas>
+    <header id="top" class="panel"></header>
+    <section id="goods" class="panel" aria-label="Goods in the hub"></section>
+    <section id="side" class="panel" aria-label="Details"></section>
+    <footer id="build" class="panel" aria-label="Build"></footer>
+    <div id="hint"></div>
+    <div id="toasts" role="status"></div>
+    <div id="tip"></div>
+  </main>
+  <div id="modal" class="hidden"><div id="modal-box"></div></div>
+
+  <script src="js/util.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/belts.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/transport.js"></script>
+  <script src="js/blueprint.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/sfx.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

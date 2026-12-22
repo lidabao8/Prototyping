@@ -1,0 +1,80 @@
+'use strict';
+// A small scripted player used by the tests. Runs inside the game's context.
+const Bot = {
+  // nearest free spot to x, y with a one-tile margin for lines
+  spot(m, type, x, y, gap) {
+    const [w, h] = m.size(type, 0), g = gap === undefined ? 1 : gap;
+    for (let r = 0; r < 60; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+      const px = Math.round(x) + i, py = Math.round(y) + j;
+      if (m.blocked(type, px, py, 0)) continue;
+      let ok = true;
+      for (let b = py - g; b < py + h + g && ok; b++) for (let a = px - g; a < px + w + g; a++) if (!m.inb(a, b) || m.occ[m.ix(a, b)]) { ok = false; break; }
+      if (ok) return [px, py];
+    }
+    return null;
+  },
+  put(s, map, type, x, y, opt) {
+    const m = s.maps[map], p = this.spot(m, type, x, y, opt && opt.gap);
+    if (!p) throw new Error('no room for ' + type);
+    const e = s.place(map, type, p[0], p[1], 0, opt);
+    if (e.err) throw new Error(type + ': ' + e.err);
+    return e;
+  },
+  // best nearby deposit spot for an extractor
+  dig(s, map, item, type, x, y) {
+    const m = s.maps[map];
+    x = x === undefined ? m.landing.x : x; y = y === undefined ? m.landing.y : y;
+    let best = null, bs = -1e9;
+    for (let j = 2; j < m.h - 5; j++) for (let i = 2; i < m.w - 5; i++) {
+      if (m.dep[m.ix(i + 1, j + 1)] !== ITEM_IX[item] + 1) continue;
+      const d = U.dist(i, j, x, y);
+      if (d > 220 || -d < bs - 40) continue;
+      if (m.blocked(type, i, j, 0)) continue;
+      const yv = m.yieldAt(type, i, j, 0);
+      const sc = yv.item === item ? Math.min(1.4, yv.factor) * 25 - d : -1e9;
+      if (sc > bs) { bs = sc; best = [i, j]; }
+    }
+    if (!best) throw new Error('no ' + item);
+    return s.place(map, type, best[0], best[1], 0);
+  },
+  join(s, map, a, b, opt) {
+    const r = s.connect(map, a.id ? { m: a.id } : a, b.id ? { m: b.id } : b, opt);
+    if (r.err) throw new Error(`${a.type || 'tile'} to ${b.type || 'tile'}: ${r.err}`);
+    return r.seg;
+  },
+  // a chain of pylons so that a building has power
+  wire(s, map, e) {
+    const m = s.maps[map], cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+    for (let guard = 0; guard < 40; guard++) {
+      if (Network.poweredAt(m, e.x, e.y, e.w, e.h)) return;
+      let q = null, bd = 1e9;
+      for (const p of m.ents.values()) if (p.d.reach) { const d = U.dist(p.x + p.w / 2, p.y + p.h / 2, cx, cy); if (d < bd) { bd = d; q = p; } }
+      const step = Math.min(bd, q.type === 'hub' ? 13 : 15), px = q.x + q.w / 2, py = q.y + q.h / 2;
+      this.put(s, map, 'pylon', px + (cx - px) / bd * step, py + (cy - py) / bd * step, { gap: 0 });
+    }
+    throw new Error('cannot wire ' + e.type);
+  },
+  // every good that exists anywhere, for conservation checks
+  census(s) {
+    const c = {};
+    const add = (k, n) => { c[k] = (c[k] || 0) + n; };
+    const addAll = (o, m) => { if (o) for (const k of Object.keys(o)) add(k, o[k] * (m || 1)); };
+    for (const m of s.mapList) {
+      addAll(m.stock);
+      for (const e of m.ents.values()) {
+        addAll(e.inb, e.mult); addAll(e.outb, e.mult); addAll(e.transit, e.mult); addAll(e.paid); addAll(e.upPaid);
+        if (e.slots) for (const q of e.slots) add(q.item, q.n * e.mult);
+      }
+      for (const g of m.segs.values()) {
+        for (const [, t, n] of g.items()) add(ITEM_KEYS[t], n * (g.mult || 1));
+        const k = g.cost(), f = g.built ? 1 : g.paid;
+        for (const i of Object.keys(k)) add(i, k[i] * f * (g.mult || 1));
+      }
+    }
+    for (const l of s.links.values()) { addAll(l.paid); for (const v of l.veh) addAll(v.cargo); }
+    for (const f of s.flights) if (f.q) add(f.item, f.q);
+    if (s.research) addAll(s.research.paid);
+    return c;
+  },
+};

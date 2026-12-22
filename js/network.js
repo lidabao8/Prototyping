@@ -1,0 +1,142 @@
+'use strict';
+
+// Power and heat. Networks are only worked out again when something is built or
+// removed; every step just adds up supply and demand.
+
+const HEAT_CELL = 16;
+
+const Network = {
+  rebuild(sim, map) {
+    map.dirtyNets = false;
+    const list = map.list = [...map.ents.values()].filter(e => e.built);
+    const poles = list.filter(e => e.d.reach);
+    const parent = poles.map((_, i) => i);
+    const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[Math.max(a, b)] = Math.min(a, b); };
+    // bucket the poles so large bases stay quick
+    const S = 24, grid = new Map(), key = (x, y) => x * 4096 + y;
+    poles.forEach((p, i) => {
+      const k = key(Math.floor((p.x + p.w / 2) / S), Math.floor((p.y + p.h / 2) / S));
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(i);
+    });
+    const near = (x, y, r, fn) => {
+      const x0 = Math.floor((x - r) / S), x1 = Math.floor((x + r) / S), y0 = Math.floor((y - r) / S), y1 = Math.floor((y + r) / S);
+      for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const g = grid.get(key(i, j)); if (g) for (const p of g) fn(p); }
+    };
+    map.wires = [];
+    const maxLink = 46;
+    poles.forEach((p, i) => {
+      const px = p.x + p.w / 2, py = p.y + p.h / 2;
+      near(px, py, maxLink, (j) => {
+        if (j <= i) return;
+        const q = poles[j], d = U.dist(px, py, q.x + q.w / 2, q.y + q.h / 2);
+        if (d <= Math.max(p.d.link || p.d.reach, q.d.link || q.d.reach)) { map.wires.push([p, q, d]); }
+      });
+    });
+    // join along the shortest spans first so the drawn wires form a tidy tree
+    map.wires.sort((a, b) => a[2] - b[2]);
+    const at = new Map(poles.map((p, i) => [p, i]));
+    map.wires = map.wires.filter(([p, q]) => {
+      const a = at.get(p), b = at.get(q);
+      if (find(a) === find(b)) return false;
+      join(a, b);
+      return true;
+    });
+    // a building in reach of a pole belongs to its network, and joins networks that share it
+    const own = new Map();
+    for (const e of list) {
+      e.net = null;
+      if (!e.d.power && !e.d.powered) continue;
+      const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+      near(cx, cy, 24, (j) => {
+        const q = poles[j];
+        if (q !== e && !this.covers(q, e)) return;
+        if (own.has(e)) join(own.get(e), j); else own.set(e, j);
+      });
+    }
+    const nets = new Map();
+    const netOf = (i) => {
+      const r = find(i);
+      if (!nets.has(r)) nets.set(r, { id: nets.size, supply: 0, demand: 0, used: 0, sat: 1, ents: [], poles: [] });
+      return nets.get(r);
+    };
+    poles.forEach((p, i) => { const n = netOf(i); n.poles.push(p); p.poleNet = n; });
+    for (const [e, j] of own) { e.net = netOf(j); e.net.ents.push(e); }
+    map.nets = [...nets.values()];
+    this.heatSetup(sim, map);
+  },
+
+  // does pole q reach building footprint e?
+  covers(q, e) {
+    const cx = q.x + q.w / 2, cy = q.y + q.h / 2;
+    const dx = Math.max(e.x - cx, 0, cx - (e.x + e.w)), dy = Math.max(e.y - cy, 0, cy - (e.y + e.h));
+    return dx * dx + dy * dy <= q.d.reach * q.d.reach;
+  },
+
+  // would a building here have power? used by the build cursor
+  poweredAt(map, x, y, w, h) {
+    const e = { x, y, w, h };
+    for (const q of map.ents.values()) if (q.d.reach && this.covers(q, e)) return true;
+    return false;
+  },
+
+  tick(sim, map) {
+    if (map.dirtyNets) this.rebuild(sim, map);
+    for (const n of map.nets) {
+      let supply = 0, demand = 0;
+      for (const e of n.ents) {
+        const m = e.mult;
+        if (e.d.power < 0 || e.d.gen) {
+          e.out = sim.generation(e);
+          supply += e.out * m;
+        }
+        if (e.d.power > 0) demand += e.draw * m;
+      }
+      n.supply = supply; n.demand = demand;
+      n.sat = demand > supply ? supply / demand : 1;
+      n.used = supply > 0 ? Math.min(1, demand / supply) : 0;
+    }
+  },
+
+  // ---------------- heat ----------------
+  heatSetup(sim, map) {
+    const c = Math.ceil(map.w / HEAT_CELL);
+    map.hc = c;
+    if (!map.heat) { map.heat = new Float64Array(c * c); map.cool = new Float64Array(c * c); }
+    map.rads = map.list.filter(e => e.d.radiate);
+    for (const r of map.rads) {
+      r.cells = [];
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, R = r.d.range;
+      for (let j = Math.floor((cy - R) / HEAT_CELL); j <= (cy + R) / HEAT_CELL; j++) for (let i = Math.floor((cx - R) / HEAT_CELL); i <= (cx + R) / HEAT_CELL; i++) {
+        if (i >= 0 && j >= 0 && i < c && j < c) r.cells.push(j * c + i);
+      }
+    }
+    for (const e of map.list) e.cell = Math.floor((e.y + e.h / 2) / HEAT_CELL) * c + Math.floor((e.x + e.w / 2) / HEAT_CELL);
+  },
+
+  // Heat is judged on what the area would give off at full speed, so a hot area
+  // settles at one steady speed instead of flickering.
+  heatTick(sim, map) {
+    const base = map.def.cool;
+    if (!base || base === Infinity) { map.hot = 0; return; }
+    const H = map.heat, C = map.cool;
+    H.fill(0); C.fill(base);
+    for (const e of map.list) if (e.d.power > 0) H[e.cell] += e.draw * (e.d.heat === undefined ? 1 : e.d.heat) * e.mult;
+    for (const r of map.rads) {
+      const cap = r.d.radiate * TIERS[r.tier].rate * r.mult;
+      let need = 0;
+      for (const k of r.cells) need += Math.max(0, H[k] - C[k]);
+      r.load = cap ? Math.min(1, need / cap) : 0;
+      if (need <= 0) { for (const k of r.cells) C[k] += cap / r.cells.length; continue; }
+      for (const k of r.cells) C[k] += cap * Math.max(0, H[k] - C[k]) / need;
+    }
+    let hot = 0;
+    for (const e of map.list) {
+      const t = H[e.cell] / C[e.cell];
+      e.cooling = t > 1 ? 1 / t : 1;
+      if (t > hot) hot = t;
+    }
+    map.hot = hot;
+  },
+};

@@ -3,7 +3,27 @@
 Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before starting work. It is the approved design. `docs/physics.md` has the numbers for the star engine.
 
 ## Status
-No game code exists yet. Start with milestone 1 in `PLAN.md` section 10: one Moon map with placement, belts, power, about eight recipes, a lab, stations and trains. It is the fun test for the whole project, so get it feeling good before milestone 2. Update this section as milestones land.
+- Milestone 1 (factory feel, Moon map): done.
+
+Next: milestone 2 in `PLAN.md` section 10. Update this section as milestones land.
+
+## Where things are
+| File | Holds |
+|---|---|
+| `js/data.js` | Every number and piece of content |
+| `js/world.js` | `GameMap`: terrain, deposits, placement, line routing |
+| `js/belts.js` | `Seg` (one stretch of belt or pipe) and `Belts` (junctions, flow) |
+| `js/network.js` | Power networks and heat |
+| `js/transport.js` | Stations, drones, trains: goods go to the nearest station that wants them |
+| `js/blueprint.js` | Descriptions of buildings and lines, used by copy, undo and saves |
+| `js/sim.js` | `Sim`: the whole state and the 10-per-second step |
+| `js/art.js`, `js/render.js` | All pictures; `MapView` draws a map |
+| `js/ui.js`, `js/main.js` | Panels; tools, input, frame loop |
+
+Things worth knowing:
+- Lines know what is wanted downstream (`seg.wants`) and what can arrive (`seg.carries`). Set `map.dirtyFlows` after changing a recipe or slot, `map.dirtyBelts` after changing lines, `map.dirtyNets` after building.
+- Everything placed starts as a plan in `map.queue` and is paid for from `map.stock`. Refunds are exact; tests check that no goods appear or vanish.
+- `test/bot.js` is a small scripted player for tests. Built-ins such as `Math` are slow inside `vm` contexts, so time things outside them.
 
 ## What the owner asked for
 - A factory builder, not a civilization manager. No politics, factions, morale, population or "keeping people interested" mechanics. The player simply controls everything, and the game never says so.
@@ -26,6 +46,6 @@ The owner did not choose these, so they are assumptions that can change: browser
 
 ## Commands
 - `npm start`: serve on http://localhost:8461
-- `npm test`: Node's built-in test runner on `test/*.test.js`
+- `npm test`: Node's built-in test runner on `test/*.test.js` (Node 22 or newer)
 
 Verify gameplay changes in a real browser as well as with tests: check for console errors and use the feature.

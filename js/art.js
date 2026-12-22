@@ -1,0 +1,262 @@
+'use strict';
+
+// Every picture in the game is drawn here: goods, buildings, icons.
+// Buildings are drawn in tile units with a scale of u pixels per tile.
+
+const INK = {
+  plate: '#182033', plate2: '#212c45', edge: '#7f95bd', glow: '#a8c8ff', dark: '#0d1220',
+  hot: '#ffa552', sun: '#ffb347', good: '#5fe0a0', warn: '#ffd25e', bad: '#ff6b6b', blue: '#6fb1ff',
+};
+const CAT_COLOR = { extract: '#e0a26c', process: '#ff9d6b', make: '#8fc7ff', power: '#f2e27a', transport: '#8dffa8', support: '#c6b3ff', star: '#ff8a47', none: '#dfe7f3' };
+
+const Art = {
+  cache: new Map(),
+
+  canvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
+    return c;
+  },
+
+  // ---------------- goods ----------------
+  // small glyph with a soft glow, r = radius in px
+  item(ctx, key, x, y, r, glow) {
+    const it = ITEMS[key], c = it.color;
+    if (glow) {
+      const g = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.1);
+      g.addColorStop(0, U.rgba(c, 0.4)); g.addColorStop(1, U.rgba(c, 0));
+      ctx.fillStyle = g; ctx.fillRect(x - r * 2.1, y - r * 2.1, r * 4.2, r * 4.2);
+    }
+    ctx.fillStyle = c; ctx.strokeStyle = U.mix(c, '#ffffff', 0.45); ctx.lineWidth = Math.max(0.6, r * 0.18);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    switch (it.shape) {
+      case 'diamond': ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.8, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.8, y); ctx.closePath(); break;
+      case 'square': ctx.rect(x - r * 0.75, y - r * 0.75, r * 1.5, r * 1.5); break;
+      case 'bar': ctx.rect(x - r, y - r * 0.5, r * 2, r); break;
+      case 'drop': ctx.arc(x, y, r * 0.8, 0, 7); break;
+      case 'ring': ctx.arc(x, y, r * 0.85, 0, 7); ctx.moveTo(x + r * 0.35, y); ctx.arc(x, y, r * 0.35, 0, 7, true); break;
+      case 'gear':
+        for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, q = i % 2 ? r * 0.7 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+        ctx.closePath(); break;
+      default: ctx.moveTo(x - r, y + r * 0.2); ctx.lineTo(x - r * 0.4, y - r * 0.8); ctx.lineTo(x + r * 0.5, y - r * 0.7); ctx.lineTo(x + r, y + r * 0.1); ctx.lineTo(x + r * 0.3, y + r * 0.8); ctx.lineTo(x - r * 0.6, y + r * 0.8); ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke();
+  },
+
+  itemSprite(key, r) {
+    const id = 'i' + key + r;
+    let c = this.cache.get(id);
+    if (!c) {
+      const s = Math.ceil(r * 4.4);
+      c = this.canvas(s, s);
+      this.item(c.getContext('2d'), key, s / 2, s / 2, r, true);
+      this.cache.set(id, c);
+    }
+    return c;
+  },
+
+  // ---------------- drawing helpers ----------------
+  rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); },
+  circle(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); },
+  lines(g, a) { g.beginPath(); for (const s of a) { g.moveTo(s[0], s[1]); for (let i = 2; i < s.length; i += 2) g.lineTo(s[i], s[i + 1]); } g.stroke(); },
+  gear(g, x, y, r, n, a) {
+    g.beginPath();
+    for (let i = 0; i < n * 4; i++) { const t = a + (i / (n * 4)) * Math.PI * 2, q = i % 4 < 2 ? r : r * 0.78; g.lineTo(x + Math.cos(t) * q, y + Math.sin(t) * q); }
+    g.closePath();
+  },
+
+  // the shared base: a dark plate with a thin bright edge
+  plate(g, w, h, col, tier) {
+    const m = 0.08, r = 0.28;
+    g.fillStyle = 'rgba(0,0,0,0.35)'; this.rr(g, m + 0.06, m + 0.1, w - 2 * m, h - 2 * m, r); g.fill();
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, INK.plate2); gr.addColorStop(1, INK.plate);
+    g.fillStyle = gr; this.rr(g, m, m, w - 2 * m, h - 2 * m, r); g.fill();
+    g.strokeStyle = U.mix(col, '#5d6f94', 0.35); g.lineWidth = 0.07; g.stroke();
+    if (tier > 1) { g.strokeStyle = U.rgba(col, 0.55); g.lineWidth = 0.04; this.rr(g, m + 0.13, m + 0.13, w - 2 * m - 0.26, h - 2 * m - 0.26, r * 0.7); g.stroke(); }
+    for (let i = 1; i < tier; i++) { g.fillStyle = col; this.circle(g, w - 0.34 - (i - 1) * 0.24, 0.34, 0.075); g.fill(); }
+  },
+
+  // ---------------- buildings ----------------
+  // t: animation phase in turns, on: running. Static art has t = 0.
+  machine(g, type, w, h, tier, rot) {
+    const d = MACHINES[type], col = CAT_COLOR[d.cat] || INK.edge, cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const fn = this.kinds[d.art || type];
+    if (fn) fn.call(this, g, w, h, cx, cy, R, col, tier, rot || 0);
+    else { this.plate(g, w, h, col, tier); g.strokeStyle = col; g.lineWidth = 0.08; this.circle(g, cx, cy, R * 0.5); g.stroke(); }
+  },
+
+  kinds: {
+    hub(g, w, h, cx, cy, R, col, tier) {
+      g.strokeStyle = '#51618a'; g.lineWidth = 0.22;
+      Art.lines(g, [[0.5, 0.5, w - 0.5, h - 0.5], [w - 0.5, 0.5, 0.5, h - 0.5]]);
+      for (const [x, y] of [[0.5, 0.5], [w - 0.5, 0.5], [0.5, h - 0.5], [w - 0.5, h - 0.5]]) { g.fillStyle = INK.plate2; Art.circle(g, x, y, 0.38); g.fill(); g.strokeStyle = INK.edge; g.lineWidth = 0.07; g.stroke(); }
+      const gr = g.createRadialGradient(cx - 0.4, cy - 0.5, 0.2, cx, cy, R * 0.85);
+      gr.addColorStop(0, '#3a4a72'); gr.addColorStop(1, '#161d30');
+      g.fillStyle = gr; Art.circle(g, cx, cy, R * 0.82); g.fill();
+      g.strokeStyle = '#c9d8f5'; g.lineWidth = 0.09; g.stroke();
+      g.strokeStyle = '#6f83ad'; g.lineWidth = 0.05; Art.circle(g, cx, cy, R * 0.6); g.stroke();
+      g.strokeStyle = '#c9d8f5'; g.lineWidth = 0.13;
+      Art.lines(g, [[cx - 0.4, cy - 0.5, cx - 0.4, cy + 0.5], [cx + 0.4, cy - 0.5, cx + 0.4, cy + 0.5], [cx - 0.4, cy, cx + 0.4, cy]]);
+      for (let i = 1; i < tier; i++) { g.fillStyle = INK.good; Art.circle(g, cx - 0.2 + (i - 1) * 0.4, cy + 1.05, 0.1); g.fill(); }
+    },
+    mine(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.fillStyle = INK.dark; Art.circle(g, cx, cy, R * 0.72); g.fill();
+      g.strokeStyle = U.rgba(col, 0.6); g.lineWidth = 0.05; g.stroke();
+    },
+    drill(g, w, h, cx, cy, R, col, tier) { Art.kinds.mine(g, w, h, cx, cy, R, '#a9e4ff', tier); },
+    smelter(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.fillStyle = INK.dark; g.strokeStyle = col; g.lineWidth = 0.08;
+      g.beginPath(); g.moveTo(cx - 0.85, cy - 0.7); g.lineTo(cx + 0.85, cy - 0.7); g.lineTo(cx + 0.55, cy + 0.75); g.lineTo(cx - 0.55, cy + 0.75); g.closePath(); g.fill(); g.stroke();
+      const gr = g.createLinearGradient(0, cy - 0.3, 0, cy + 0.7); gr.addColorStop(0, '#ffcf8a'); gr.addColorStop(1, '#e2571f');
+      g.fillStyle = gr; g.beginPath(); g.moveTo(cx - 0.7, cy - 0.25); g.lineTo(cx + 0.7, cy - 0.25); g.lineTo(cx + 0.48, cy + 0.65); g.lineTo(cx - 0.48, cy + 0.65); g.closePath(); g.fill();
+    },
+    refinery(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.strokeStyle = col; g.lineWidth = 0.08; g.fillStyle = INK.dark;
+      Art.rr(g, cx - 0.95, cy - 0.85, 0.75, 1.7, 0.36); g.fill(); g.stroke();
+      Art.rr(g, cx + 0.2, cy - 0.45, 0.75, 1.3, 0.36); g.fill(); g.stroke();
+      Art.lines(g, [[cx - 0.2, cy + 0.4, cx + 0.2, cy + 0.4], [cx - 0.2, cy - 0.6, cx + 0.57, cy - 0.6, cx + 0.57, cy - 0.45]]);
+      g.fillStyle = '#a9e4ff'; Art.rr(g, cx - 0.82, cy + 0.05, 0.49, 0.66, 0.22); g.fill();
+      g.fillStyle = '#8dffa8'; Art.rr(g, cx + 0.33, cy + 0.15, 0.49, 0.56, 0.22); g.fill();
+    },
+    fabricator(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.fillStyle = INK.dark; Art.circle(g, cx, cy, R * 0.74); g.fill();
+    },
+    chipfab(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.strokeStyle = '#45e0a0'; g.lineWidth = 0.07;
+      const s = 0.72, a = [];
+      for (let i = -1; i <= 1; i++) { a.push([cx + i * 0.42, cy - s - 0.3, cx + i * 0.42, cy - s], [cx + i * 0.42, cy + s, cx + i * 0.42, cy + s + 0.3], [cx - s * 1.2 - 0.35, cy + i * 0.42, cx - s * 1.2, cy + i * 0.42], [cx + s * 1.2, cy + i * 0.42, cx + s * 1.2 + 0.35, cy + i * 0.42]); }
+      Art.lines(g, a);
+      g.fillStyle = INK.dark; Art.rr(g, cx - s * 1.2, cy - s, s * 2.4, s * 2, 0.14); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(69,224,160,0.25)'; Art.rr(g, cx - 0.42, cy - 0.34, 0.84, 0.68, 0.08); g.fill();
+    },
+    solar(g, w, h, cx, cy, R, col, tier) {
+      const m = 0.1;
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(m + 0.05, m + 0.1, w - 2 * m, h - 2 * m);
+      const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2b4c9b'); gr.addColorStop(0.5, '#1b2f6b'); gr.addColorStop(1, '#27479a');
+      g.fillStyle = gr; g.fillRect(m, m, w - 2 * m, h - 2 * m);
+      g.strokeStyle = 'rgba(160,196,255,0.35)'; g.lineWidth = 0.035;
+      const a = []; for (let i = 1; i < 6; i++) { const x = m + (w - 2 * m) * i / 6, y = m + (h - 2 * m) * i / 6; a.push([x, m, x, h - m], [m, y, w - m, y]); }
+      Art.lines(g, a);
+      g.strokeStyle = tier > 1 ? '#ffe9a8' : '#8fa9dd'; g.lineWidth = 0.08; g.strokeRect(m, m, w - 2 * m, h - 2 * m);
+      for (let i = 1; i < tier; i++) { g.fillStyle = '#ffe9a8'; Art.circle(g, w - 0.34 - (i - 1) * 0.24, 0.34, 0.075); g.fill(); }
+    },
+    fission(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.fillStyle = INK.dark; Art.circle(g, cx, cy, R * 0.75); g.fill(); g.strokeStyle = col; g.lineWidth = 0.09; g.stroke();
+      g.fillStyle = U.rgba(col, 0.85);
+      for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 3; g.beginPath(); g.arc(cx, cy, R * 0.6, a - 0.5, a + 0.5); g.arc(cx, cy, R * 0.24, a + 0.5, a - 0.5, true); g.closePath(); g.fill(); }
+      Art.circle(g, cx, cy, R * 0.13); g.fill();
+    },
+    pylon(g, w, h, cx, cy, R, col) {
+      g.strokeStyle = '#cdbf74'; g.lineWidth = 0.08 * w;
+      Art.lines(g, [[cx - R * 0.7, cy - R * 0.7, cx + R * 0.7, cy + R * 0.7], [cx + R * 0.7, cy - R * 0.7, cx - R * 0.7, cy + R * 0.7]]);
+      g.fillStyle = INK.dark; Art.circle(g, cx, cy, R * 0.5); g.fill(); g.strokeStyle = col; g.stroke();
+      g.fillStyle = col; Art.circle(g, cx, cy, R * 0.22); g.fill();
+    },
+    pylon2(g, w, h, cx, cy, R, col, t) {
+      Art.kinds.pylon(g, w, h, cx, cy, R, col, t);
+      g.strokeStyle = U.rgba(col, 0.5); g.lineWidth = 0.06; g.strokeRect(0.2, 0.2, w - 0.4, h - 0.4);
+    },
+    lab(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.strokeStyle = col; g.lineWidth = 0.08; g.fillStyle = INK.dark;
+      g.beginPath(); g.moveTo(cx - 0.28, cy - 0.95); g.lineTo(cx - 0.28, cy - 0.3); g.lineTo(cx - 0.85, cy + 0.65); g.quadraticCurveTo(cx - 0.9, cy + 0.9, cx - 0.6, cy + 0.9); g.lineTo(cx + 0.6, cy + 0.9); g.quadraticCurveTo(cx + 0.9, cy + 0.9, cx + 0.85, cy + 0.65); g.lineTo(cx + 0.28, cy - 0.3); g.lineTo(cx + 0.28, cy - 0.95); g.fill(); g.stroke();
+      Art.lines(g, [[cx - 0.42, cy - 0.95, cx + 0.42, cy - 0.95]]);
+      g.fillStyle = U.rgba(col, 0.75); g.beginPath(); g.moveTo(cx - 0.52, cy + 0.25); g.lineTo(cx + 0.52, cy + 0.25); g.lineTo(cx + 0.76, cy + 0.7); g.quadraticCurveTo(cx + 0.78, cy + 0.8, cx + 0.6, cy + 0.8); g.lineTo(cx - 0.6, cy + 0.8); g.quadraticCurveTo(cx - 0.78, cy + 0.8, cx - 0.76, cy + 0.7); g.closePath(); g.fill();
+    },
+    station(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.strokeStyle = U.rgba(col, 0.7); g.lineWidth = 0.06;
+      for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) Art.lines(g, [[cx + x * 1.05, cy + y * 0.6, cx + x * 1.05, cy + y * 1.05, cx + x * 0.6, cy + y * 1.05]]);
+    },
+  },
+
+  // moving pieces, drawn on top of the cached picture while zoomed in
+  moving(g, e, t) {
+    const w = e.w, h = e.h, cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2;
+    const fn = this.movers[e.d.mover || e.d.art || e.type];
+    if (fn) { g.lineCap = 'round'; g.lineJoin = 'round'; fn(g, e, t, cx, cy, R); }
+  },
+  movers: {
+    mine(g, e, t, cx, cy, R) {
+      const c = ITEMS[e.dig] ? ITEMS[e.dig].color : INK.edge;
+      g.save(); g.translate(cx, cy); g.rotate(t * 1.6);
+      g.strokeStyle = '#c8d3e8'; g.lineWidth = 0.1; Art.gear(g, 0, 0, R * 0.6, 8, 0); g.stroke();
+      g.strokeStyle = c; g.lineWidth = 0.12;
+      for (let i = 0; i < 3; i++) { g.rotate(Math.PI * 2 / 3); Art.lines(g, [[0.15, 0, R * 0.42, 0.12]]); }
+      g.fillStyle = c; Art.circle(g, 0, 0, 0.14); g.fill();
+      g.restore();
+    },
+    drill(g, e, t, cx, cy, R) { Art.movers.mine(g, e, t, cx, cy, R); },
+    fabricator(g, e, t, cx, cy, R) {
+      g.fillStyle = '#2c3a5c'; g.strokeStyle = '#8fc7ff'; g.lineWidth = 0.07;
+      Art.gear(g, cx - 0.28, cy - 0.12, 0.62, 8, t * 1.2); g.fill(); g.stroke();
+      Art.gear(g, cx + 0.5, cy + 0.42, 0.4, 6, -t * 1.6 + 0.3); g.fill(); g.stroke();
+      g.fillStyle = INK.dark; Art.circle(g, cx - 0.28, cy - 0.12, 0.16); g.fill(); Art.circle(g, cx + 0.5, cy + 0.42, 0.1); g.fill();
+    },
+    smelter(g, e, t, cx, cy) {
+      if (e.speed < 0.05 || !e.active) { g.fillStyle = 'rgba(13,18,32,0.6)'; g.beginPath(); g.moveTo(cx - 0.7, cy - 0.25); g.lineTo(cx + 0.7, cy - 0.25); g.lineTo(cx + 0.48, cy + 0.65); g.lineTo(cx - 0.48, cy + 0.65); g.closePath(); g.fill(); return; }
+      const p = 0.5 + 0.5 * Math.sin(t * 5);
+      g.fillStyle = `rgba(255,190,110,${0.12 + 0.14 * p})`; Art.circle(g, cx, cy + 0.15, 1.15); g.fill();
+    },
+    chipfab(g, e, t, cx, cy) {
+      if (!e.active) return;
+      const x = Math.sin(t * 2.4) * 0.6;
+      g.strokeStyle = '#b8ffe0'; g.lineWidth = 0.05; Art.lines(g, [[cx + x, cy - 0.55, cx + x, cy + 0.55]]);
+    },
+    lab(g, e, t, cx, cy) {
+      if (!e.active) return;
+      g.fillStyle = 'rgba(230,220,255,0.9)';
+      for (let i = 0; i < 3; i++) { const p = (t * 0.5 + i / 3) % 1; Art.circle(g, cx - 0.25 + i * 0.25, cy + 0.7 - p * 0.9, 0.07 * (1 - p * 0.5)); g.fill(); }
+    },
+    fission(g, e, t, cx, cy, R) {
+      if (e.out <= 0) return;
+      g.strokeStyle = `rgba(150,220,255,${0.35 + 0.2 * Math.sin(t * 3)})`; g.lineWidth = 0.1; Art.circle(g, cx, cy, R * 0.67); g.stroke();
+    },
+  },
+
+  // cached building picture at a given scale (device px per tile)
+  sprite(type, w, h, tier, rot, u) {
+    const id = `${type}|${w}|${h}|${tier}|${rot}|${u}`;
+    let c = this.cache.get(id);
+    if (!c) {
+      const pad = 0.25;
+      c = this.canvas((w + pad * 2) * u, (h + pad * 2) * u);
+      const g = c.getContext('2d');
+      g.scale(u, u); g.translate(pad, pad);
+      this.machine(g, type, w, h, tier, rot);
+      c.pad = pad;
+      this.cache.set(id, c);
+    }
+    return c;
+  },
+
+  // ---------------- icons for the interface ----------------
+  icons: new Map(),
+  icon(kind, key, size) {
+    size = size || 40;
+    const id = kind + key + size;
+    let url = this.icons.get(id);
+    if (url) return url;
+    const c = this.canvas(size * 2, size * 2), g = c.getContext('2d');
+    if (kind === 'item') this.item(g, key, size, size, size * 0.62, false);
+    else {
+      const [w, h] = MACHINES[key].size, s = size * 2 / (Math.max(w, h) + 0.2);
+      g.translate(size, size); g.scale(s, s); g.translate(-w / 2, -h / 2);
+      this.machine(g, key, w, h, 1, 0);
+      this.moving(g, { w, h, d: MACHINES[key], type: key, dig: (MACHINES[key].extract || [])[0], speed: 1, active: true, out: 1, util: 1 }, 0.15);
+    }
+    url = c.toDataURL();
+    this.icons.set(id, url);
+    return url;
+  },
+  img(kind, key, size, cls) { return `<img class="ic ${cls || ''}" src="${this.icon(kind, key, size)}" width="${size}" height="${size}" alt="">`; },
+};
