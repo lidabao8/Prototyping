@@ -70,7 +70,7 @@ export class Hazards {
     this.glow = inst(withData(new T.PlaneGeometry(1, 1)), add(`attribute vec4 aD;varying vec2 v;varying vec3 c;void main(){v=uv*2.-1.;c=aD.rgb;vec4 p=viewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);p.xy+=position.xy*aD.w*(1.-p.z*.004);gl_Position=projectionMatrix*p;}`,
       `varying vec2 v;varying vec3 c;void main(){float r=max(0.,1.-length(v));gl_FragColor=vec4(c*(pow(r,3.)*.6+4.*pow(r,14.)),1.);}`));
   }
-  reset(d0, calm) { this.list.length = 0; this.calm = calm; this.next = d0 + 330; this.seen = {}; }
+  reset(d0, calm) { this.list.length = 0; this.calm = calm; this.next = d0 + 700; this.seen = {}; }
   // Called while the field grows. Nothing here ever closes the safe line completely.
   extend(z, field) {
     if (this.calm) return;

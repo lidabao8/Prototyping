@@ -39,7 +39,7 @@ const game = {
   resume() { state = 'play'; input.playing = true; input.tap.clear(); last = 0; audio.muffle(false); ui.screen('play'); hudRefresh(); },
   toMenu() { if (run && !run.over) record(); cut(() => { run = null; ui.sel = Math.min(ui.sel ?? 0, rec.sector); resetWorld(ui.sel, true); state = 'menu'; input.playing = false; audio.muffle(false); audio.heat = 0; ui.menu(); }); },
 };
-const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, get haz() { return haz; }, get deck() { return deck; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
+const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, get haz() { return haz; }, get deck() { return deck; }, get M() { return M; }, get post() { return post; }, get sun() { return sun; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
 function cut(f) { $('cut').classList.add('on'); setTimeout(() => { f(); $('cut').classList.remove('on'); }, 290); }
 
 // ---------------------------------------------------------------- set-up
@@ -64,6 +64,7 @@ async function boot() {
   frame(1 / 60, true); await paint();
   state = 'menu'; ui.menu(); requestAnimationFrame(loop);
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.start(), { capture: true });
+  $('b-end').onclick = giveUp;
   addEventListener('blur', () => game.pause());
   document.addEventListener('visibilitychange', () => { if (document.hidden) game.pause(); audio.apply(document.hidden && S.bgMute); });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) game.pause(); [...$('rows').children].forEach(r => r.draw()); });
@@ -71,16 +72,19 @@ async function boot() {
 
 const ENERGY = { Mint: [[0.12, 1, 0.68], '#5ef0c0'], Yellow: [[1, 0.8, 0.08], '#ffd83d'], Blue: [[0.16, 0.5, 1], '#6fb4ff'], White: [[0.9, 0.95, 1], '#ffffff'] };
 let shOld;
+// The title screen always runs at full quality. Settings show your own choice, and so does the flight. (?plain turns this off.)
+const show = () => !run && ui.cur !== 'settings' && !/[?&]plain/.test(location.search); let shown = null;
+const gfx = () => show() ? { ...S, scale: (devicePixelRatio || 1) < 1.5 ? 150 : 125, aa: '4x', shadows: 'Ultra', rockDetail: 'Ultra', effects: 'High', rays: true, flare: true, bloom: Math.max(100, S.bloom) } : S;
 function applySettings() {
   Object.assign(audio.vol, { master: S.master / 100, music: S.music / 100, effects: S.effectsVol / 100, ui: S.uiVol / 100 }); audio.apply();
   const D = document.documentElement; D.dataset.text = S.textSize; D.style.setProperty('--hs', S.hudScale / 100); D.style.setProperty('--ho', S.hudOpacity / 100);
   D.classList.toggle('contrast', S.contrast); const e = ENERGY[S.energyColour]; D.style.setProperty('--energy', e[1]); $('h-fps').hidden = S.fps === 'Off';
   if (field?.cellU) field.cellU.uCol.value.setRGB(...e[0]);
-  if (!R) return;
-  const sh = { Off: 0, Low: 1024, High: 2048, Ultra: 4096 }[S.shadows];
-  if (sh !== shOld) { shOld = sh; R.shadowMap.enabled = !!sh; sun.castShadow = !!sh; if (sh) { sun.shadow.mapSize.set(sh, sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } scene.traverse(o => o.material && (o.material.needsUpdate = true)); }
-  const k = { Low: 0, Medium: 1, High: 2 }[S.effects]; if (fx) { fx.dg.instanceCount = [140, 320, 520][k]; fx.cloud.visible = k > 0; fx.cloud.geometry.instanceCount = [0, 18, 34][k]; }
-  const u = post.u; u.bloom.value = S.bloom / 100; u.grain.value = S.grain ? 1 : 0; u.ca.value = S.aberration ? 1 : 0; u.gam.value = S.brightness / 100; u.flare.value = S.flare ? 1 : 0;
+  if (!R) return; const G = gfx();
+  const sh = { Off: 0, Low: 1024, High: 2048, Ultra: 4096 }[G.shadows];
+  if (sh !== shOld) { const was = shOld; shOld = sh; R.shadowMap.enabled = !!sh; sun.castShadow = !!sh; if (sh) { sun.shadow.mapSize.set(sh, sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } if (!sh !== !was) scene.traverse(o => o.material && (o.material.needsUpdate = true)); }
+  const k = { Low: 0, Medium: 1, High: 2 }[G.effects]; if (fx) { fx.dg.instanceCount = [140, 320, 520][k]; fx.cloud.visible = k > 0; fx.cloud.geometry.instanceCount = [0, 18, 34][k]; }
+  const u = post.u; u.bloom.value = G.bloom / 100; u.grain.value = G.grain ? 1 : 0; u.ca.value = G.aberration ? 1 : 0; u.gam.value = S.brightness / 100; u.flare.value = G.flare ? 1 : 0;
   if (ship && C.view !== S.view) setView(S.view);
   if (ship) setLook(look.a, look.b, look.t * look.t * (3 - 2 * look.t));
   resize();
@@ -89,9 +93,9 @@ const VIEWS = ['Chase', 'High', 'Nose', 'Cockpit'];
 const inside = () => !!run && (C.view === 'Cockpit' || C.view === 'Nose');
 function setView(v) { C.view = v; C.yaw = C.pitch = C.sy = C.sp = 0; C.zoom = C.sz = 1; if (run && state !== 'load') C.blend = 1; if (deck) deck.clock = 0; }
 function resize() {
-  if (!post) return; const w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
-  let k = dpr * S.scale / 100 * dyn; const cap = Math.sqrt(4.2e6 / (w * h)); k = Math.min(k, cap * Math.max(1, S.scale / 100));
-  R.setSize(Math.round(w * dpr), Math.round(h * dpr), false); post.size(w * k, h * k, { Off: 0, '2x': 2, '4x': 4 }[S.aa]); env.uRes.value.set(post.w, post.h); env.uSkyT.value = post.sky.texture;
+  if (!post) return; const G = gfx(), w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  let k = dpr * G.scale / 100 * dyn; const cap = Math.sqrt(4.2e6 / (w * h)); k = Math.min(k, cap * Math.max(1, G.scale / 100));
+  R.setSize(Math.round(w * dpr), Math.round(h * dpr), false); post.size(w * k, h * k, { Off: 0, '2x': 2, '4x': 4 }[G.aa]); env.uRes.value.set(post.w, post.h); env.uSkyT.value = post.sky.texture;
   cam.aspect = w / h; $('marks').setAttribute('viewBox', `0 0 ${w} ${h}`);
 }
 addEventListener('resize', () => R && resize());
@@ -106,15 +110,16 @@ function resetWorld(i, calm) {
   const d0 = startOf(i) + (calm ? 1200 : 0), D = DIFFICULTY[rec.diff];
   field.reset(d0, D, calm ? 7 + i : (Math.random() * 1e9) | 0, calm);
   field.line(d0, P.p); P.v.set(0, 0, -30); P.w.set(0, 0, 0); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0); P.q.identity(); C.cq.identity(); C.pull = C.trauma = 0;
-  look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0));
+  M.i = M.t = 0; look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0));
   sky.update(cam, planetAng, time, innerHeight); bakeEnv(); C.t = 0; slow = 1;
 }
 
 // ---------------------------------------------------------------- run
 function startRun(i) {
   const D = DIFFICULTY[rec.diff]; resetWorld(i, false);
-  run = { from: i, si: i, D, d0: startOf(i), hull: D.hull, energy: 100, lag: 100, score: 0, chain: 0, ct: 0, bestChain: 0, cells: 0, passes: 0, top: 0, t: 0, inv: 0, tide: 6, low: 0, hint: 0, ht: 0, th: CRUISE, thr: 0.8, boost: 0, out: 0, over: false, wasBoost: false, far: startOf(i), rcsUsed: 0 };
-  P.v.set(0, 0, -SECTORS[i].speed * 0.7); C.view = S.view; C.yaw = C.pitch = C.sy = C.sp = 0; C.zoom = C.sz = 1; C.blend = inside() ? 1 : 0; C.fv = ''; state = 'play'; input.playing = true; input.x = input.y = 0; input.tap.clear(); rec.runs++; game.store();
+  run = { from: i, si: i, D, d0: startOf(i), hull: D.hull, energy: 100, lag: 100, score: 0, chain: 0, ct: 0, bestChain: 0, cells: 0, passes: 0, top: 0, t: 0, inv: 4, tide: 6, low: 0, hint: 0, ht: 0, th: CRUISE, thr: 0.8, boost: 0, out: 0, over: false, wasBoost: false, far: startOf(i), rcsUsed: 0 };
+  // Start along the lane, with four seconds in which a hit does no damage
+  field.line(startOf(i) + 90, t0).sub(P.p).normalize(); P.q.setFromUnitVectors(t1.set(0, 0, -1), t0); C.cq.copy(P.q); P.v.copy(t0).multiplyScalar(SECTORS[i].speed * 0.7); basis(); C.view = S.view; C.yaw = C.pitch = C.sy = C.sp = 0; C.zoom = C.sz = 1; C.blend = inside() ? 1 : 0; C.fv = ''; state = 'play'; input.playing = true; input.x = input.y = 0; input.tap.clear(); rec.runs++; game.store();
   ui.screen('play'); ui.hull(run.hull, D.hull); hudRefresh(); ui.title(SECTORS[i].name, SECTORS[i].note);
 }
 const mult = () => 1 + Math.min(7, Math.floor(run.chain / 4));
@@ -176,12 +181,13 @@ function step(dt) {
   if (!live) return;
   // Energy
   r.energy = Math.max(0, r.energy - (0.8 + 2.8 * Math.min(1, r.th / CRUISE) + 8.5 * high) * r.D.drain * dt * inT);
-  if (r.energy <= 0) { audio.warn(); return finish('energy'); }
+  // No energy: the ship coasts and can still hit things. A cell starts the engines again; after ten seconds the pilot may give up.
+  if (r.energy <= 0) { if (!r.empty) { ui.call('Engines out', true); audio.warn(); } r.empty = (r.empty || 0) + dt; } else r.empty = 0;
   if (r.energy > 0 && r.energy < 22) { r.low -= dt; if (r.low <= 0) { audio.warn(); r.low = 2.4; } } else r.low = 0;
   if (-P.p.z > r.far) { gain((-P.p.z - r.far) * 0.5 * mult()); r.far = -P.p.z; }
   if (r.chain) { r.ct -= dt; if (r.ct <= 0) r.chain = 0; }
   // Cells
-  for (const c of field.cells) { if (c.got || Math.abs(c.p.z - P.p.z) > 22) continue; const L = c.p.distanceTo(P.p); if (L < 17) c.p.lerp(P.p, ease(4 + (17 - L) * 1.2, dt)); if (L < 5.6) { c.got = 1; r.cells++; link(); gain(50 * c.val * mult()); r.energy = Math.min(100, r.energy + (c.val > 1 ? 11 : 3)); audio.collect(r.chain % 12, c.val > 1); fx.collect(P.p, P.v, c.val > 1 ? 26 : 9); r.glow = 1; } }
+  for (const c of field.cells) { if (c.got || Math.abs(c.p.z - P.p.z) > 22) continue; const L = c.p.distanceTo(P.p); if (L < 17 || c.pull) { c.pull = (c.pull || 0) + dt; c.p.addScaledVector(P.v, dt).lerp(P.p, Math.min(1, dt / Math.max(dt, 0.33 - c.pull))); } /* moves with the ship, so it always arrives */ if (L < 5.6 || c.pull > 0.33) { c.got = 1; r.cells++; link(); gain(50 * c.val * mult()); r.energy = Math.min(100, r.energy + (c.val > 1 ? 11 : 3)); audio.collect(r.chain % 12, c.val > 1); fx.collect(P.p, P.v, c.val > 1 ? 26 : 9); r.glow = 1; } }
   // Rocks
   r.inv -= dt; r.scr = (r.scr || 0) - dt; const qs = P.q; let threat = 0;
   for (const k of field.rocks) {
@@ -204,6 +210,7 @@ function step(dt) {
   if (beyond && !r.past) { r.past = true; audio.gate(); ui.title('Past the limit', 'No pilot has a chart for this. The field gets denser until you stop.'); }
 }
 
+function giveUp() { if (run && !run.over && run.empty > 10) finish('energy'); }
 function record() { const s = Math.round(run.score), b = rec.best[rec.diff] || 0; rec.far = Math.max(rec.far, -P.p.z); if (s > b) rec.best[rec.diff] = s; game.store(); return s > b; }
 // Contact with something solid. n: surface normal at `at`, vn: closing speed, kv: speed of the other body. Returns true when the run ends.
 function strike(at, nn, vn, kv, txt) {
@@ -216,6 +223,16 @@ function hurt(dmg, vn, txt) {
   const r = run; if (r.inv > 0) return false;
   r.hull -= dmg; r.inv = 1.3; r.chain = 0; ui.hull(Math.max(0, r.hull), r.D.hull); shake(0.55 + vn * 0.005); audio.hit(clamp(vn / 80, 0.2, 1)); input.rumble(1, 320); r.dmg = 1; r.hitFx = 1; slow = 0.2; slowT = 0.09;
   if (r.hull <= 0) { finish('hull', vn, txt); return true; } ui.call(r.hull === 1 ? 'Last hull plate' : dmg > 1 ? 'Two plates lost' : 'Hull hit', true); return false;
+}
+// After the pilot ends the run, the dead ship still bounces off what it meets
+function drift(dt) {
+  P.p.addScaledVector(P.v, dt); P.v.multiplyScalar(Math.exp(-0.5 * dt)); if (!ship.root.visible) return;
+  const push = (gap, n, rad) => { const pen = rad - gap; P.p.addScaledVector(n, pen + 0.05); const vn = -P.v.dot(n); if (vn > 0) P.v.addScaledVector(n, vn * 1.4); };
+  for (const [x, y, z, rad] of HITS) {
+    hp.set(x, y, z).applyQuaternion(P.q).add(P.p);
+    for (const k of field.rocks) if (k.p.distanceTo(hp) < k.r * 1.35 + rad) { const g = field.surface(k, hp); if (g < rad) { field.surface(k, hp, hn); return push(g, hn, rad); } }
+    for (const h of haz.list) if (h.p.distanceTo(hp) < h.R + 14) { const g = haz.surface(h, hp, hn, hv); if (g < rad) return push(g, hn, rad); }
+  }
 }
 const lp = V(), hv = V(), hn = V(), hp = V();
 // Wrecks, vents, mines and arcs
@@ -246,12 +263,34 @@ function finish(why, vn, txt) {
 }
 
 // ---------------------------------------------------------------- camera, HUD, frame
-function menuFlight(dt) { const d = -P.p.z; field.line(d + 26, t0).sub(P.p).normalize(); P.v.lerp(t0.multiplyScalar(26), ease(1.5, dt)); P.p.addScaledVector(P.v, dt); t1.copy(P.v).normalize(); pointAt(t1, 0.9, fol); fol.z = clamp(fol.z, -0.3, 0.3);
-  for (const [k, n] of [['x', 0], ['y', 1], ['z', 2]]) { const a = clamp((fol[k] - P.w[k]) * 4, -0.9, 0.9); P.w[k] += a * dt; P.aW[k] += a / RCS_ROT[n] * dt; } const wl = P.w.length(); if (wl > 1e-6) P.q.multiply(Q.setFromAxisAngle(t1.copy(P.w).divideScalar(wl), wl * dt)).normalize(); }
+// Title screen: the ship flies a list of maneuvers. Its engine and jets fire for the motion that you see.
+const sm = (s, a = 0, b = 1) => { const x = clamp((s - a) / (b - a), 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); }, TAU = Math.PI * 2;
+const SHOW = [ // [seconds, s => { yaw, pitch, roll, x, y: offset from the path, v: speed, thr }], s from 0 to 1
+  [3.5, s => ({ roll: -0.5 * Math.sin(s * TAU), x: 5 * Math.sin(s * TAU) })],
+  [3.2, s => ({ roll: TAU * sm(s), y: 2.5 * Math.sin(s * Math.PI) })],                                                  // barrel roll
+  [10, s => ({ yaw: Math.PI * (sm(s, 0.03, 0.26) + sm(s, 0.6, 0.84)), v: 28 - 20 * sm(s, 0.28, 0.6) + 26 * sm(s, 0.86, 1), thr: s > 0.29 && s < 0.59 ? 1 : s > 0.86 ? 1 : 0 })], // flip and burn, then flip back
+  [6, s => ({ x: 7 * (sm(s, 0, 0.25) - 2 * sm(s, 0.33, 0.62) + sm(s, 0.72, 1)), y: 3 * Math.sin(sm(s) * TAU), v: 30, thr: 0.15 })], // slides on the jets alone
+  [4.6, s => ({ pitch: TAU * sm(s), thr: 0 })],                                                                         // end over end
+  [5.5, s => ({ roll: -2 * TAU * sm(s), x: 6 * Math.sin(sm(s) * TAU), y: 5 * (1 - Math.cos(sm(s) * TAU)), v: 34, thr: 0.8 })], // corkscrew
+  [6, s => { const k = sm(s, 0, 0.3) - sm(s, 0.68, 1); return { yaw: -1.25 * k, roll: 0.55 * k, pitch: 0.2 * k, x: -5 * Math.sin(s * Math.PI), thr: 0 }; }], // broadside drift
+];
+const M = { i: 0, t: 0, thr: 0.4, boost: 0 }, mq = new T.Quaternion(), qe = new T.Quaternion(), md = V();
+function menuFlight(dt) {
+  if ((M.t += dt) > SHOW[M.i][0]) { M.t = 0; M.i = (M.i + 1) % SHOW.length; }
+  const o = { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, v: 28, thr: 0.4, ...(S.calm ? {} : SHOW[M.i][1](M.t / SHOW[M.i][0])) }, d = -P.p.z;
+  // Path: speed along the line, plus the offset
+  field.line(d + 12, md).sub(field.line(d - 12, t1)).normalize(); field.line(d, t0); t0.x += o.x; t0.y += o.y; t0.sub(P.p).setZ(0).multiplyScalar(2.2).addScaledVector(md, o.v).sub(P.v).multiplyScalar(2.4).clampLength(0, 36); P.v.addScaledVector(t0, dt); P.p.addScaledVector(P.v, dt);
+  qi.copy(P.q).invert(); t0.applyQuaternion(qi); if (t0.z < 0 && o.thr) t0.z = 0; P.aL.addScaledVector(t0, dt / 30); M.thr = o.thr; M.boost = o.thr > 0.9 ? 0.6 : 0; // the engine does the forward push
+  // Attitude: along the path, plus the maneuver
+  m4.lookAt(t1.set(0, 0, 0), md, t2.set(0, 1, 0)); mq.setFromRotationMatrix(m4).multiply(qe.setFromEuler(E.set(o.pitch, o.yaw, o.roll, 'YXZ'))); qe.copy(P.q).invert().multiply(mq); if (qe.w < 0) qe.set(-qe.x, -qe.y, -qe.z, -qe.w); fol.set(qe.x, qe.y, qe.z).multiplyScalar(2 * 5);
+  for (const [k, n] of [['x', 0], ['y', 1], ['z', 2]]) { const a = clamp((fol[k] - P.w[k]) * 9, -RCS_ROT[n], RCS_ROT[n]); P.w[k] += a * dt; P.aW[k] += a / RCS_ROT[n] * dt; }
+  const wl = P.w.length(); if (wl > 1e-6) P.q.multiply(Q.setFromAxisAngle(t1.copy(P.w).divideScalar(wl), wl * dt)).normalize();
+}
 const mP = V(), mQ = new T.Quaternion(), m4 = new T.Matrix4(), cP = V(), cQ = new T.Quaternion();
 function orbit(dt) { // menu shot: low behind the left engine, with the planet beyond
-  C.t += dt; const a = -0.98 + Math.sin(C.t * 0.1) * 0.2, wide = cam.aspect > 1; const R0 = wide ? 17 : 24; mP.set(Math.sin(a) * R0, 3.2 + Math.sin(C.t * 0.13) * 1.2, Math.cos(a) * R0).add(P.p);
-  t0.copy(P.p); t1.copy(P.p).sub(mP).setY(0).normalize(); t2.set(-t1.z, 0, t1.x); t0.addScaledVector(t2, wide ? -5.2 : 0); t0.y += wide ? 0.4 : -3; m4.lookAt(mP, t0, t1.set(0, 1, 0)); mQ.setFromRotationMatrix(m4);
+  field.line(-P.p.z, lp).lerp(P.p, 0.4); // the camera follows the path more than the ship, so that slides are visible
+  C.t += dt; const a = -0.98 + Math.sin(C.t * 0.11) * (S.calm ? 0.2 : 0.42), wide = cam.aspect > 1; const R0 = wide ? 23 : 30; mP.set(Math.sin(a) * R0, 3.2 + Math.sin(C.t * 0.13) * 1.2, Math.cos(a) * R0).add(lp);
+  t0.copy(lp); t1.copy(lp).sub(mP).setY(0).normalize(); t2.set(-t1.z, 0, t1.x); t0.addScaledVector(t2, wide ? -5.6 : 0); t0.y += wide ? 0.4 : -3; m4.lookAt(mP, t0, t1.set(0, 1, 0)); mQ.setFromRotationMatrix(m4);
 }
 function chase(dt) {
   const v = C.view, io = inside(), k0 = ease(14, dt), L = input.look; C.yaw -= L.x * (io ? 1.1 : 1.9); C.pitch -= L.y * (io ? 0.9 : 1.4); C.zoom = clamp(C.zoom * 1.12 ** L.zoom, io ? 0.45 : 0.55, io ? 1.25 : 2.4); L.x = L.y = L.zoom = 0;
@@ -291,18 +330,19 @@ const HINTS = [
   [say({ touch: () => 'View changes the camera. Drag on the right side to turn it.', pad: () => 'Y changes the camera. The directional pad turns it.', keys: () => `${kn('view')} changes the camera. Drag with the mouse to turn it.` }), () => C.view !== r0() || Math.abs(C.yaw) > 0.2],
   [() => `The ${{ Mint: 'green', Yellow: 'yellow', Blue: 'blue', White: 'white' }[S.energyColour]} cells are fuel. Follow the line.`, () => run.cells > 3],
   [say({ touch: () => 'Faster and Slower move the throttle', pad: () => 'A raises the throttle, B lowers it', keys: () => `${kn('boost')} raises the throttle, ${kn('brake')} lowers it` }), () => Math.abs(run.th - CRUISE) > 0.1],
-  [() => 'High throttle burns more energy. If the energy runs out, you lose.', () => false],
+  [() => 'High throttle burns more energy. Without energy the engines stop.', () => false],
 ];
 function hudRefresh() { ui.redraw(); ui.last = {}; }
 const warns = [...document.querySelectorAll('.warn')], vis = (e, on) => { if (e.v !== on) { e.v = on; e.style.visibility = on ? 'visible' : 'hidden'; } };
 function hud(dt) {
   const r = run, d = -P.p.z, sp = P.v.length(), low = r.energy < 22;
-  ui.t('h-score', num(r.score)); ui.t('h-speed', String(Math.round(sp * 3))); ui.t('h-sas', S.sas === 'Off' ? 'SAS off' : 'SAS'); $('h-sas').classList.toggle('off', S.sas === 'Off'); ui.t('h-enum', String(Math.ceil(r.energy))); ui.t('h-elab', low ? 'Energy low' : 'Energy');
+  ui.t('h-score', num(r.score)); ui.t('h-speed', String(Math.round(sp * 3))); ui.t('h-sas', S.sas === 'Off' ? 'SAS off' : 'SAS'); $('h-sas').classList.toggle('off', S.sas === 'Off'); ui.t('h-enum', String(Math.ceil(r.energy))); ui.t('h-elab', r.empty ? 'No energy' : low ? 'Energy low' : 'Energy');
   ui.st('h-en', 'transform', `scaleX(${(r.energy / 100).toFixed(3)})`); r.lag = r.lag > r.energy ? Math.max(r.energy, r.lag - dt * 26) : r.energy; ui.st('h-elag', 'transform', `scaleX(${(r.lag / 100).toFixed(3)})`); $('cluster').classList.toggle('low', low);
   ui.st('h-thr', 'transform', `scaleY(${r.th.toFixed(3)})`); ui.t('h-tnum', `Throttle ${Math.round(r.th * 100)}%`);
   $('h-chain').classList.toggle('on', r.chain > 0); if (r.chain) { $('h-chain').lastElementChild.textContent = `×${mult()}`; $('h-chain').firstElementChild.style.transform = `scaleX(${(r.ct / 5).toFixed(2)})`; }
   ui.st('h-mark', 'left', (clamp(d / TOTAL, 0, 1) * 100).toFixed(1) + '%'); const c = sectorAt(d); ui.t('h-sector', r.out ? `Lane ${num(r.out * 3)} m away, no cells here` : r.away ? 'Wrong way, turn around' : c.beyond ? `Past the limit by ${num((d - TOTAL) * 0.003)} km` : c.sec.name);
   const k = ease(8, dt); lag.x += (P.w.y * 13 - lag.x) * k; lag.y += (P.w.x * 10 - lag.y) * k; if (!S.calm) $('cluster').style.translate = `${lag.x.toFixed(1)}px ${lag.y.toFixed(1)}px`;
+  const E0 = $('b-end'), give = r.empty > 10 && !r.over; if (E0.on !== give) { E0.on = give; E0.classList.toggle('on', give); } if (give) { const t = { touch: 'Tap here to end the run', pad: 'Press X to end the run' }[input.device] || 'Press Enter to end the run'; if (E0.textContent !== t) E0.textContent = t; }
   // Nose cross, path dot
   const on = C.blend > 0.9 && !r.over; $('marks').style.opacity = on ? 1 : 0;
   if (on) {
@@ -320,17 +360,17 @@ function frame(dt, paused) {
   if (!paused) {
     time += dt; slowT -= dt; if (slowT < 0) slow = Math.min(1, slow + dt * (run?.over ? 0.8 : 7)); const g = dt * slow;
     if (run) {
-      const n = Math.max(1, Math.ceil(g / (1 / 110))); for (let i = 0; i < n; i++) { if (run.over) { P.p.addScaledVector(P.v, g / n); P.v.multiplyScalar(Math.exp(-0.5 * g / n)); } else step(g / n); }
-      if (run.over) { run.endT += dt; run.thr = run.boost = 0; if (run.endT > 2.5 && state === 'play') { state = 'end'; input.playing = false; audio.muffle(true); ui.end(run.res); } }
+      const n = Math.max(1, Math.ceil(g / (1 / 110))); for (let i = 0; i < n; i++) { if (run.over) drift(g / n); else step(g / n); }
+      if (run.over) { run.endT += dt; run.thr = run.boost = 0; if (run.endT > (ship.root.visible ? 0.6 : 2.5) && state === 'play') { state = 'end'; input.playing = false; audio.muffle(true); ui.end(run.res); } }
     } else menuFlight(g);
     basis(); ship.root.position.copy(P.p); ship.root.quaternion.copy(P.q);
     if (g > 0) { P.aL.divideScalar(g); P.aW.divideScalar(g); }
     camera(g || 1e-5);
     if (look.t < 1) { look.t = Math.min(1, look.t + dt / 5); const s = look.t * look.t * (3 - 2 * look.t); setLook(look.a, look.b, s); const q = Math.floor(look.t * 3); if (q > look.baked) { look.baked = q; sky.update(cam, planetAng, time, post.h); bakeEnv(); } }
     const s = sectorAt(Math.max(0, -P.p.z)), nx = SECTORS[Math.min(5, s.i + 1)].planet, pa = s.i === 5 ? lerp(41, 47, s.t) : lerp(s.sec.planet, nx, s.t); planetAng += (pa - planetAng) * ease(0.8, dt);
-    cam.getWorldDirection(look3); field.update(g, P.p, cam.position, time, { Low: 0.55, Medium: 0.8, High: 1.1, Ultra: 2 }[S.rockDetail] * 1.2, P.v, look3);
+    cam.getWorldDirection(look3); field.update(g, P.p, cam.position, time, { Low: 0.55, Medium: 0.8, High: 1.1, Ultra: 2 }[gfx().rockDetail] * 1.2, P.v, look3);
     haz.update(g, P.p, cam.position, time);
-    ship.update(g, time, { thrust: run ? run.thr : 0.55, boost: run ? run.boost : 0, dead: !!run?.over, a: P.aL, w: P.aW }, cam); fx.update(g, cam.position, P.v, time); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0);
+    ship.update(g, time, { thrust: run ? run.thr : M.thr, boost: run ? run.boost : M.boost, dead: !!run?.over, a: P.aL, w: P.aW }, cam); fx.update(g, cam.position, P.v, time); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0);
     if (deck.root.visible) { ship.engineLight.intensity = 0; const g0 = field.gate; deck.update(dt, { input, thr: run.thr, boost: run.boost, throttle: run.th, retro: run.retro, q: P.q, v: P.v, speed: P.v.length(), slide: run.slide || 0, relay: g0 ? g0.d + P.p.z : null, sas: S.sas, jets: ship.jt.array, level: ship.level, energy: run.energy, energyCol: ENERGY[S.energyColour][1], hull: run.hull, hullMax: run.D.hull, sector: s.beyond ? 'Past the limit' : s.sec.name, tide: !!s.sec.tide && run.tide < 2, hazard: run.hazard }); }
     if (run) hud(dt);
     // Follow light
@@ -344,8 +384,9 @@ function frame(dt, paused) {
     audio.engine(state === 'play' && !(r && r.over), r ? r.thr : 0.4, r ? r.boost : 0, sp, Math.abs(P.w.y)); audio.rcs(state === 'play' && !(r && r.over) ? ship.level : 0); if (r) audio.heat += ((r.over ? 0 : clamp(0.16 + r.si * 0.09 + mult() * 0.05 + (r.threat || 0) * 0.35, 0, 1)) - audio.heat) * ease(0.5, dt);
   }
   if (window.roche.dry) return;
+  if (shown !== show()) { shown = show(); dyn = ceil = 1; acc = cnt = good = 0; applySettings(); }
   const u = post.u, dm = { settings: 1, help: 1, pause: 0.55, end: 0.45 }[ui.cur] || 0; u.dim.value += (dm - u.dim.value) * ease(9, 1 / 60); u.expo.value = 1; R.info.reset();
-  sky.update(cam, planetAng, time, post.h); post.render(sky, scene, cam, { rays: S.rays });
+  sky.update(cam, planetAng, time, post.h); post.render(sky, scene, cam, { rays: gfx().rays });
 }
 
 let last = 0, acc = 0, cnt = 0, good = 0, ceil = 1, fT = 0, fN = 0;
@@ -355,12 +396,14 @@ function loop(now) {
   input.poll(dt);
   if (state === 'play' && input.sas) { S.sas = S.sas === 'Off' ? 'Hold' : 'Off'; game.store(); audio.ok(); ui.call(S.sas === 'Off' ? 'SAS off, rotation is free' : 'SAS on'); }
   if (state === 'play' && input.view) { S.view = VIEWS[(VIEWS.indexOf(C.view) + 1) % VIEWS.length]; setView(S.view); game.store(); audio.move(); ui.call(S.view + ' view'); }
+  if (state === 'play' && input.quit) giveUp();
   if (state === 'play' && input.center) { C.yaw = C.pitch = 0; C.zoom = 1; }
   if (state !== 'play') input.look.x = input.look.y = input.look.zoom = 0;
   if (state === 'play') { if (input.pause) game.pause(); } else for (const n of input.nav) ui.nav({ a: 'a', b: 'b', start: 'start', lb: 'lb', rb: 'rb', up: 'up', down: 'down', left: 'left', right: 'right' }[n]);
   frame(dt, state === 'pause');
   fT += el; fN++; if (fT > 500) { if (S.fps === 'On') $('h-fps').textContent = `${Math.round(fN / fT * 1000)} fps, ${post.w} by ${post.h}`; fT = fN = 0; }
-  if (state === 'play' && S.dynres && el < 400) { // dynamic resolution
+  if (shown && S.dynres && state === 'menu' && el < 900) { acc += el; if (++cnt >= 24) { if (acc / cnt > 42 && dyn > 0.4) { dyn = Math.max(0.4, dyn - 0.2); resize(); } acc = cnt = 0; } } // a slow computer still gets a smooth title screen
+  else if (state === 'play' && S.dynres && el < 400) { // dynamic resolution
     acc += el; if (++cnt >= 60) { const av = acc / cnt, want = 1000 / Math.min(60, cap); acc = cnt = 0; if (av > want * 1.22 && dyn > 0.5) { ceil = dyn - 0.05; dyn = Math.max(0.5, dyn - 0.12); good = 0; resize(); } else if (av < want * 1.08 && dyn < ceil && ++good > 8) { dyn = Math.min(ceil, dyn + 0.06); good = 0; resize(); } }
   } else if (!S.dynres && dyn < 1) { dyn = ceil = 1; resize(); }
 }

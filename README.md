@@ -35,6 +35,8 @@ Then open `http://localhost:8000`.
 | Center the camera | V | Right stick press | None |
 | Pause | P or Esc | Start | Pause button |
 
+The title screen always uses the maximum graphics quality. Settings and flight use your own choice. Add `?plain` to the address to turn this off.
+
 ### Obstacles
 
 | Sector | New obstacle | What it does |
@@ -52,7 +54,7 @@ You can also steer with the mouse. Set this in Settings, Controls. The middle mo
 
 The RCS effects come from the flight physics. Each frame, `src/ship.js` finds the throttle of all 32 jets that gives the force and torque that the ship gets. The throttle stays where you leave it. With slide control on, it sets the speed that the ship holds. With slide control set to Off, it is raw thrust without a speed limit, and only your own jets and engine change your path.
 
-You can leave the lane. Rocks fill the space on all sides, but the energy cells are only in the lane, and the run ends when the energy is gone.
+You can leave the lane. Rocks fill the space on all sides, but the energy cells are only in the lane, and without energy the ship only coasts. It can still hit things, and a cell starts the engines again. After ten seconds without energy, press Enter to end the run.
 
 You can change every key in Settings, Controls.
 
