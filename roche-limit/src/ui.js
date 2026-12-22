@@ -1,0 +1,152 @@
+import { SECTORS, TOTAL, startOf, DIFFICULTY } from './sectors.js';
+import { ringProfile } from './sky.js';
+import { TABS, PRESETS, DEFAULTS, DEFAULT_KEYS } from './settings.js';
+import { keyName } from './input.js';
+export const $ = id => document.getElementById(id);
+export const num = n => Math.round(n).toLocaleString('en-US');
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+
+// The ring chart is the map of the game: outer edge on the left, planet on the right.
+export function drawRing(cv, o = {}) {
+  const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, devicePixelRatio); if (!w) return; cv.width = w * d; cv.height = h * d; const x = cv.getContext('2d'); x.scale(d, d);
+  for (let i = 0; i < w; i++) {
+    const f = i / w, v = ringProfile(1 - f), lit = o.lit ? o.lit(f) : 1, warm = f;
+    x.fillStyle = `rgb(${(232 - 14 * warm) * lit | 0},${(212 - 78 * warm) * lit | 0},${(190 - 108 * warm) * lit | 0})`;
+    if (o.plot) { const y = 5 + v * (h - 8); x.globalAlpha = 1; x.fillRect(i, h - y, 1, y); } else { x.globalAlpha = 0.16 + 0.84 * v; x.fillRect(i, 0, 1, h); }
+  }
+  x.globalAlpha = 1;
+}
+
+export class UI {
+  constructor(g) {
+    this.g = g; this.last = {}; this.stack = [];
+    document.addEventListener('pointerover', e => { const b = e.target.closest('.list button,.row,footer button'); if (b && e.pointerType === 'mouse' && document.activeElement !== b) { b.focus({ preventScroll: true }); } });
+    document.addEventListener('focusin', e => { if (e.target.matches('.list button,.row,#c-hit button,footer button')) g.audio.move(); if (e.target.classList.contains('row')) this.describe(e.target); });
+    document.addEventListener('keydown', e => this.key(e));
+    $('b-pause').onclick = () => g.pause(); $('set-back').onclick = $('help-back').onclick = () => this.back();
+    addEventListener('resize', () => this.redraw());
+  }
+  screen(n) { document.body.dataset.screen = n; this.cur = n; this.redraw(); }
+  list(id, items) {
+    const n = $(id); n.replaceChildren(...items.map(([t, f, small, opt]) => { const b = el('button', '', t); if (small) b.append(el(opt ? 'span' : 'small', opt ? 'opt' : '', small)); b.onclick = () => { this.g.audio.ok(); f(b); }; if (opt) b.adj = opt; return b; }));
+  }
+  focus(id, i = 0) { requestAnimationFrame(() => $(id).querySelectorAll('button')[i]?.focus({ preventScroll: true })); }
+  open(n) { this.stack.push([this.cur, document.activeElement]); this.screen(n); if (n === 'settings') this.settings(this.tab || 0); if (n === 'help') { this.help(); requestAnimationFrame(() => $('help-back').focus()); } }
+  back() { const s = this.stack.pop(); if (!s) return; this.g.audio.back(); this.g.store(); this.screen(s[0]); requestAnimationFrame(() => s[1]?.focus?.()); }
+
+  menu(i = 0) {
+    const g = this.g, R = g.rec; this.stack.length = 0;
+    this.sel = Math.min(this.sel ?? R.sector, R.sector);
+    const names = Object.keys(DIFFICULTY), diff = d => { R.diff = names[(names.indexOf(R.diff) + d + names.length) % names.length]; g.store(); this.menu(1); };
+    this.list('menu', [['Fly', () => g.fly(this.sel)], ['Difficulty:', () => diff(1), R.diff, diff], ['How to fly', () => this.open('help')], ['Settings', () => this.open('settings')]]);
+    $('c-hit').replaceChildren(...SECTORS.map((s, k) => { const b = el('button'); b.style.width = s.len / TOTAL * 100 + '%'; b.disabled = k > R.sector; b.setAttribute('aria-label', s.name + (b.disabled ? ', not reached' : '')); b.title = b.disabled ? 'Reach this sector to start here' : s.name; b.onclick = () => { this.sel = k; g.audio.ok(); g.preview(k); this.chart(); }; b.onfocus = () => { if (this.sel !== k) { this.sel = k; this.chart(); } }; return b; }));
+    this.screen('menu'); this.focus('menu', i);
+  }
+  chart() {
+    const R = this.g.rec, s = SECTORS[this.sel], a = startOf(this.sel) / TOTAL, b = a + s.len / TOTAL, open = (startOf(R.sector) + SECTORS[R.sector].len) / TOTAL;
+    drawRing($('c-ring'), { plot: true, lit: f => f >= a && f < b ? 1 : f < open ? 0.5 : 0.2 });
+    $('c-name').textContent = s.name; const D = DIFFICULTY[R.diff], foc = [...$('menu').children].indexOf(document.activeElement) === 1;
+    $('c-note').textContent = foc ? D.note : s.note; const best = R.best[R.diff]; $('c-best').textContent = best ? `Best as ${R.diff}: ${num(best)}` : `No ${R.diff} score yet`;
+  }
+  redraw() { if (this.cur === 'menu') this.chart(); if (this.cur === 'play') drawRing($('h-ring')); if (this.cur === 'end') drawRing($('e-ring').firstChild); if (this.cur === 'help') this.help(); }
+
+  settings(t) {
+    this.tab = t; const S = this.g.S;
+    $('tabs').replaceChildren(...TABS.map(([n], i) => { const b = el('button', '', n); b.role = 'tab'; b.ariaSelected = i === t; b.tabIndex = i === t ? 0 : -1; b.onclick = () => { this.g.audio.ok(); this.settings(i); }; return b; }));
+    $('rows').replaceChildren(...TABS[t][1].map(r => this.row(r, S))); $('rows').scrollTop = 0; requestAnimationFrame(() => $('rows').firstChild.focus({ preventScroll: true }));
+    $('set-keys').textContent = 'Arrow keys: move and change. Page Up and Page Down: next page. Esc: back.';
+  }
+  row([k, name, type, desc], S) {
+    const r = el('div', 'row'), lab = el('span', '', name); r.tabIndex = 0; r.append(lab); r.d = [name, desc]; r.ariaLabel = name;
+    const set = v => { this.set(k, v); };
+    if (Array.isArray(type) && typeof type[0] === 'number') {
+      const [lo, hi, st, u] = type, w = el('div', 'sl'), tr = el('div', 'tr'), f = el('i'), t = el('span'); tr.append(f); w.append(tr, t); r.append(w); r.role = 'slider'; r.ariaValueMin = lo; r.ariaValueMax = hi;
+      r.draw = () => { const v = S[k]; f.style.width = (v - lo) / (hi - lo) * 100 + '%'; t.textContent = v + u; r.ariaValueNow = v; r.ariaValueText = v + u; };
+      r.adj = d => set(Math.max(lo, Math.min(hi, S[k] + d * st)));
+      const pt = e => { const b = tr.getBoundingClientRect(); const v = Math.round((lo + Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * (hi - lo)) / st) * st; if (v !== S[k]) set(v); };
+      tr.onpointerdown = e => { tr.setPointerCapture(e.pointerId); pt(e); tr.onpointermove = pt; }; tr.onpointerup = tr.onpointercancel = () => (tr.onpointermove = null);
+    } else if (type === 'action' || type === 'key') {
+      const v = el('div', 'val one'), b = el('span'); v.append(b); r.append(v); r.role = 'button';
+      r.draw = () => { b.textContent = type === 'key' ? (r.wait ? 'Press a key' : keyName(S.keys[k.slice(4)])) : k === 'fullscreen' ? (document.fullscreenElement ? 'Leave' : 'Enter') : r.done ? 'Done' : 'Reset'; };
+      r.go = () => type === 'key' ? this.bind(r, k.slice(4)) : this.action(k, r); r.onclick = r.go;
+    } else {
+      const op = type === 'bool' ? ['Off', 'On'] : type, get = () => type === 'bool' ? (S[k] ? 'On' : 'Off') : S[k], v = el('div', 'val'), a = el('button'), t = el('span'), b = el('button'); a.tabIndex = b.tabIndex = -1; a.ariaLabel = 'Previous'; b.ariaLabel = 'Next'; v.append(a, t, b); r.append(v); r.role = 'spinbutton';
+      r.draw = () => { const i = op.indexOf(get()); t.textContent = r.ariaValueText = get(); a.toggleAttribute('data-off', i <= 0); b.toggleAttribute('data-off', i >= op.length - 1); };
+      const to = i => { if (op[i] == null) return; set(type === 'bool' ? op[i] === 'On' : op[i]); };
+      r.adj = d => to(op.indexOf(get()) + d); a.onclick = () => r.adj(-1); b.onclick = () => r.adj(1); r.go = t.onclick = () => to((op.indexOf(get()) + 1) % op.length);
+    }
+    r.draw(); return r;
+  }
+  set(k, v) {
+    const S = this.g.S; if (k === 'quality') { if (v === 'Custom') return; Object.assign(S, PRESETS[v]); } else if (k in PRESETS.High) S.quality = 'Custom';
+    S[k] = v; this.g.audio.move(); this.g.applySettings(); [...$('rows').children].forEach(r => r.draw());
+  }
+  action(k, r) {
+    const g = this.g; g.audio.ok();
+    if (k === 'fullscreen') { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); Promise.resolve(p).catch(() => { $('desc').lastChild.textContent = 'This browser does not let the page go fullscreen.'; }).then(() => r.draw()); return; }
+    if (k === 'resetKeys') g.S.keys = { ...DEFAULT_KEYS }; if (k === 'resetAll') { Object.assign(g.S, DEFAULTS, { keys: { ...DEFAULT_KEYS } }); g.applySettings(); }
+    r.done = true; [...$('rows').children].forEach(x => x.draw());
+  }
+  bind(r, k) {
+    r.wait = true; r.draw(); this.g.input.capture = c => { r.wait = false; const K = this.g.S.keys; if (c !== 'Escape') { const o = Object.keys(K).find(n => K[n] === c); if (o) K[o] = K[k]; K[k] = c; this.g.audio.ok(); } this.g.store();[...$('rows').children].forEach(x => x.draw()); };
+  }
+  describe(r) { $('desc').firstElementChild.textContent = r.d[0]; $('desc').lastElementChild.textContent = r.d[1]; }
+
+  key(e) {
+    if (this.cur === 'play' || this.cur === 'load') return; const k = e.code;
+    const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Escape: 'b', PageDown: 'rb', PageUp: 'lb' }[k] || (k === 'Enter' && document.activeElement?.classList.contains('row') || k === 'Space' && document.activeElement?.classList.contains('row') ? 'a' : 0);
+    if (this.cur === 'pause' && k === this.g.S.keys.pause) return this.g.resume();
+    if (d) { e.preventDefault(); this.nav(d); }
+  }
+  nav(d) {
+    const A = document.activeElement, c = this.cur;
+    if (d === 'a') { A?.go ? A.go() : A?.click?.(); return; }
+    if (d === 'b') { if (c === 'pause') this.g.resume(); else if (c === 'end') this.g.toMenu(); else this.back(); return; }
+    if (d === 'start') { if (c === 'pause') this.g.resume(); return; }
+    if ((d === 'lb' || d === 'rb') && c === 'settings') { this.settings((this.tab + (d === 'rb' ? 1 : TABS.length - 1)) % TABS.length); return; }
+    if (d === 'left' || d === 'right') {
+      const s = d === 'left' ? -1 : 1; if (A?.adj) return A.adj(s);
+      if (c === 'menu') { const n = Math.max(0, Math.min(this.g.rec.sector, this.sel + s)); if (n !== this.sel) { this.sel = n; this.g.audio.move(); this.g.preview(n); this.chart(); } } return;
+    }
+    if (d !== 'up' && d !== 'down') return;
+    const L = c === 'settings' ? [...$('rows').children, $('set-back')] : c === 'help' ? [$('help-back')] : [...document.querySelector(`#s-${c} .list`).children], i = L.indexOf(A);
+    if (c === 'help') { document.querySelector('.help').scrollBy(0, d === 'up' ? -80 : 80); return; }
+    const n = L[(i + (d === 'up' ? -1 : 1) + L.length) % L.length] || L[0]; n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); if (c === 'menu') this.chart();
+  }
+  pause() {
+    const g = this.g; this.stack.length = 0; this.list('pmenu', [['Resume', () => g.resume()], ['Restart run', () => g.fly(g.run.from)], ['How to fly', () => this.open('help')], ['Settings', () => this.open('settings')], ['End run', () => g.toMenu()]]);
+    $('p-sub').textContent = `${SECTORS[g.run.si].name}, ${num(g.run.score)} points`; this.screen('pause'); this.focus('pmenu');
+  }
+  end(r) {
+    const g = this.g; this.stack.length = 0; $('e-title').textContent = r.title; $('e-why').textContent = r.why; $('e-score').textContent = num(r.score); $('e-best').textContent = r.isBest ? 'New best' : ''; 
+    $('e-stats').replaceChildren(...r.stats.map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
+    $('e-ring').lastElementChild.style.left = Math.min(1, r.d / TOTAL) * 100 + '%';
+    this.list('emenu', [['Fly again', () => g.fly(r.from)], ...(r.si > r.from && r.si <= g.rec.sector ? [[`Start from ${SECTORS[r.si].name}`, () => { this.sel = r.si; g.fly(r.si); }]] : []), ['Main menu', () => g.toMenu()]]); this.screen('end'); this.focus('emenu');
+  }
+  help() {
+    const K = this.g.S.keys, touch = document.body.classList.contains('touch'), n = (...a) => a.map(k => keyName(K[k])).join(' '), slide = n('slideU', 'slideL', 'slideD', 'slideR'), rows = touch ? [['Pitch and yaw', 'Drag on the left'], ['Slide', 'Arrow buttons'], ['Boost, brake', 'Buttons on the right']] :
+      [['Pitch', `${n('up')} down, ${n('down')} up`], ['Yaw', n('left', 'right')], ['Roll', n('rollL', 'rollR')], ['Slide', slide === 'Up arrow Left arrow Down arrow Right arrow' ? 'Arrow keys' : slide], ['Slide forward, back', n('slideF', 'slideB')], ['Boost', `${n('boost')} or left click`], ['Brake', `${n('brake')} or right click`], ['SAS on or off', n('sas')], ['Pause', `${n('pause')} or Esc`], ['Gamepad', 'Sticks, A, B, shoulder buttons']];
+    const t = $('helptext'), tb = el('table'); rows.forEach(r => { const q = el('tr'); q.append(el('td', '', r[0]), el('td', '', r[1])); tb.append(q); });
+    const sec = (h, p) => [el('h3', '', h), el('p', '', p)];
+    t.replaceChildren(tb, ...sec('The ship slides', 'The cross is your nose. The dot is where you really go. After a turn, the dot needs time to catch up. Steer the dot, not the cross. The arrow keys push the dot directly.'), ...sec('The jets do the work', 'Every turn and slide comes from the RCS jets. Each jet burns only as hard as the ship needs. SAS and slide control use the same jets for you.'), ...sec('Energy is fuel', 'Engines use it all the time, and boost uses it much faster. At zero you coast. Reach one cell and the engines start again.'), ...sec('Fly close', 'A close pass gives points and a little energy. Cells and close passes build a multiplier. A hit resets it.'));
+    const cv = $('drift').firstChild, w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, devicePixelRatio); if (!w) return; cv.width = w * d; cv.height = h * d; const x = cv.getContext('2d'); x.scale(d, d);
+    // Diagram: nose direction versus real path through one turn
+    const P = f => [w * (0.1 + 0.36 * f + 0.4 * f * f * f), h * (0.9 - 0.78 * f + 0.16 * f * f)], col = getComputedStyle(document.documentElement).getPropertyValue('--energy');
+    x.strokeStyle = 'rgb(246 239 230/.55)'; x.setLineDash([3, 7]); x.lineWidth = 2; x.beginPath(); for (let i = 0; i <= 40; i++) x.lineTo(...P(i / 40)); x.stroke(); x.setLineDash([]); x.font = '600 16px Sofia'; x.lineWidth = 2.5;
+    [0.05, 0.36, 0.66, 0.95].forEach((f, i) => {
+      const [a, b] = P(f), [c, e] = P(f + 0.02), v = Math.atan2(e - b, c - a), n = v + [0, 0.85, 0.7, 0.1][i], L = Math.min(w, h) * 0.2;
+      x.save(); x.translate(a, b); x.fillStyle = x.strokeStyle = '#f6efe6'; x.beginPath(); x.arc(Math.cos(v) * L, Math.sin(v) * L, 5, 0, 7); x.fill(); x.save(); x.translate(Math.cos(n) * L, Math.sin(n) * L); x.beginPath(); for (const [p, q] of [[-9, 0], [9, 0], [0, -9], [0, 9]]) { x.moveTo(p * 0.4, q * 0.4); x.lineTo(p, q); } x.stroke(); x.restore();
+      if (i === 1) { x.fillText('path', Math.cos(v) * L - 12, Math.sin(v) * L - 14); x.fillText('nose', Math.cos(n) * L + 14, Math.sin(n) * L + 6); }
+      x.rotate(n); x.beginPath(); x.moveTo(17, 0); x.lineTo(-9, 11); x.lineTo(-4, 0); x.lineTo(-9, -11); x.fill(); x.restore();
+    });
+    x.fillStyle = '#6d5b54'; x.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283, r = Math.min(w, h) * (0.13 + 0.025 * Math.sin(i * 2.7)); x.lineTo(w * 0.28 + Math.cos(a) * r, h * 0.2 + Math.sin(a) * r); } x.fill();
+  }
+
+  // HUD: only touch the DOM when a value changes
+  t(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } }
+  st(id, p, v) { const k = id + p; if (this.last[k] !== v) { this.last[k] = v; $(id).style[p] = v; } }
+  hull(n, max) { $('h-hull').replaceChildren(...Array.from({ length: max }, (_, i) => el('i', i < n ? '' : 'off'))); $('h-hull').parentNode.classList.toggle('one', n <= 1); }
+  call(t, bad) { const p = el('p', bad ? 'bad' : '', t), c = $('h-call'); if (c.children.length > 1) c.firstChild.remove(); c.append(p); setTimeout(() => p.remove(), 1300); }
+  hint(t) { if (t) $('h-hint').textContent = t; $('h-hint').classList.toggle('on', !!t); }
+  title(h, p) { const e = $('h-title'); e.firstElementChild.textContent = h; e.lastElementChild.textContent = p; e.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove('on'), 3600); }
+}
