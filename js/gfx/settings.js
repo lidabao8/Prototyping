@@ -69,7 +69,7 @@ const Gfx = {
     return `<button class="x" data-act="close" title="Close (Esc)">×</button><h2>Graphics settings</h2>
       ${row('Quality', Object.keys(this.PRESETS).map((k) => seg('gfx', k, gfx.q === k && !own, this.PRESETS[k])).join('') + (own ? '<span class="seg on">Custom</span>' : ''), 'Sets everything below at once. Lower is faster.')}
       <p class="dim">${fps ? `Now ${fps} frames a second${scale < 0.99 ? `, at ${Math.round(scale * 100)}% resolution to keep up` : ''}. ` : ''}Changes show at once behind this page.</p>
-      ${this.GROUPS.map(([name, L]) => `<h3>${name}</h3>${L.map(([k, n, list, , d]) => row(n, list.map(([v, t]) => seg('gset:' + k, v, now[k] === v, t)).join(''), d)).join('')}${name === 'Light' ? row('Daylight', seg('gset:day', 0, !gfx.day, 'Day and night') + seg('gset:day', 1, !!gfx.day, 'Always day')) : ''}`).join('')}
+      ${this.GROUPS.map(([name, L]) => `<h3>${name}</h3>${L.map(([k, n, list, , d]) => row(n, list.map(([v, t]) => seg('gset:' + k, v, now[k] === v, t)).join(''), d)).join('')}${name === 'Light' && gfx.day !== undefined ? row('Daylight', seg('gset:day', 0, !gfx.day, 'Day and night') + seg('gset:day', 1, !!gfx.day, 'Always day')) : ''}`).join('')}
       <div class="acts"><button class="btn main" data-act="back">Back</button></div>`;
   },
 };

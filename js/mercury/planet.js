@@ -5,12 +5,6 @@
 // and out by the first; color, layers and light are worked out per pixel. Craters
 // are made once, on the graphics card, into a cube map.
 
-const PLANET_Q = {
-  low:    { mesh: 72,  cube: 512,  shadow: 0 },
-  medium: { mesh: 104, cube: 1024, shadow: 8 },
-  high:   { mesh: 144, cube: 1024, shadow: 14 },
-  ultra:  { mesh: 192, cube: 2048, shadow: 20 },
-};
 const PLANET_W = 512, PLANET_H = 256;
 
 const PLANET_NOISE = `
@@ -28,7 +22,7 @@ const PLANET_MAPS = `
 
 class MercPlanet {
   constructor(sim, quality) {
-    this.q = PLANET_Q[quality] || PLANET_Q.high;
+    this.q = quality;
     this.group = new THREE.Group();
     this.spread();
     const N = PLANET_W * PLANET_H, mk = (d) => {
@@ -44,11 +38,19 @@ class MercPlanet {
       tA: { value: this.tA }, tB: { value: this.tB }, tC: { value: null }, tSoil: { value: Tex.get('soil') }, tRock: { value: Tex.get('rock') },
       uSun: { value: new THREE.Vector3(1, 0, 0) }, uTime: { value: 0 }, uHeat: { value: 0 }, uMetal: { value: 0 }, uMass: { value: 1 }, uPx: { value: 1 / this.q.cube },
     };
-    this.mesh = new THREE.Mesh(MercPlanet.ball(this.q.mesh), this.material());
+    this.mesh = new THREE.Mesh(MercPlanet.ball(this.q.ground), this.material());
     this.mesh.frustumCulled = false;
     this.mesh.onBeforeRender = (r) => { if (!this.baked) this.bake(r); };
     this.group.add(this.mesh);
     this.all(sim);
+  }
+
+  // q holds the settings of gfx.js. Only what changed is made again
+  quality(q) {
+    const was = this.q; this.q = q; this.u.uPx.value = 1 / q.cube;
+    if (q.ground !== was.ground) { this.mesh.geometry.dispose(); this.mesh.geometry = MercPlanet.ball(q.ground); }
+    if (q.cube !== was.cube && this.baked) { this.baked = false; const old = this.cube; if (old) old.dispose(); }
+    if (q.hills !== was.hills || q.relief !== was.relief) { this.mesh.material.dispose(); this.mesh.material = this.material(); }
   }
 
   // a cube blown up into a ball, edges shared so that no gaps can open
@@ -144,7 +146,7 @@ class MercPlanet {
       if (this.row >= PLANET_H) { this.row = -1; this.tA.needsUpdate = this.tB.needsUpdate = true; }
     }
     const u = this.u, k = Math.min(1, (o.dt || 0.016) * 6);
-    u.uSun.value.set(sim.sun[0], sim.sun[1], sim.sun[2]); u.uTime.value = (o.time || 0) % 3600; u.uMass.value = sim.mass;
+    u.uSun.value.set(...(o.sun || sim.sun)); u.uTime.value = (o.time || 0) % 3600; u.uMass.value = sim.mass;
     u.uHeat.value += ((o.overlay === 'heat' ? 1 : 0) - u.uHeat.value) * k; u.uMetal.value += ((o.overlay === 'metal' ? 1 : 0) - u.uMetal.value) * k;
   }
 
@@ -223,11 +225,11 @@ class MercPlanet {
 
   material() {
     return new THREE.ShaderMaterial({
-      uniforms: this.u, defines: { STEPS: this.q.shadow },
+      uniforms: Object.assign(this.u, MercLight.u), defines: { STEPS: this.q.hills, RELIEF: this.q.relief },
       vertexShader: `uniform samplerCube tC; ${PLANET_MAPS} varying vec3 vP;
         void main() { vec3 d = position; float r = texture2D(tA, uvOf(d)).a, keep = 1.0 - smoothstep(0.002, 0.014, 1.0 - r);
           vP = d * (r + textureLod(tC, d, 1.0).r * keep) * 100.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0); }`,
-      fragmentShader: `precision highp int; varying vec3 vP; uniform samplerCube tC; uniform sampler2D tSoil, tRock; uniform vec3 uSun; uniform float uTime, uHeat, uMetal, uMass, uPx; ${PLANET_NOISE} ${PLANET_MAPS}
+      fragmentShader: `precision highp int; varying vec3 vP; uniform samplerCube tC; uniform sampler2D tSoil, tRock; uniform vec3 uSun; uniform float uTime, uHeat, uMetal, uMass, uPx; ${PLANET_NOISE} ${PLANET_MAPS} ${MercLight.GLSL}
         // a packed texture on three sides: x height, yz shade, w mask; bends the normal too
         vec4 tri(sampler2D t, vec3 p, vec3 w, inout vec3 b) { vec4 x = texture2D(t, p.zy), y = texture2D(t, p.xz), z = texture2D(t, p.xy); vec3 a = vec3(0.0, x.zy - 0.5), c = vec3(y.y - 0.5, 0.0, y.z - 0.5), e = vec3(z.yz - 0.5, 0.0); b += (a * w.x + c * w.y + e * w.z) * 2.0; return x * w.x + y * w.y + z * w.z; }
         vec3 fire(float t) { return vec3(1.0, 0.0, 0.0) * smoothstep(0.0, 0.5, t) * 0.9 + vec3(1.6, 0.52, 0.06) * smoothstep(0.25, 0.9, t) + vec3(1.3, 1.25, 0.65) * smoothstep(1.0, 2.1, t); }
@@ -279,6 +281,7 @@ class MercPlanet {
           if (lit > 0.002 && uMass < 0.9999) { float sh = 1.0, t = 0.5, far = 70.0; float gr = pow(far / t, 1.0 / float(STEPS)); vec3 p0 = d * (r * 100.0 + 0.1) + geo * 0.35;
             for (int i = 0; i < STEPS; i++) { vec3 p = p0 + uSun * t; float l = length(p); if (l > 100.5) break; float hh = l - texture2D(tA, uvOf(p / l)).a * 100.0; sh = min(sh, clamp(0.5 + hh / (0.09 * t + 0.25), 0.0, 1.0)); t *= gr; } lit *= sh; }
           #endif
+          if (lit > 0.002) lit *= works(vP, geo);
           // hollows see less sky
           float round4 = (texture2D(tA, uvOf(normalize(d + e1 * 0.07))).a + texture2D(tA, uvOf(normalize(d - e1 * 0.07))).a + texture2D(tA, uvOf(normalize(d + e2 * 0.07))).a + texture2D(tA, uvOf(normalize(d - e2 * 0.07))).a) * 0.25, pit = clamp((round4 - r) * 9.0, 0.0, 0.7);
           vec3 V = normalize(cameraPosition - vP), H = normalize(V + uSun); float shine = pow(max(dot(n, H), 0.0), 34.0) * core * 1.1;

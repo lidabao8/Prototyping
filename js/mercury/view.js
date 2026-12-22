@@ -6,7 +6,6 @@
 // that turns with it, so that nothing there spins when Mercury does.
 
 const MV_FAR = 15000, MV_SUN = 620;   // distance and radius of the Sun, scene units
-const MV_FOV = 45;
 
 const MV_NOISE = `
   float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -238,7 +237,7 @@ class MercDebris {
           vec3 c = mix(vec3(0.36, 0.29, 0.23), vec3(0.62, 0.52, 0.42), lanes) * (0.75 + 2.2 * fwd) * shade(vW) + vec3(0.008, 0.009, 0.013); gl_FragColor = vec4(c, al); }` }));
     this.disk.frustumCulled = false; this.disk.renderOrder = 6;
     // rocks: each finds its own place in the shader
-    const n = 2600, q = new THREE.IcosahedronGeometry(1, 1), r = U.rng(9), pn = U.perlin(4), I = new THREE.InstancedBufferGeometry(), v = q.attributes.position;
+    const n = 4400, q = new THREE.IcosahedronGeometry(1, 1), r = U.rng(9), pn = U.perlin(4), I = new THREE.InstancedBufferGeometry(), v = q.attributes.position;
     for (let i = 0; i < v.count; i++) { const x = v.getX(i), y = v.getY(i), z = v.getZ(i), k = 1 + 0.75 * pn.at(x * 1.3 + 4, y * 1.3, z * 1.3); v.setXYZ(i, x * k, y * k * 0.8, z * k); }
     const f = q.index ? q.toNonIndexed() : q; f.computeVertexNormals();
     I.setAttribute('position', f.attributes.position); I.setAttribute('normal', f.attributes.normal); I.instanceCount = 0;
@@ -254,11 +253,12 @@ class MercDebris {
     this.rocks.frustumCulled = false;
     this.group.add(this.disk, this.rocks);
   }
+  quality(q) { this.many = Math.min(1, q.grains * 0.6); }
   update(sim, time, sun, mean) {
     const lost = 1 - sim.mass, k = lost < 0.0005 ? 0 : Math.min(1, 0.05 + Math.pow(lost, 0.7));
     this.k += (k - this.k) * 0.05; const inn = sim.mass > 0.35 ? 168 : U.lerp(62, 168, sim.mass / 0.35);
     this.u.uIn.value += (inn - this.u.uIn.value) * 0.02; this.u.uK.value = this.k * 0.62; this.u.uTime.value = time; this.u.uSun.value.set(...sun); this.u.uR.value = mean;
-    this.geo.instanceCount = Math.round(this.n * this.k * this.k); this.group.visible = this.k > 0.004;
+    this.geo.instanceCount = Math.round(this.n * this.k * this.k * (this.many || 0.6)); this.group.visible = this.k > 0.004;
   }
 }
 
@@ -268,8 +268,8 @@ class MercView {
     this.canvas = canvas;
     try { this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false }); } catch (e) { throw new Error('This browser could not start 3D graphics (WebGL 2). Try another browser, or turn on hardware acceleration in its settings.'); }
     const r = this.r; r.autoClear = false; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false;
-    this.post = new Post(r); this.scale = 1; this.time = 0; this.quality('high');
-    this.cam = new THREE.PerspectiveCamera(MV_FOV, 1, 0.1, 5000); this.eye = new THREE.PerspectiveCamera(MV_FOV, 1, 0.1, 5000);
+    this.post = new Post(r); this.scale = 1; this.time = 0; MercGfx.load().view = this; this.useGfx();
+    this.cam = new THREE.PerspectiveCamera(this.q.fov, 1, 0.1, 5000); this.eye = new THREE.PerspectiveCamera(this.q.fov, 1, 0.1, 5000);
     // behind: stars and the Sun. front: Mercury and everything round it
     this.back = new THREE.Scene(); this.stars = new MercStars(); this.sky = new THREE.Scene(); this.sky.add(this.stars.group);
     this.sun = new MercSun(); this.back.add(this.sun.group);
@@ -292,13 +292,19 @@ class MercView {
   setSim(sim) {
     this.sim = sim;
     for (const o of [this.planet, this.works]) if (o) { this.scene.remove(o.group); if (o.dispose) o.dispose(); else o.group.traverse(m => { if (m.geometry) m.geometry.dispose(); }); }
-    this.planet = new MercPlanet(sim, this.qk); this.works = new MercWorks(this.planet); this.scene.add(this.planet.group, this.works.group);
+    this.planet = new MercPlanet(sim, this.q); this.works = new MercWorks(this.planet, this.q); this.scene.add(this.planet.group, this.works.group);
     this.an = null; this.sun.swarm.f = -1; this.sun.engine.p = -1; this.sun.engine.fresh = undefined; this.debris.k = 0;
   }
-  quality(k) { this.qk = QUALITY[k] ? k : 'high'; this.q = QUALITY[this.qk]; this.scale = 1; this.sized = ''; if (this.planet && this.planet.quality) this.planet.quality(this.qk); }
+  // a ready-made quality; every single choice is in gfx.js
+  quality(k) { if (k !== MercGfx.now.q) MercGfx.preset(k); }
+  useGfx() {
+    const q = this.q = MercGfx.values(); this.scale = 1; this.sized = ''; CAMERA.smooth = q.smooth; CAMERA.turn = q.turn; Tex.aniso(q.aniso);
+    if (this.cam) this.cam.fov = this.eye.fov = q.fov; if (this.planet) { this.planet.quality(q); this.works.quality(q); this.debris.quality(q); }
+    document.getElementById('fps').classList.toggle('hidden', !q.fps);
+  }
 
   resize() {
-    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, k = Math.min(window.devicePixelRatio || 1, this.q.dpr) * this.scale, W = Math.max(64, Math.round(w * k)), H = Math.max(64, Math.round(h * k)), key = [W, H, w, h, this.qk].join();
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, k = Math.min(window.devicePixelRatio || 1, this.q.dpr) * this.scale * this.q.res / 100, W = Math.max(64, Math.round(w * k)), H = Math.max(64, Math.round(h * k)), key = [W, H, w, h].join();
     if (key === this.sized) return;
     this.sized = key; this.w = w; this.hh = h; this.H = H; this.r.setPixelRatio(1); this.r.setSize(W, H, false); this.post.size(W, H, this.q); this.cam.aspect = this.eye.aspect = w / h;
   }
@@ -320,7 +326,7 @@ class MercView {
   // the ground follows the cursor
   drag(dx, dy) {
     if (this.at === 'sun') { this.s.yaw -= dx * 0.005; this.s.pitch = U.clamp(this.s.pitch + dy * 0.004, -1.35, 1.35); return; }
-    const h = Math.max(30, this.h), per = Math.min(0.0075, 2 * Math.tan(MV_FOV * Math.PI / 360) * this.g.alt / this.hh / h);
+    const h = Math.max(30, this.h), per = Math.min(0.0075, 2 * Math.tan(this.q.fov * Math.PI / 360) * this.g.alt / this.hh / h);
     // up and down moves further when the ground is seen at a slant
     this.spin(-dx * per, dy * per / Math.max(0.35, Math.cos(this.g.tilt)));
   }
@@ -428,9 +434,10 @@ class MercView {
     const near = toMerc < 5000; if (this.planet) { this.planet.group.visible = near && !sim.gone; this.works.group.visible = near; }
     if (near) {
       const q = { time: this.time, dt, camera: cam, height: this.H, overlay: o.overlay || '', selected: o.selected || 0, hover: o.hover || 0 };
-      const alt = Math.max(1, toMerc - this.planet.radius([p.x / toMerc, p.y / toMerc, p.z / toMerc])); cam.near = U.clamp(alt * 0.12, 0.15, 60); cam.far = toMerc + 420; cam.updateProjectionMatrix();
+      const alt = Math.max(1, toMerc - this.planet.radius([p.x / toMerc, p.y / toMerc, p.z / toMerc])); cam.near = U.clamp(alt * 0.12, 0.15, 60); cam.far = toMerc + 420; const F = this.focus(), h = this.h; q.sun = S; cam.updateProjectionMatrix();
       if (!sim.gone) this.planet.update(sim, q);
       this.works.ghost(o.ghost || null, o.ghostState || 'ok'); this.works.update(sim, q);
+      MercLight.draw(r, this.works.meshes, S, F.map((v) => v * h), this.c.alt, this.q.shadow, this.q.soft);
     }
     const u = this.dot; u.visible = !near && !sim.gone; u.scale.setScalar(Math.max(0.3, this.mean() / 100)); u.material.uniforms.uSun.value.set(...S);
     r.setRenderTarget(this.post.main); r.setClearColor(0x000000, 1); r.clear();

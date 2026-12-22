@@ -48,12 +48,13 @@ class MercParts {
 }
 
 class MercWorks {
-  constructor(planet) {
+  constructor(planet, q) {
+    this.q = q || { grains: 1 };
     this.planet = planet || { radius: () => 100 };
     this.group = new THREE.Group(); this.have = new Map(); this.free = []; for (let i = MW.SLOTS - 1; i > 0; i--) this.free.push(i);
     this.tabData = new Float32Array(MW.SLOTS * 2 * 4);
     this.tab = new THREE.DataTexture(this.tabData, MW.SLOTS, 2, THREE.RGBAFormat, THREE.FloatType); this.tab.needsUpdate = true;
-    this.u = { uTab: { value: this.tab }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uR: { value: 100 }, uSunK: { value: 2.7 }, uTime: { value: 0 }, uPx: { value: 900 }, uGhost: { value: new THREE.Color() } };
+    this.u = { uTab: { value: this.tab }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uR: { value: 100 }, uSunK: { value: 2.7 }, uTime: { value: 0 }, uPx: { value: 900 }, uGhost: { value: new THREE.Color() }, ...MercLight.u };
     this.shapes = [new THREE.BoxGeometry(1, 1, 1), new THREE.CylinderGeometry(0.5, 0.5, 1, 14), new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2)];
     this.solid = MercWorks.partMaterial(this.u, false); this.clear = MercWorks.partMaterial(this.u, true);
     this.meshes = this.shapes.map(g => this.partMesh(g, this.solid)); this.ghosts = this.shapes.map(g => this.partMesh(g, this.clear));
@@ -63,6 +64,9 @@ class MercWorks {
     this.group.add(...this.meshes, ...this.ghosts, this.stream, this.beam, this.area, this.mark, this.hint);
     this.ghostKey = ''; this.turn = 0; this.parts = 0;
   }
+
+  // q holds the settings of gfx.js
+  quality(q) { const was = this.q; this.q = q; if (q.grains !== was.grains) for (const h of this.have.values()) h.skey = null; }
 
   // ---------------- materials ----------------
   static partMaterial(u, ghost) {
@@ -80,11 +84,11 @@ class MercWorks {
             p = p * co + cross(k, p) * si + k * dot(k, p) * (1.0 - co); n = n * co + cross(k, n) * si + k * dot(k, n) * (1.0 - co); }
           vP = p; vN = n; vL = position; vS = a2.xyz; vC = a3.rgb; vM = vec4(a2.w, a3.w, a5.y, a0.w); vT = t;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: `varying vec3 vP, vN, vL, vS, vC; varying vec4 vM; varying vec4 vT; ${MW_GLSL} uniform vec3 uGhost;
+      fragmentShader: `varying vec3 vP, vN, vL, vS, vC; varying vec4 vM; varying vec4 vT; ${MW_GLSL} ${MercLight.GLSL} uniform vec3 uGhost;
         float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         vec3 stateCol(float s) { return s < 2.5 ? vec3(0.15, 1.0, 0.45) : s < 3.5 ? vec3(1.0, 0.72, 0.2) : s < 4.5 ? vec3(0.35, 0.5, 0.8) : s < 5.5 ? vec3(1.0, 0.45, 0.05) : s < 6.5 ? vec3(1.0, 0.75, 0.1) : vec3(1.0, 0.08, 0.03); }
         void main() {
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vP), S = uSun; float m = vM.x, day = lit(vP), nl = max(0.0, dot(N, S)) * day;
+          vec3 N = normalize(vN), V = normalize(cameraPosition - vP), S = uSun; float m = vM.x, day = lit(vP), nl = max(0.0, dot(N, S)) * day; if (nl > 0.0) nl *= works(vP, N);
           ${ghost ? 'float f = pow(1.0 - abs(dot(N, V)), 1.5); gl_FragColor = vec4(uGhost * (0.75 + 0.6 * f), 0.34 + 0.4 * f); return;' : ''}
           // plates: a grid over the two directions of this face
           vec3 an = abs(vL) / max(max(abs(vL.x), abs(vL.y)), abs(vL.z)); vec3 q = vL * vS; vec2 uv = an.x > 0.999 ? q.yz : an.y > 0.999 ? q.xz : q.xy;
@@ -481,7 +485,7 @@ class MercWorks {
 
   update(sim, o) {
     this.sim = sim; const u = this.u, dt = o.dt || 0;
-    u.uSun.value.set(...sim.sun); u.uTime.value = o.time % 3600; u.uR.value = 100 * Math.cbrt(Math.max(0, sim.mass)) * 0.99;
+    u.uSun.value.set(...(o.sun || sim.sun)); u.uTime.value = o.time % 3600; u.uR.value = 100 * Math.cbrt(Math.max(0, sim.mass)) * 0.99;
     if (typeof innerHeight === 'number') u.uPx.value = (o.height || innerHeight * (o.pixels || Math.min(2, devicePixelRatio || 1))) * 0.5;
     const live = new Set(); let dirty = false, moved = false; this.turn++;
     for (const w of sim.works) {
