@@ -52,6 +52,7 @@ class Land {
     const d = this.def, R = this.R;
     if (d.space || d.gas) return 0;
     const [w, c] = this.parts(u), x = u[0] * R, y = u[1] * R, z = u[2] * R;
+    this.w = w; this.c = c;            // left for whoever wants to know more than the height
     let h = 0.35 + (0.5 + this.n3.fbm(x / 62, y / 62, z / 62, 3)) * (d.roll || 1) * 1.6;
     if (w < 0) return -0.12 - Math.min(4, -w * 26);
     if (c > 0) {

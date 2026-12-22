@@ -49,6 +49,12 @@ Object.assign(MODELS, {
   v_pod(k) { k.space = true; k.at(0, 0, 0, [0, 1, 0], () => { k.m('tint').capsule(0, -0.26, 0, 0.17, 0.52); k.m('steel').ring(0, 0, 0, 0.172, 0.015); k.ring(0, 0.14, 0, 0.165, 0.012); k.ring(0, -0.14, 0, 0.165, 0.012); }); },
   v_collector(k) { k.space = true; k.m('gold').box(0, -0.05, 0, 0.22, 0.10, 0.22, 0.02); k.m('mirror').box(0, 0.05, 0, 1.7, 0.012, 1.7, 0); k.m('steel').rod([-0.85, 0.043, 0], [0.85, 0.043, 0], 0.012); k.rod([0, 0.04, -0.85], [0, 0.04, 0.85], 0.012); },
 
+  // where belts meet: a low housing with a turntable under glass
+  x_junction(k) {
+    k.space = true; k.m('dark').box(0, -0.5, 0, 0.92, 0.94, 0.92, 0.06); k.m('gray').box(0, 0.44, 0, 0.78, 0.07, 0.78, 0.03); k.m('steel').cyl(0, 0.51, 0, 0.27, 0.05, { hole: 0.21, n: 20 }); k.m('glass').cyl(0, 0.505, 0, 0.215, 0.025, { c: 0 }); k.m('screen').cyl(0, 0.53, 0, 0.05, 0.012, { c: 0 });
+    k.turns(4, 0, 0, () => { k.m('black').box(0, 0.12, 0.455, 0.60, 0.26, 0.03, 0); k.m('hazard').box(0, 0.385, 0.462, 0.62, 0.035, 0.02, 0); });
+  },
+
   // ================================================================ goods, about a third of a tile across
   i_ore(k) { k.space = true; k.m('oreveil').blob(-0.05, 0.10, 0.03, 0.12, { hard: true, n: k.lod ? 1 : 2 }); k.m('rock').blob(0.08, 0.08, -0.04, 0.09, { hard: true, n: k.lod ? 1 : 2 }); k.mid(() => k.m('oreveil').blob(0.05, 0.06, 0.09, 0.065, { hard: true, n: 1 })); },
   i_carbon(k) { k.space = true; k.m('coal').blob(-0.05, 0.10, -0.03, 0.12, { hard: true, n: k.lod ? 1 : 2 }); k.blob(0.08, 0.075, 0.05, 0.085, { hard: true, n: k.lod ? 1 : 2 }); k.mid(() => k.blob(0.03, 0.05, -0.12, 0.055, { hard: true, n: 1 })); },

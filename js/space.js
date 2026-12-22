@@ -1,195 +1,119 @@
 'use strict';
 
-// Everything above a single map: one true-to-scale zoom from a planet's disc
-// out to the solar system. Positions are meters from the Sun; the camera is
-// tied to a body so that it rides along its orbit.
+// The view above a single map: worlds, routes and the Sun's jet in one 3D
+// picture, at sizes and distances made for the eye. Zooming out far enough it
+// turns into a flat chart of the nearest stars, which is true to scale and shows
+// where the Sun is going.
+//
+// cam: the body looked at, the way it is looked at from (yaw and height), and the
+// distance d. Past CHART the distance drives the scale of the chart instead.
+
+const CHART = 30000, CHART_POW = 3.35;
 
 class SpaceView {
-  constructor(app) {
-    this.app = app;
-    this.cam = { focus: 'earth', x: 0, y: 0, s: 3e-5 };
-    this.sel = 'earth'; this.hits = []; this.hover = null;
-    this.tex = new Map();
-  }
-
+  constructor(app) { this.app = app; this.cam = { focus: 'earth', yaw: 0.6, el: 0.5, d: 500, x: 0, y: 0 }; this.sel = 'earth'; this.hits = []; this.hover = null; this.hoverMap = null; this.goal = null; this.blend = null; }
   get v() { return this.app.view; }
   get sim() { return this.app.sim; }
-
-  // ---------------- where things are ----------------
-  angle(b) { return -(BODIES[b].phase || 0) - this.years() / BODIES[b].years * Math.PI * 2; }
-  years() { return (this.sim.time + this.v.alphaT) * YEARS_PER_SEC; }
-  pos(b) {
-    const B = BODIES[b];
-    if (!B || b === 'sun') return { x: 0, y: 0 };
-    const t = this.angle(b), r = B.parent ? B.km * 1000 : B.a * PHYS.AU, p = B.parent ? this.pos(B.parent) : { x: 0, y: 0 };
-    return { x: p.x + Math.cos(t) * r, y: p.y + Math.sin(t) * r };
-  }
-  centre() { const f = this.pos(this.cam.focus); return { x: f.x + this.cam.x, y: f.y + this.cam.y }; }
-  toScreen(p) { const c = this.c0 || this.centre(), s = this.cam.s; return { x: (p.x - c.x) * s + this.v.cw / 2, y: (p.y - c.y) * s + this.v.ch / 2 }; }
-  toSpace(sx, sy) { const c = this.centre(), s = this.cam.s; return { x: (sx - this.v.cw / 2) / s + c.x, y: (sy - this.v.ch / 2) / s + c.y }; }
-  radius(b) { return BODIES[b].r * 1000; }
   size() { return Math.min(this.v.cw, this.v.ch); }
-
-  refocus(b) {
-    if (b === this.cam.focus) return;
-    const c = this.centre(), p = this.pos(b);
-    this.cam.focus = b; this.cam.x = c.x - p.x; this.cam.y = c.y - p.y;
-  }
-
-  minScale() { return this.size() / (150 * PHYS.PC); }
-  // 0 among the planets, 1 among the stars
-  starry() { return U.clamp((Math.log10(this.size() / this.cam.s / PHYS.AU) - 2.3) / 1.4, 0, 1); }
-
-  zoomAt(sx, sy, f) {
-    const c = this.cam;
-    if (f > 1) {
-      // ride with whatever is under the cursor
-      let best = null, bd = 90;
-      for (const h of this.hits) { const d = U.dist(sx, sy, h.x, h.y) - h.r; if (d < bd) { bd = d; best = h; } }
-      if (best) this.refocus(best.body);
-      const R = this.radius(c.focus) * c.s;
-      if (R > this.size() * 0.4) {
-        const m = best && best.map ? best.map : this.entry(c.focus);
-        if (m) { this.app.enter(m); return; }
-        if (R > this.size() * 0.55) return;
-      }
-    } else if (c.focus !== 'sun') {
-      const B = BODIES[c.focus], orbit = (B.parent ? B.km * 1000 : B.a * PHYS.AU) * c.s;
-      if (orbit < this.size() * 0.42) this.refocus(B.parent || 'sun');
-    }
-    const p = this.toSpace(sx, sy);
-    c.s = Math.max(this.minScale(), c.s * f); this.goal = null;
-    const q = this.toSpace(sx, sy);
-    c.x += p.x - q.x; c.y += p.y - q.y;
-    // drift the focus towards the middle while closing in
-    if (f > 1) { c.x *= 0.93; c.y *= 0.93; }
-  }
-  pan(dx, dy) { this.cam.x -= dx / this.cam.s; this.cam.y -= dy / this.cam.s; }
-
-  // the map a body opens into
+  time() { return this.v.sky(); }
   entry(b) { return WORLDS[b] ? b : WORLDS[b + '_o'] ? b + '_o' : null; }
 
-  // come out of a map: its world fills the view
-  from(map) {
-    const b = map.def.body;
-    this.cam = { focus: b, x: 0, y: 0, s: this.size() * 0.36 / this.radius(b) };
-    this.sel = b;
+  // ---------------- camera ----------------
+  dir(c) { const e = Math.cos(c.el); return [Math.sin(c.yaw) * e, Math.sin(c.el), Math.cos(c.yaw) * e]; }
+  // place and directions in the frame of the cosmos
+  pose() {
+    const c = this.cam, b = this.dir(c), D = Math.min(c.d, CHART * 1.6), F = this.at || Cosmos.pos(c.focus, this.time()); let p = U3.add(F, U3.mul(b, D)), r = U3.norm(U3.cross([0, 1, 0], b)), u = U3.cross(b, r); const q = this.blend;
+    if (q) { const k = U.smooth(q.t), o = q.from, rel = o.rel, l0 = Math.hypot(...rel), l = Math.exp(U.lerp(Math.log(l0), Math.log(D), k)), d = U3.norm([0, 1, 2].map((i) => rel[i] / l0 * (1 - k) + b[i] * k)); p = U3.add(F, U3.mul(d, l)); const bb = U3.norm([0, 1, 2].map((i) => o.b[i] * (1 - k) + d[i] * k)), uu = U3.norm([0, 1, 2].map((i) => o.u[i] * (1 - k) + u[i] * k)); r = U3.norm(U3.cross(uu, bb)); u = U3.cross(bb, r); return { p, r, u, b: bb }; }
+    return { p, r, u, b };
   }
-  look(b) {
-    const B = BODIES[b];
-    this.sel = b; this.refocus(b); this.goal = null;
-    this.cam.x = this.cam.y = 0;
-    this.cam.s = b === 'sun' ? this.size() / (3.4 * PHYS.AU) : this.size() * 0.12 / (B.r * 1000);
+  // 0 among the worlds, 1 among the stars
+  starry() { return U.smooth((this.cam.d / CHART - 0.75) / 0.75); }
+  minD(b) { return Cosmos.radius(b) * (b === 'sun' ? 1.5 : 2.2); }
+  maxD() { return CHART * Math.pow(150 * PHYS.PC / (90 * PHYS.AU), 1 / CHART_POW); }
+  // pixels to a meter on the chart
+  scale() { return this.size() / (90 * PHYS.AU * Math.pow(Math.max(0.2, this.cam.d / CHART), CHART_POW)); }
+  dFor(s) { return CHART * Math.pow(this.size() / s / (90 * PHYS.AU), 1 / CHART_POW); }
+
+  refocus(b) { if (b === this.cam.focus) return; const t = this.time(), a = this.at || Cosmos.pos(this.cam.focus, t); this.cam.focus = b; this.slide = { from: a, t: 0 }; }
+  zoomAt(sx, sy, f) {
+    const c = this.cam; this.goal = null;
+    if (f > 1) {
+      let best = null, bd = 80; for (const h of this.hits) { const d = Math.hypot(sx - h.x, sy - h.y) - h.r; if (d < bd) { bd = d; best = h; } } if (best && this.starry() < 0.4) this.refocus(best.body);
+      if (c.d / f < this.minD(c.focus)) { const m = best && best.map && best.body === c.focus ? best.map : this.entry(c.focus); if (m) { this.app.enter(m, true); return; } f = c.d / this.minD(c.focus); }
+      if (this.starry() > 0.3) { c.x *= 0.9; c.y *= 0.9; }
+    } else if (c.focus !== 'sun') { const B = BODIES[c.focus], r = Cosmos.ORBIT[c.focus]; if (c.d > r * 1.5) this.refocus(B.parent || 'sun'); }
+    c.d = Math.min(this.maxD(), c.d / f);
+  }
+  pan(dx, dy) { const c = this.cam; this.goal = null; if (this.starry() > 0.6) { const s = this.scale(); c.x -= dx / s; c.y -= dy / s; return; } c.yaw -= dx * 0.005; c.el = U.clamp(c.el + dy * 0.005, -1.45, 1.45); }
+
+  // come out of a map: the camera starts where it was
+  from(map) {
+    const b = map.def.body, t = this.time(), p = this.v.pose(), P = Cosmos.toWorld(b, p.p, t), d = Math.hypot(...P), n = U3.mul(P, 1 / d); this.cam = { focus: b, yaw: Math.atan2(n[0], n[2]), el: U.clamp(Math.asin(U.clamp(n[1], -1, 1)), -1.2, 1.2), d: Math.max(d, this.minD(b) * 1.08), x: 0, y: 0 }; this.sel = b; this.at = null; this.slide = null; this.goal = { d: this.cam.d * 1.45 };
+    this.blend = { t: 0, from: { rel: P, u: Cosmos.toWorld(b, p.u, t), b: Cosmos.toWorld(b, p.b, t) } };
+  }
+  look(b) { this.sel = b; this.refocus(b); this.cam.x = this.cam.y = 0; this.goal = { d: b === 'sun' ? 9500 : Cosmos.radius(b) * 5.2 }; if (b === 'sun') this.goal.el = 0.62; }
+  drift(dx, dy) { for (const c of [this.cam, this.goal]) if (c && c.x !== undefined) { c.x -= dx; c.y += dy; } }
+  // frame the Sun, the blast and the way ahead
+  showStars() {
+    const st = this.sim.star, B = st.blastPos(), f = this.app.forecast() || st.pos, pts = [st.pos, [0, 0], f].concat(isFinite(st.deadline) ? [B] : []), x = pts.map((p) => p[0]), y = pts.map((p) => p[1]), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
+    this.refocus('sun'); this.sel = 'sun'; const span = Math.max(x1 - x0, y1 - y0, 6 * PHYS.PC) * 1.8; this.goal = { d: this.dFor(this.size() / span), x: (x0 + x1) / 2 - st.pos[0], y: -((y0 + y1) / 2 - st.pos[1]) };
+  }
+  move(dt) {
+    const c = this.cam, g = this.goal; if (this.blend) { this.blend.t += dt / 0.9; if (this.blend.t >= 1) this.blend = null; }
+    if (this.slide) { this.slide.t += dt / 0.8; const F = Cosmos.pos(c.focus, this.time()), k = U.smooth(Math.min(1, this.slide.t)); this.at = [0, 1, 2].map((i) => U.lerp(this.slide.from[i], F[i], k)); if (this.slide.t >= 1) { this.slide = null; this.at = null; } } else this.at = null;
+    if (!g) return; const k = 1 - Math.exp(-dt * 3.0); c.d = Math.exp(U.lerp(Math.log(c.d), Math.log(g.d), k)); if (g.x !== undefined) { c.x = U.lerp(c.x, g.x, k); c.y = U.lerp(c.y, g.y, k); } if (g.el !== undefined) c.el = U.lerp(c.el, g.el, k); if (Math.abs(Math.log(c.d / g.d)) < 0.004 && (g.x === undefined || Math.hypot(c.x - g.x, c.y - g.y) * this.scale() < 1)) this.goal = null;
   }
 
   // ---------------- drawing ----------------
-  draw(dt, alpha) {
-    const v = this.v, g = v.ctx;
-    // glide towards a chosen scale
-    if (this.goal) {
-      const c = this.cam, k = 1 - Math.exp(-dt * 3.2);
-      c.s = Math.exp(U.lerp(Math.log(c.s), Math.log(this.goal.s), k)); c.x = U.lerp(c.x, this.goal.x, k); c.y = U.lerp(c.y, this.goal.y, k);
-      if (Math.abs(Math.log(c.s / this.goal.s)) < 0.004 && Math.hypot(c.x - this.goal.x, c.y - this.goal.y) * c.s < 1) this.goal = null;
-    }
-    v.t += dt; v.alphaT = alpha * TICK;
-    this.c0 = this.centre();
-    g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); g.globalAlpha = 1;
-    g.fillStyle = '#05070c'; g.fillRect(0, 0, v.cw, v.ch);
-    this.stars(g);
-    this.hits = [];
-    const far = this.starry();
-    if (far > 0) this.drawGalaxy(g, far);
-    this.drawOrbits(g);
-    if (far < 1) this.drawSwarm(g);
-    this.drawSun(g);
-    this.drawExtras(g);
-    if (far < 0.6) { for (const b of Object.keys(BODIES)) if (b !== 'sun') this.drawBody(g, b); this.drawRoutes(g); }
-    this.drawMissions(g);
-    this.drawScale(g);
-    this.c0 = null;
-  }
-
-  stars(g) {
-    for (let i = 0; i < 340; i++) {
-      const b = U.hash2(i, 5, 77);
-      g.fillStyle = `rgba(${b > 0.8 ? '255,220,190' : '205,222,255'},${0.12 + 0.5 * b * b})`;
-      const r = 0.7 + b * b * 1.3;
-      g.fillRect(U.hash2(i, 1, 77) * this.v.cw, U.hash2(i, 2, 77) * this.v.ch, r, r);
-    }
-  }
-
-  drawOrbits(g) {
-    const S = this.toScreen({ x: 0, y: 0 });
-    g.lineWidth = 1;
-    for (const b of Object.keys(BODIES)) {
-      const B = BODIES[b];
-      if (b === 'sun') continue;
-      const r = (B.parent ? B.km * 1000 : B.a * PHYS.AU) * this.cam.s;
-      if (r < 12 || r > 60000) continue;
-      const c = B.parent ? this.toScreen(this.pos(B.parent)) : S;
-      if (B.parent && r < 26) continue;
-      g.strokeStyle = b === this.sel ? 'rgba(143,199,255,0.55)' : 'rgba(143,165,210,0.2)';
-      g.beginPath(); g.arc(c.x, c.y, r, 0, Math.PI * 2); g.stroke();
-    }
-  }
-
-  drawSun(g) {
-    const p = this.toScreen({ x: 0, y: 0 }), R = this.radius('sun') * this.cam.s, r = Math.max(5, R);
-    if (p.x < -r * 6 - 200 || p.y < -r * 6 - 200 || p.x > this.v.cw + r * 6 + 200 || p.y > this.v.ch + r * 6 + 200) return;
-    this.sunDisc(g, p.x, p.y, r, this.v.t);
-    this.hits.push({ body: 'sun', x: p.x, y: p.y, r: Math.max(r, 12), map: this.entry('sun') });
-    this.label(g, 'Sun', p.x, p.y + r + 15, this.sel === 'sun', false);
-  }
-
-  sunDisc(g, x, y, r, t) {
-    const gl = Math.max(26, r * 3.4), h = g.createRadialGradient(x, y, r * 0.6, x, y, gl);
-    h.addColorStop(0, 'rgba(255,196,107,0.75)'); h.addColorStop(0.3, 'rgba(255,150,60,0.22)'); h.addColorStop(1, 'rgba(255,130,40,0)');
-    g.fillStyle = h; g.fillRect(x - gl, y - gl, gl * 2, gl * 2);
-    const d = g.createRadialGradient(x - r * 0.1, y - r * 0.1, 0, x, y, r);
-    d.addColorStop(0, '#fff6dc'); d.addColorStop(0.55, '#ffd584'); d.addColorStop(0.9, '#ff9c3d'); d.addColorStop(1, '#f07a25');
-    g.fillStyle = d; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    if (r > 40) {
-      g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.clip();
-      for (let i = 0; i < 70; i++) {
-        const a = U.hash2(i, 1, 5) * 6.283 + t * 0.01, q = Math.sqrt(U.hash2(i, 2, 5)) * r, k = (0.04 + 0.07 * U.hash2(i, 3, 5)) * r;
-        g.fillStyle = `rgba(255,${190 + 50 * U.hash2(i, 4, 5)},130,${0.10 + 0.08 * Math.sin(t * 0.7 + i)})`;
-        g.beginPath(); g.arc(x + Math.cos(a) * q, y + Math.sin(a) * q, k, 0, 7); g.fill();
-      }
-      g.restore();
-    }
-  }
-
-  // ---------------- swarm, jets, and the stars beyond ----------------
-  drawSwarm(g) {
-    const st = this.sim.star, r = 0.4 * PHYS.AU * this.cam.s;
-    if (st.swarm < 1 || r < 6 || r > 4000) return;
-    const p = this.toScreen({ x: 0, y: 0 }), f = U.clamp((Math.log10(st.swarm / STAR.FULL) + 6) / 6, 0.05, 1), n = Math.round(60 + 900 * f * f);
-    for (let i = 0; i < n; i++) {
-      const q = r * (0.93 + 0.14 * U.hash2(i, 2, 8)), a = U.hash2(i, 1, 8) * 6.283 + this.v.ts * 0.25 * (0.8 + 0.4 * U.hash2(i, 3, 8));
-      g.fillStyle = `rgba(255,238,190,${0.25 + 0.5 * U.hash2(i, 4, 8)})`;
-      g.fillRect(p.x + Math.cos(a) * q, p.y + Math.sin(a) * q, 1.5, 1.5);
-    }
-  }
-
-  drawExtras(g) {
-    // jets are drawn at a readable size at any distance
-    const st = this.sim.star, b = this.app.burn, on = st.jets > 0 || (b && b.plan && b.plan.flow > 0);
-    if (!on) return;
-    const F = b && b.plan ? b.plan.force : st.push, p = this.toScreen({ x: 0, y: 0 });
-    if (Math.hypot(F[0], F[1]) < 1) return;
-    const a = Math.atan2(F[1], -F[0]), R = Math.max(5, this.radius('sun') * this.cam.s), len = Math.max(46, R * 5) * (0.94 + 0.06 * Math.sin(this.v.t * 11));
-    g.save(); g.translate(p.x, p.y); g.rotate(a);
-    const gr = g.createLinearGradient(0, 0, len, 0);
-    gr.addColorStop(0, 'rgba(255,240,210,0.95)'); gr.addColorStop(0.3, 'rgba(255,170,90,0.5)'); gr.addColorStop(1, 'rgba(255,120,50,0)');
-    g.fillStyle = gr; g.beginPath(); g.moveTo(R * 0.6, -1.4); g.lineTo(len, -len * 0.09); g.lineTo(len, len * 0.09); g.lineTo(R * 0.6, 1.4); g.closePath(); g.fill();
-    g.restore();
-  }
-
-  // a point fixed among the stars, [east, north] in meters from where the Sun began
+  project(p) { const c = this.now, v = U3.sub(p, c.p), z = -U3.dot(v, c.b), T = this.v.tan; if (z < 1) return { x: -9999, y: -9999, z, off: true }; const k = this.v.ch / 2; return { x: this.v.cw / 2 + U3.dot(v, c.r) / z / T * k, y: k - U3.dot(v, c.u) / z / T * k, z, r: 1 / z / T * k }; }
+  // the chart's own projection: meters east and north of where the Sun began
+  toScreen(p) { const s = this.scale(); return { x: (p.x - this.cam.x) * s + this.v.cw / 2, y: (p.y - this.cam.y) * s + this.v.ch / 2 }; }
   among(q) { const p = this.sim.star.pos; return this.toScreen({ x: q[0] - p[0], y: -(q[1] - p[1]) }); }
 
+  draw(dt, alpha) {
+    const v = this.v, g = v.ctx, st = v.stage; v.t += dt; v.alpha = alpha; v.alphaT = alpha * TICK; v.now = null; this.move(dt); this.now = this.pose(); st.resize(v.cw, v.ch, window.devicePixelRatio || 1); const far = this.starry(), t = this.time(), f = this.cam.focus, F = Cosmos.pos(f, t), C = this.now;
+    st.busy = false; const loc = { p: Cosmos.toLocal(f, U3.sub(C.p, F), t), r: Cosmos.toLocal(f, C.r, t), u: Cosmos.toLocal(f, C.u, t), b: Cosmos.toLocal(f, C.b, t) }; if (far < 1) st.render({ space: true, body: f, cam: loc, t, time: v.t, sim: this.sim, dt, dtSim: v.dtSim, alpha, fov: FOV, exposure: 1.0, fade: Math.max(v.fade || 0, far * 0.93), starK: 1 - far * 0.6 }); else st.blank(v);
+    g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, v.cw, v.ch); this.hits = [];
+    if (far > 0) { if (far >= 1) { g.fillStyle = 'rgba(4,6,11,0.35)'; g.fillRect(0, 0, v.cw, v.ch); } this.drawGalaxy(g, far); this.sunOnChart(g, far); this.drawScale(g, far); }
+    if (far < 0.9) { g.globalAlpha = 1 - far; this.orbits(g, t); this.jet(g); this.bodies(g, t); this.drawRoutes(g, t); this.drawMissions(g, t); g.globalAlpha = 1; }
+  }
+
+  orbits(g, t) {
+    for (const b of Object.keys(BODIES)) {
+      if (b === 'sun') continue; const B = BODIES[b], par = B.parent ? Cosmos.pos(B.parent, t) : [0, 0, 0], r = Cosmos.ORBIT[b], i = Cosmos.TILT[b] || 0, on = b === this.sel; if (B.parent && this.cam.d > 16000) continue; const P = []; for (let k = 0; k <= 128; k++) { const a = k / 128 * TAU, q = this.project([par[0] + Math.sin(a) * r, par[1] + Math.sin(a + 1) * r * i, par[2] + Math.cos(a) * r]); P.push(q); }
+      g.strokeStyle = on ? 'rgba(143,199,255,0.65)' : 'rgba(143,165,210,0.24)'; g.lineWidth = on ? 1.4 : 1; g.beginPath(); let pen = false; for (const q of P) { if (q.off || this.behind(q, b)) { pen = false; continue; } if (pen) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); pen = true; } g.stroke();
+    }
+  }
+  // hidden by a world that stands nearer?
+  behind(q, but) { for (const h of this.discs || []) if (h.z < q.z - 1 && h.b !== but && Math.hypot(q.x - h.x, q.y - h.y) < h.r * 0.99) return true; return false; }
+
+  bodies(g, t) {
+    this.discs = []; const L = []; for (const b of Object.keys(BODIES)) { const q = this.project(Cosmos.pos(b, t)); if (q.off) continue; const r = Cosmos.radius(b) * q.r; L.push([b, q, r]); this.discs.push({ b, x: q.x, y: q.y, z: q.z, r }); }
+    for (const [b, q, r] of L) {
+      const B = BODIES[b]; if (q.x < -r - 80 || q.y < -r - 80 || q.x > this.v.cw + r + 80 || q.y > this.v.ch + r + 80) continue; if (B.parent) { const p = this.project(Cosmos.pos(B.parent, t)); if (Math.hypot(p.x - q.x, p.y - q.y) < 16 + Cosmos.radius(B.parent) * p.r * 0.4 && r < 14) continue; } if (this.behind(q, b)) continue;
+      if (r < 2.4) { g.fillStyle = B.color; g.beginPath(); g.arc(q.x, q.y, 2.2, 0, 7); g.fill(); } const rr = Math.max(r, 5); if (this.sel === b || this.hover === b) { g.strokeStyle = this.sel === b ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.45)'; g.lineWidth = 1.2; g.beginPath(); g.arc(q.x, q.y, rr * 1.04 + 6, 0, 7); g.stroke(); }
+      const m = this.sim.maps[b]; this.hits.push({ body: b, x: q.x, y: q.y, r: Math.max(r, 10), map: this.entry(b) }); this.label(g, B.name, q.x, q.y + rr * 1.04 + 20, this.sel === b, !!(m && m.hub)); if (m && m.hub && r > 24) this.hubDot(g, m, b, t); this.platform(g, b, q, rr, t);
+    }
+  }
+  hubDot(g, m, b, t) { const p = U3.add(Cosmos.pos(b, t), Cosmos.toWorld(b, U3.mul(m.middle(m.hub), Cosmos.radius(b) * 1.01), t)), q = this.project(p), c = this.project(Cosmos.pos(b, t)); if (q.z > c.z) return; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(q.x, q.y, 2.6, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 1; g.beginPath(); g.arc(q.x, q.y, 6.5, 0, 7); g.stroke(); }
+
+  // the orbital site as a small station circling the world
+  stationAt(b, t) { const m = this.sim.maps[b + '_o'], R = Cosmos.radius(b), w = WORLDS[b + '_o'], S = Grid.of(w.n).R; if (m && m.hub) return U3.add(Cosmos.pos(b, t), Cosmos.toWorld(b, U3.mul(m.middle(m.hub), S), t)); const u = m ? Grid.of(w.n).unit(m.landing.x, m.landing.y) : [0, 0, 1]; return U3.add(Cosmos.pos(b, t), Cosmos.toWorld(b, U3.mul(u, S), t)); }
+  platform(g, b, p, r, t) {
+    const id = b + '_o'; if (!WORLDS[id]) return; const m = this.sim.maps[id], built = m && m.hub; if (r < 16 && !built) return; const q = this.project(this.stationAt(b, t)), hid = q.z > p.z && Math.hypot(q.x - p.x, q.y - p.y) < r; if (hid || (r < 9 && !built)) return; const k = r > 60 ? 7 : 5; g.save(); g.translate(q.x, q.y); g.rotate(this.v.t * 0.1); g.strokeStyle = built ? '#cfe0ff' : 'rgba(143,165,210,0.8)'; g.fillStyle = built ? '#29406b' : '#0c1322'; g.lineWidth = 1.4; if (!built) g.setLineDash([2, 2]); g.beginPath(); g.rect(-k, -k * 0.45, k * 2, k * 0.9); g.rect(-k * 0.3, -k, k * 0.6, k * 2); g.fill(); g.stroke(); g.setLineDash([]); g.restore();
+    this.hits.push({ body: b, x: q.x, y: q.y, r: 13, map: id, orbit: true }); if (r > 70 || this.hoverMap === id) this.label(g, WORLDS[id].name, q.x + 14, q.y + 4, this.hoverMap === id, built, 'left');
+  }
+
+  // the push on the Sun, as a jet of light
+  jet(g) {
+    const st = this.sim.star, b = this.app.burn, on = st.jets > 0 || (b && b.plan && b.plan.flow > 0); if (!on) return; const F = b && b.plan ? b.plan.force : st.push, l = Math.hypot(...F); if (l < 1) return; const d = [-F[0] / l, -F[1] / l, -(F[2] || 0) / l], R = 250, len = R * 7 * (0.96 + 0.04 * Math.sin(this.v.t * 11)), a = this.project(U3.mul(d, R)), e = this.project(U3.mul(d, R + len)); if (a.off || e.off) return; const nx = -(e.y - a.y), ny = e.x - a.x, n = Math.hypot(nx, ny) || 1, w0 = 6 * a.r, w1 = 95 * e.r;
+    const gr = g.createLinearGradient(a.x, a.y, e.x, e.y); gr.addColorStop(0, 'rgba(255,245,225,0.95)'); gr.addColorStop(0.25, 'rgba(255,180,100,0.5)'); gr.addColorStop(1, 'rgba(255,120,60,0)'); g.fillStyle = gr; g.globalCompositeOperation = 'lighter'; for (const k of [1, 0.45]) { g.beginPath(); g.moveTo(a.x - nx / n * w0 * k, a.y - ny / n * w0 * k); g.lineTo(e.x - nx / n * w1 * k, e.y - ny / n * w1 * k); g.lineTo(e.x + nx / n * w1 * k, e.y + ny / n * w1 * k); g.lineTo(a.x + nx / n * w0 * k, a.y + ny / n * w0 * k); g.closePath(); g.fill(); } g.globalCompositeOperation = 'source-over';
+  }
+
+  sunOnChart(g, f) { const p = this.toScreen({ x: 0, y: 0 }); g.globalAlpha = f; const h = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, 26); h.addColorStop(0, 'rgba(255,240,205,1)'); h.addColorStop(0.18, 'rgba(255,200,110,0.9)'); h.addColorStop(1, 'rgba(255,140,50,0)'); g.fillStyle = h; g.fillRect(p.x - 26, p.y - 26, 52, 52); this.hits.push({ body: 'sun', x: p.x, y: p.y, r: 12, map: 'sun' }); this.label(g, 'Sun', p.x, p.y + 24, this.sel === 'sun', false); const st = this.sim.star, F = this.app.burn && this.app.burn.plan ? this.app.burn.plan.force : st.push, l = Math.hypot(F[0], F[1]); if (l > 1 && st.jets > 0) { const a = Math.atan2(F[1], -F[0]), len = 46 + 3 * Math.sin(this.v.t * 11); g.save(); g.translate(p.x, p.y); g.rotate(a); const gr = g.createLinearGradient(0, 0, len, 0); gr.addColorStop(0, 'rgba(255,240,210,0.95)'); gr.addColorStop(1, 'rgba(255,120,50,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(3, -1.4); g.lineTo(len, -5); g.lineTo(len, 5); g.lineTo(3, 1.4); g.closePath(); g.fill(); g.restore(); } g.globalAlpha = 1; }
+
   drawGalaxy(g, f) {
-    const st = this.sim.star, s = this.cam.s, B = st.blastPos(), b = this.among(B), pc = PHYS.PC * s;
+    const st = this.sim.star, s = this.scale(), B = st.blastPos(), b = this.among(B), pc = PHYS.PC * s;
     g.globalAlpha = f;
     if (isFinite(st.deadline)) {
       const names = ['', 'Severe damage inside', 'Safe beyond', 'Untouched beyond'], cols = ['255,107,107', '255,170,90', '95,224,160', '143,199,255'];
@@ -239,151 +163,28 @@ class SpaceView {
     if (fl > 0) { g.fillStyle = `rgba(255,255,255,${fl * 0.9})`; g.fillRect(0, 0, this.v.cw, this.v.ch); }
   }
 
-  // hold the stars still while the Sun moves among them
-  drift(dx, dy) { for (const c of [this.cam, this.goal]) if (c) { c.x -= dx; c.y += dy; } }
 
-  // frame the Sun, the blast and the way ahead
-  showStars() {
-    const st = this.sim.star, B = st.blastPos(), f = this.app.forecast() || st.pos, pts = [st.pos, [0, 0], f].concat(isFinite(st.deadline) ? [B] : []);
-    const x = pts.map(p => p[0]), y = pts.map(p => p[1]), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
-    this.refocus('sun'); this.sel = 'sun';
-    const span = Math.max(x1 - x0, y1 - y0, 6 * PHYS.PC) * 1.8;
-    this.goal = { s: this.size() / span, x: (x0 + x1) / 2 - st.pos[0], y: -((y0 + y1) / 2 - st.pos[1]) };
-  }
-
-  drawBody(g, b) {
-    const B = BODIES[b], p = this.toScreen(this.pos(b)), R = this.radius(b) * this.cam.s;
-    if (B.parent) { const q = this.toScreen(this.pos(B.parent)); if (U.dist(p.x, p.y, q.x, q.y) < 26 + Math.max(4, this.radius(B.parent) * this.cam.s)) return; }
-    const r = Math.max(B.parent ? 2.6 : 3.6, R), v = this.v;
-    if (p.x < -r - 60 || p.y < -r - 60 || p.x > v.cw + r + 60 || p.y > v.ch + r + 60) return;
-    // the lit side faces the Sun
-    const S = this.toScreen({ x: 0, y: 0 }), a = Math.atan2(S.y - p.y, S.x - p.x);
-    if (B.ring && r > 4) { g.strokeStyle = 'rgba(226,205,155,0.6)'; g.lineWidth = r * 0.3; g.beginPath(); g.ellipse(p.x, p.y, r * 1.9, r * 0.6, -0.4, 0, 7); g.stroke(); }
-    const surf = WORLDS[b] ? this.sim.maps[b] : null;
-    g.save(); g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.clip();
-    g.fillStyle = B.color; g.fillRect(p.x - r, p.y - r, r * 2, r * 2);
-    if (r > 16 && WORLDS[b]) {
-      const im = surf ? v.baseImage(surf) : this.roughDisc(b);
-      g.imageSmoothingEnabled = true; g.drawImage(im, p.x - r, p.y - r, r * 2, r * 2);
-      g.fillStyle = U.rgba(B.color, 0.22); g.fillRect(p.x - r, p.y - r, r * 2, r * 2);
-    }
-    if (r > 5) {
-      const h = g.createRadialGradient(p.x + Math.cos(a) * r * 0.5, p.y + Math.sin(a) * r * 0.5, r * 0.15, p.x - Math.cos(a) * r * 0.1, p.y - Math.sin(a) * r * 0.1, r * 1.35);
-      h.addColorStop(0, 'rgba(255,255,255,0.16)'); h.addColorStop(0.45, 'rgba(0,0,0,0.05)'); h.addColorStop(1, 'rgba(2,4,10,0.9)');
-      g.fillStyle = h; g.fillRect(p.x - r, p.y - r, r * 2, r * 2);
-    }
-    g.restore();
-    if (r > 40 && surf) this.siteDots(g, surf, p, r);
-    if (WORLDS[b] && WORLDS[b].air && r > 12) { g.strokeStyle = 'rgba(140,195,255,0.35)'; g.lineWidth = Math.max(1, r * 0.03); g.beginPath(); g.arc(p.x, p.y, r * 1.015, 0, 7); g.stroke(); }
-    if (this.sel === b || this.hover === b) { g.strokeStyle = this.sel === b ? '#ffffff' : 'rgba(255,255,255,0.45)'; g.lineWidth = 1.2; g.beginPath(); g.arc(p.x, p.y, r + 5, 0, 7); g.stroke(); }
-    this.hits.push({ body: b, x: p.x, y: p.y, r: Math.max(r, 9), map: this.entry(b) });
-    const near = !B.parent || U.dist(p.x, p.y, ...Object.values(this.toScreen(this.pos(B.parent)))) > 60;
-    if (near && this.showLabel(b, r)) this.label(g, B.name, p.x, p.y + r + 14, this.sel === b, !!(surf && surf.hub));
-    this.drawPlatform(g, b, p, r);
-  }
-  showLabel(b) { const B = BODIES[b]; return B.parent || b === this.sel || B.a * PHYS.AU * this.cam.s > 34; }
-
-  // the orbital site as a small station circling the disc
-  platformAt(b, p, r) { const a = -0.9 + this.v.t * 0.03, d = Math.max(r * 1.22, r + 15); return { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d }; }
-  drawPlatform(g, b, p, r) {
-    const id = b + '_o', m = this.sim.maps[id];
-    if (!WORLDS[id] || (r < 22 && !(m && m.hub))) return;
-    const q = this.platformAt(b, p, r), built = m && m.hub, k = r > 60 ? 7 : 4;
-    if (r > 22) { g.strokeStyle = 'rgba(143,199,255,0.22)'; g.lineWidth = 1; g.beginPath(); g.arc(p.x, p.y, U.dist(q.x, q.y, p.x, p.y), 0, 7); g.stroke(); }
-    g.save(); g.translate(q.x, q.y); g.rotate(this.v.t * 0.1);
-    g.strokeStyle = built ? '#cfe0ff' : 'rgba(143,165,210,0.7)'; g.fillStyle = built ? '#29406b' : '#0c1322'; g.lineWidth = 1.4;
-    if (!built) g.setLineDash([2, 2]);
-    g.beginPath(); g.rect(-k, -k * 0.45, k * 2, k * 0.9); g.rect(-k * 0.3, -k, k * 0.6, k * 2); g.fill(); g.stroke(); g.setLineDash([]);
-    g.restore();
-    this.hits.push({ body: b, x: q.x, y: q.y, r: 13, map: id, orbit: true });
-    if (r > 60 || (this.hoverMap === id)) this.label(g, WORLDS[id].name, q.x + 14, q.y + 4, this.hoverMap === id, false, 'left');
-  }
-
-  siteDots(g, m, p, r) {
-    if (!m.hub) return;
-    for (const e of m.ents.values()) {
-      if (!e.built || e.type !== 'hub') continue;
-      const x = p.x - r + (e.x + 2.5) / m.w * r * 2, y = p.y - r + (e.y + 2.5) / m.h * r * 2;
-      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke();
-    }
-  }
-
-  // a quick speckled disc for worlds whose map has not been opened yet
-  roughDisc(b) {
-    if (this.tex.has(b)) return this.tex.get(b);
-    const c = Art.canvas(128, 128), g = c.getContext('2d'), th = WORLDS[b].theme, f = U.noiseField(128, 128, 26, WORLDS[b].seed, 4);
-    const im = g.createImageData(128, 128), h = (s) => { const n = parseInt(s.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-    const lo = h(th.lo), hi = h(th.hi), sea = th.sea ? h(th.sea) : null;
-    for (let i = 0; i < 128 * 128; i++) { const t = U.clamp((f[i] - 0.3) * 2.2, 0, 1), q = sea && f[i] < 0.42 ? sea : null; for (let k = 0; k < 3; k++) im.data[i * 4 + k] = q ? q[k] : lo[k] + (hi[k] - lo[k]) * t; im.data[i * 4 + 3] = 255; }
-    g.putImageData(im, 0, 0);
-    this.tex.set(b, c);
-    return c;
-  }
-
-  label(g, text, x, y, on, site, align) {
-    g.font = `${on ? 700 : 400} 12.5px ${FONT}`; g.textAlign = align || 'center'; g.textBaseline = 'alphabetic';
-    g.fillStyle = 'rgba(5,7,12,0.7)'; g.fillText(text, x + 1, y + 1);
-    g.fillStyle = on ? '#ffffff' : site ? '#cfe0ff' : '#94a2bd'; g.fillText(text, x, y);
-  }
+  label(g, text, x, y, on, site, align) { g.font = `${on ? 700 : 400} 12.5px ${FONT}`; g.textAlign = align || 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(5,7,12,0.7)'; g.fillText(text, x + 1, y + 1); g.fillStyle = on ? '#ffffff' : site ? '#cfe0ff' : '#94a2bd'; g.fillText(text, x, y); }
 
   // ---------------- traffic ----------------
-  // screen point of a map: its disc, or its platform
-  spot(id) {
-    const d = WORLDS[id];
-    const p = this.toScreen(this.pos(d.body)), r = Math.max(3.6, this.radius(d.body) * this.cam.s);
-    if (d.kind === 'sun') return p;
-    if (!d.orbit) return { x: p.x, y: p.y, r };
-    return r < 22 && !(this.sim.maps[id] && this.sim.maps[id].hub) ? p : this.platformAt(d.body, p, r);
-  }
-
-  curve(a, b, t) {
-    const mx = (a.x + b.x) / 2 - (b.y - a.y) * 0.12, my = (a.y + b.y) / 2 + (b.x - a.x) * 0.12, s = 1 - t;
-    return { x: s * s * a.x + 2 * s * t * mx + t * t * b.x, y: s * s * a.y + 2 * s * t * my + t * t * b.y };
-  }
-
-  drawRoutes(g) {
-    const more = this.v.alphaT;
-    for (const l of this.sim.links.values()) {
-      if (l.ma === l.mb || !l.built) continue;
-      const a = this.spot(l.ma), b = this.spot(l.mb), mid = this.curve(a, b, 0.5);
-      if (U.dist(a.x, a.y, b.x, b.y) < 8) continue;
-      const cap = LINKS[l.type].stream ? Transport.throughput(this.sim, l) : Transport.capacity(this.sim, l) * l.n / (l.time + 3), use = U.clamp((l.rate || 0) / Math.max(1, cap), 0, 1);
-      g.strokeStyle = `rgba(143,199,255,${0.22 + 0.5 * use})`; g.lineWidth = l.type === 'elevator' || l.type === 'cycler' ? 2.4 : 1 + use * 1.4;
-      g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(mid.x * 2 - (a.x + b.x) / 2, mid.y * 2 - (a.y + b.y) / 2, b.x, b.y); g.stroke();
-      const dot = (t, back, cargo, big) => {
-        const p = this.curve(a, b, back ? 1 - t : t), k = Object.keys(cargo)[0];
-        g.fillStyle = k ? ITEMS[k].color : '#8a97b0'; g.beginPath(); g.arc(p.x, p.y, big ? 3.2 : 2, 0, 7); g.fill();
-        if (big) { g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1; g.stroke(); }
-      };
-      for (const v of l.veh) if (v.move) dot(U.clamp((v.t + more) / l.time, 0, 1), v.at, v.cargo, true);
-      for (const p of l.pk) dot(U.clamp((p.t + more) / l.time, 0, 1), p.back, p.cargo, false);
+  spot(id, t) { const d = WORLDS[id]; if (d.kind === 'sun') return [0, 0, 0]; if (d.orbit) return this.stationAt(d.body, t); const m = this.sim.maps[id], P = Cosmos.pos(d.body, t); return m && m.hub ? U3.add(P, Cosmos.toWorld(d.body, U3.mul(m.middle(m.hub), Cosmos.radius(d.body)), t)) : P; }
+  curve(a, b, k) { const L = Math.hypot(...U3.sub(b, a)), m = U3.add(U3.mul(U3.add(a, b), 0.5), [0, L * 0.16, 0]), s = 1 - k; return [0, 1, 2].map((i) => s * s * a[i] + 2 * s * k * m[i] + k * k * b[i]); }
+  way(g, a, b) { g.beginPath(); let pen = false; for (let i = 0; i <= 32; i++) { const q = this.project(this.curve(a, b, i / 32)); if (q.off || this.behind(q)) { pen = false; continue; } if (pen) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); pen = true; } g.stroke(); }
+  drawRoutes(g, t) {
+    const more = this.v.alphaT; for (const l of this.sim.links.values()) {
+      if (l.ma === l.mb || !l.built) continue; const a = this.spot(l.ma, t), b = this.spot(l.mb, t), cap = LINKS[l.type].stream ? Transport.throughput(this.sim, l) : Transport.capacity(this.sim, l) * l.n / (l.time + 3), use = U.clamp((l.rate || 0) / Math.max(1, cap), 0, 1); g.strokeStyle = `rgba(143,199,255,${0.26 + 0.5 * use})`; g.lineWidth = l.type === 'elevator' || l.type === 'cycler' ? 2.4 : 1 + use * 1.4; this.way(g, a, b);
+      const dot = (f, back, cargo, big) => { const q = this.project(this.curve(a, b, back ? 1 - f : f)); if (q.off || this.behind(q)) return; const k = Object.keys(cargo)[0]; g.fillStyle = k ? ITEMS[k].color : '#8a97b0'; g.beginPath(); g.arc(q.x, q.y, big ? 3.2 : 2, 0, 7); g.fill(); if (big) { g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1; g.stroke(); } };
+      for (const v of l.veh) if (v.move) dot(U.clamp((v.t + more) / l.time, 0, 1), v.at, v.cargo, true); for (const p of l.pk) dot(U.clamp((p.t + more) / l.time, 0, 1), p.back, p.cargo, false);
     }
   }
+  drawMissions(g, t) { for (const q of this.sim.missions) { const b = this.spot(q.map, t), a = q.from ? this.spot(q.from, t) : U3.add(b, [400, 200, 0]), k = U.clamp((q.t + this.v.alphaT) / q.T, 0, 1), p = this.project(this.curve(a, b, U.smooth(k))); g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 1; g.setLineDash([3, 4]); this.way(g, a, b); g.setLineDash([]); if (p.off) continue; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(p.x, p.y, 4, 0, 7); g.fill(); this.label(g, 'New hub', p.x + 9, p.y - 7, true, false, 'left'); } }
 
-  drawMissions(g) {
-    for (const q of this.sim.missions) {
-      const b = this.spot(q.map), a = q.from ? this.spot(q.from) : { x: b.x - 80, y: b.y - 80 }, t = U.clamp((q.t + this.v.alphaT) / q.T, 0, 1), p = this.curve(a, b, U.smooth(t));
-      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.setLineDash([3, 4]); g.beginPath(); for (let i = 0; i <= 20; i++) { const k = this.curve(a, b, i / 20); g.lineTo(k.x, k.y); } g.stroke(); g.setLineDash([]);
-      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(p.x, p.y, 4, 0, 7); g.fill();
-      this.label(g, 'New hub', p.x + 9, p.y - 7, true, false, 'left');
-    }
+  // a bar of a round length, on the chart only
+  drawScale(g, f) {
+    const s = this.scale(), want = 120 / s, unit = want < 0.1 * PHYS.PC ? [PHYS.AU, 'AU'] : [PHYS.PC, 'pc'], e = Math.pow(10, Math.floor(Math.log10(want / unit[0]))), n = want / unit[0] / e, k = (n >= 5 ? 5 : n >= 2 ? 2 : 1) * e, w = k * unit[0] * s, x = 20, y = this.v.ch - 22; g.globalAlpha = f; g.strokeStyle = 'rgba(148,162,189,0.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y - 4); g.stroke(); this.label(g, `${k >= 1 ? k.toLocaleString('en-US') : +k.toPrecision(1)} ${unit[1]}`, x + w + 8, y + 2, false, false, 'left'); g.globalAlpha = 1;
   }
-
-  // a bar of a round length
-  drawScale(g) {
-    const want = 120 / this.cam.s, unit = this.scaleUnit(want);
-    const e = Math.pow(10, Math.floor(Math.log10(want / unit[0]))), n = want / unit[0] / e, k = (n >= 5 ? 5 : n >= 2 ? 2 : 1) * e, w = k * unit[0] * this.cam.s, x = 20, y = this.v.ch - 22;
-    g.strokeStyle = 'rgba(148,162,189,0.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y - 4); g.stroke();
-    this.label(g, `${k >= 1 ? k.toLocaleString('en-US') : +k.toPrecision(1)} ${unit[1]}`, x + w + 8, y + 2, false, false, 'left');
-  }
-  scaleUnit(want) { return want < 0.05 * PHYS.AU ? [1000, 'km'] : want < 0.1 * PHYS.PC ? [PHYS.AU, 'AU'] : [PHYS.PC, 'pc']; }
 
   // ---------------- mouse ----------------
-  hitAt(x, y) {
-    let best = null, bd = 1e9;
-    for (const h of this.hits) { const d = U.dist(x, y, h.x, h.y) - (h.orbit ? h.r + 6 : h.r); if (d < 6 && d < bd) { bd = d; best = h; } }
-    return best;
-  }
+  hitAt(x, y) { let best = null, bd = 1e9; for (const h of this.hits) { const d = Math.hypot(x - h.x, y - h.y) - (h.orbit ? h.r + 6 : h.r); if (d < 6 && d < bd) { bd = d; best = h; } } return best; }
   over(x, y) { const h = this.hitAt(x, y); this.hover = h ? h.body : null; this.hoverMap = h && h.orbit ? h.map : null; return h; }
 }

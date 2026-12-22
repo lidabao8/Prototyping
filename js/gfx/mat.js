@@ -14,7 +14,7 @@ const Mat = {
     uSun: { value: new THREE.Vector3(0, 0, 1) }, uPR: { value: 100 }, uAir: { value: 0 }, uDusk: { value: new THREE.Color(1, 0.45, 0.18) },
     uTime: { value: 0 }, uDust: { value: new THREE.Color(0.35, 0.33, 0.3) }, uDustAmt: { value: 0.5 }, uNightMin: { value: 0 },
     uHaze: { value: new THREE.Color(0, 0, 0) }, uHazeK: { value: 0 }, uEye: { value: new THREE.Vector3() }, uCenter: { value: 0 },
-    tHull: { value: null }, tSoil: { value: null }, tNoise: { value: null }, tRock: { value: null }, tSand: { value: null }, tGrass: { value: null },
+    uEnvRot: { value: new THREE.Matrix3() }, tHull: { value: null }, tSoil: { value: null }, tNoise: { value: null }, tRock: { value: null }, tSand: { value: null }, tGrass: { value: null },
   },
 
   ready() {
@@ -70,8 +70,9 @@ const Mat = {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (o.fGlow || ''))
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + (o.fAO || ''))
         .replace('#include <opaque_fragment>', (o.fOut || '') + '\noutgoingLight = throughAir(outgoingLight, vWP);\n#include <opaque_fragment>')
-        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getSunLightInfo( sunLight, directLight );', 'getSunLightInfo( sunLight, directLight );\n directLight.color *= sunThrough(vWP);'));
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= sunThrough(vWP);'));
       s.fragmentShader = f;
+      s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', 'uniform mat3 uEnvRot;\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/envMapRotation \*/g, 'uEnvRot *'));
       if (o.after) o.after(s);
     };
     m.customProgramCacheKey = () => o.key;

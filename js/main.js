@@ -8,7 +8,7 @@ const App = {
 
   init() {
     this.canvas = $('#canvas');
-    this.view = new MapView(this.canvas, this);
+    try { this.view = new MapView(this.canvas, this); } catch (e) { console.error(e); this.noGraphics(); return; }
     this.ui = new UI(this);
     this.spaceView = new SpaceView(this);
     window.addEventListener('resize', () => this.view.resize());
@@ -18,6 +18,8 @@ const App = {
     this.boot();
     requestAnimationFrame((t) => { this.last = t; this.loop(t); });
   },
+
+  noGraphics() { $('#modal').classList.remove('hidden'); $('#modal-box').innerHTML = '<h1>The Long Burn</h1><p class="lead">This browser could not start 3D graphics (WebGL 2). Try a current version of Chrome or Edge, and check that hardware acceleration is on in the browser settings.</p>'; },
 
   boot() {
     const t = Save.stored();
@@ -31,7 +33,7 @@ const App = {
   start(sim) {
     this.sim = sim;
     this.view.sim = sim;
-    this.view.base.clear(); this.view.detail.clear(); this.view.cams = {}; this.view.map = null;
+    this.view.stage.forget(); this.view.site = null; this.view.paint = null; this.view.cams = {}; this.view.map = null; this.view.oreMap = null;
     this.space = null; this.fade = null; this.burn = null; this.novaT = undefined;
     this.view.setMap(sim.mapList.find(m => m.hub) || sim.mapList[0]);
     this.undoStack = []; this.redoStack = [];
@@ -146,32 +148,17 @@ const App = {
     this.earT = 0.5;
     let n = 0;
     const v = this.view;
-    if (!this.space && v.vis && this.running() && v.cam.z > 5) for (const e of this.map.list) if (e.active && v.see(e.x, e.y, e.x + e.w, e.y + e.h)) { n += e.speed; if (n > 40) break; }
-    SFX.ambience(Math.sqrt(n / 40) * U.clamp(v.cam.z / 24, 0.2, 1), this.space ? 1 : 0);
+    if (!this.space && this.running() && v.now && v.cam.d < 150) for (const e of this.map.list) if (e.active && v.see(e)) { n += e.speed; if (n > 40) break; }
+    SFX.ambience(Math.sqrt(n / 40) * U.clamp(34 / v.cam.d, 0.2, 1), this.space ? 1 : 0);
   },
 
   // ---------------- moving between scales ----------------
-  // the old picture swells or shrinks away over the new one
-  startFade(zoomIn) {
-    const c = Art.canvas(this.canvas.width, this.canvas.height);
-    c.getContext('2d').drawImage(this.canvas, 0, 0);
-    this.fade = { c, t: 0, zoomIn, x: this.view.mouse.x || this.view.cw / 2, y: this.view.mouse.y || this.view.ch / 2 };
-  },
-  drawFade(dt) {
-    const f = this.fade;
-    if (!f) return;
-    f.t += dt / 0.38;
-    if (f.t >= 1) { this.fade = null; return; }
-    const g = this.view.ctx, k = f.zoomIn ? 1 + f.t * 1.6 : 1 - f.t * 0.6, w = this.view.cw, h = this.view.ch;
-    g.setTransform(this.view.dpr, 0, 0, this.view.dpr, 0, 0);
-    g.globalAlpha = 1 - U.smooth(f.t);
-    g.drawImage(f.c, f.x - f.x * k, f.y - f.y * k, w * k, h * k);
-    g.globalAlpha = 1;
-  },
+  // a short dip to black hides the change of scene
+  startFade() { this.fadeT = 1; },
+  drawFade(dt) { this.fadeT = Math.max(0, (this.fadeT || 0) - dt / 0.45); this.view.fade = U.smooth(this.fadeT); },
 
   toSpace(body) {
     if (this.space) return;
-    this.startFade(false);
     this.keepTool();
     this.space = this.spaceView;
     this.space.from(this.map);
@@ -181,19 +168,21 @@ const App = {
   keepTool() { if (!(this.view.tool && this.view.tool.kind === 'link')) this.setTool(null); this.drag = null; this.canvas.style.cursor = ''; },
 
   // open a map: from space, or straight from another map
-  enter(id) {
+  enter(id, near) {
     if (this.novaT !== undefined) return;
     if (this.burn) this.stopBurn();
     const m = this.sim.addMap(id);
     if (!this.space && m === this.map) return;
-    this.startFade(!!this.space);
-    this.keepTool();
-    const was = this.space;
-    this.space = null;
-    this.view.setMap(m);
-    const cam = this.view.cam, seen = !!this.view.cams[id];
-    if (!m.hub) cam.z = Math.max(cam.z > 12 ? 5 : cam.z, 3.4);
-    else if (cam.z < 5 || (was && !seen)) { cam.z = 14; if (seen && !was) { cam.x = m.hub.x + 2.5; cam.y = m.hub.y + 2.5; } }
+    const was = this.space, v = this.view, seen = !!v.cams[id] || m === this.map, S = was && was.pose(), t = v.sky(), b = m.def.body, same = was && was.cam.focus === b;
+    this.keepTool(); this.space = null;
+    if (!(near && same)) this.startFade();
+    v.setMap(m);
+    if (same && near) {
+      // go on from where the camera was, over the same ground
+      const p = Cosmos.toLocal(b, U3.sub(S.p, Cosmos.pos(b, t)), t), u = U3.norm(p), up = Cosmos.toLocal(b, S.u, t); v.cam = { u, f: U3.norm(U3.sub(up, U3.mul(u, U3.dot(up, u)))), d: Math.min(v.far() * 0.98, Math.hypot(...p) - m.R), p: 0.72 }; v.now = null;
+      const h = m.hub && !m.def.space ? m.middle(m.hub) : null; if (h && U3.dot(h, u) > 0.35) v.goal = { u: h, d: m.R * 0.75 }; else v.goal = { u, d: m.R * 1.1 };
+    } else if (!m.hub) { v.cam.d = m.R * 0.9; v.goal = { u: v.cam.u, d: m.R * 0.5 }; }
+    else if (!seen || v.cam.d > m.R) { v.look(m.middle(m.hub), 46, true); v.cam.d = m.R * 0.9; v.goal = { u: m.middle(m.hub), d: 46 }; }
     if (!m.hub && !this.sim.missions.some(q => q.map === id)) this.setTool({ kind: 'land' });
     this.ui.timer = 0;
   },
@@ -224,7 +213,7 @@ const App = {
     else if (e.type === 'link') SFX.play('link');
     else if (e.type === 'nova') { this.stopBurn(true); this.ui.close(); if (!this.space) this.toSpace('sun'); this.novaT = 0; this.space.showStars(); this.setTool(null); } else if (e.type === 'depart') { if (here && !this.space) this.view.addFx('launch', e.x, e.y, { T: 1.6 }); if (here) SFX.play('launch'); } else if (e.type === 'landed') {
       this.ui.toast(`The hub has landed: ${WORLDS[e.map].name}`, 'big'); SFX.play('tech');
-      if (here && !this.space) { this.view.addFx('built', e.x, e.y); if (this.view.tool && this.view.tool.kind === 'land') this.setTool(null); this.view.cam.x = e.x; this.view.cam.y = e.y; this.view.cam.z = Math.max(16, this.view.cam.z); }
+      if (here && !this.space) { this.view.addFx('built', e.x, e.y); if (this.view.tool && this.view.tool.kind === 'land') this.setTool(null); this.view.look(this.map.grid.unit(e.x, e.y), Math.min(40, this.view.cam.d)); }
     }
     else if (e.type === 'tech') { this.ui.toast(`${TECHS[e.key].name} is ready${TECHS[e.key].gives ? '. ' + TECHS[e.key].gives : ''}`, 'good'); SFX.play('tech'); } else if (e.type === 'milestone') {
       const n = MILESTONES.find(m => m.id === e.id).name; this.ui.toast('Done: ' + n[0].toLowerCase() + n.slice(1), 'good'); SFX.play('idea'); if (e.id === 'jet') this.firstLight(); }
@@ -292,13 +281,13 @@ const App = {
 
   // positions for the building tool: one, or a row while dragging
   buildSpots(t, w) {
-    const [bw, bh] = this.map.size(t.type, t.rot), d = MACHINES[t.type];
+    const [bw, bh] = this.map.size(t.type, t.rot), d = MACHINES[t.type], g = this.map.grid;
     const at = (p) => [Math.floor(p.x - bw / 2 + 0.5), Math.floor(p.y - bh / 2 + 0.5)];
     const b = at(w);
     if (!this.drag || !this.drag.row) return [b];
-    const a = this.drag.row, dx = b[0] - a[0], dy = b[1] - a[1], hor = Math.abs(dx) >= Math.abs(dy);
+    const a = this.drag.row, dx = g.delta(b[0] - g.across(a[0], a[1], U.clamp(b[1], 0, g.h - 1)), U.clamp(b[1], 0, g.h - 1)), dy = b[1] - a[1], hor = Math.abs(dx) >= Math.abs(dy);
     const step = d.link ? Math.floor(d.reach * 1.8) : hor ? bw : bh, n = Math.floor(Math.abs(hor ? dx : dy) / step), out = [];
-    for (let i = 0; i <= Math.min(n, 60); i++) out.push(hor ? [a[0] + Math.sign(dx) * i * step, a[1]] : [a[0], a[1] + Math.sign(dy) * i * step]);
+    for (let i = 0; i <= Math.min(n, 60); i++) out.push(hor ? [a[0] + Math.sign(dx) * i * step, a[1]] : [g.across(a[0], a[1], U.clamp(a[1] + Math.sign(dy) * i * step, 0, g.h - 1)), a[1] + Math.sign(dy) * i * step]);
     return out;
   },
 
@@ -313,7 +302,8 @@ const App = {
   },
 
   // ---------------- mouse ----------------
-  tileUnder() { const w = this.view.toWorld(this.view.mouse.x, this.view.mouse.y); return { x: Math.floor(w.x), y: Math.floor(w.y), wx: w.x, wy: w.y }; },
+  // tools that point at things look at walls and roofs, the others at the ground
+  tileUnder() { const v = this.view, k = v.tool ? v.tool.kind : '', w = v.toWorld(v.mouse.x, v.mouse.y, !/^(build|paste|land|replicate|copy)$/.test(k)); return { x: Math.floor(w.x), y: Math.floor(w.y), wx: w.x, wy: w.y, off: w.off }; },
 
   // the end of a line under the cursor: a building or a tile
   endUnder(t) { const e = this.map.entAt(t.x, t.y); return e ? { m: e.id } : { x: t.x, y: t.y }; },
@@ -321,7 +311,7 @@ const App = {
   linkAt(t) {
     for (const l of this.sim.links.values()) {
       if (!l.path || l.ma !== this.map.id) continue;
-      for (const p of l.path) if (Math.abs(p[0] - t.x) <= 0.5 && Math.abs(p[1] - t.y) <= 0.5) return l;
+      for (const p of l.path) if (p[1] === t.y && Math.abs(this.map.grid.delta(p[0] - t.x, t.y)) <= 0.5) return l;
     }
     return null;
   },
@@ -332,7 +322,7 @@ const App = {
     const t = this.tileUnder(), key = t.x + ',' + t.y + ',' + (this.drag ? this.drag.kind : '') + this.map.version;
     if (!force && key === this.lastTile) return;
     this.lastTile = key;
-    v.hover = v.mouse.inside ? this.map.entAt(t.x, t.y) : null;
+    v.hover = v.mouse.inside && !t.off ? this.map.entAt(t.x, t.y) : null;
     this.updatePreview(t);
   },
 
@@ -340,7 +330,7 @@ const App = {
     const v = this.view, tool = v.tool, d = this.drag;
     v.preview = null;
     if (d && d.kind === 'line') { this.previewLine(d.from, this.endUnder(t)); return; }
-    if (!tool) return;
+    if (!tool || t.off) return;
     if (tool.kind === 'land') {
       if (!v.mouse.inside) return;
       const x = Math.floor(t.wx - 2), y = Math.floor(t.wy - 2);
@@ -360,10 +350,10 @@ const App = {
   },
 
   // ---------------- replicators ----------------
-  copyCells(b, r) { return Fields.cells(this.map, b, Math.min(r.x0, r.x1), Math.min(r.y0, r.y1), Math.max(r.x0, r.x1), Math.max(r.y0, r.y1)); },
-  chooseBlock(x0, y0, x1, y1) {
+  copyCells(b, r) { return Fields.cells(this.map, b, new Box(this.map.grid, r.x0, r.y0, r.x1, r.y1)); },
+  chooseBlock(box) {
     if (!this.sim.known('replicator')) { this.fail('Research replicators first'); return; }
-    const b = Fields.block(this.map, x0, y0, x1, y1);
+    const b = Fields.block(this.map, box);
     if (b.err) { this.fail(b.err); return; }
     this.deselect();
     this.setTool({ kind: 'replicate', block: b.field || b });
@@ -373,7 +363,7 @@ const App = {
     if (!L.length) { this.toggleTool('replicate'); return; }
     const f = Fields.of(L[0]);
     if (f) { this.deselect(); this.setTool({ kind: 'replicate', block: f }); return; }
-    this.chooseBlock(Math.min(...L.map(e => e.x)) - 1, Math.min(...L.map(e => e.y)) - 1, Math.max(...L.map(e => e.x + e.w)), Math.max(...L.map(e => e.y + e.h)));
+    this.chooseBlock(Box.around(this.map, L, 1));
   },
   plantCopies(b, box) {
     const cells = this.copyCells(b, box);
@@ -415,7 +405,7 @@ const App = {
     // light up buildings that could use these goods
     if (A || p.fromSeg) {
       const m = A ? this.sim.outMask(A) : p.fromSeg.carries;
-      if (m && m !== ALL_MASK) v.preview.targets = [...this.map.ents.values()].filter(e => e !== A && e !== B && e.type !== 'hub' && !e.slots && v.see(e.x, e.y, e.x + e.w, e.y + e.h) && (this.sim.inMask(e) & m || this.sim.recipeUsing(e, m)));
+      if (m && m !== ALL_MASK) v.preview.targets = [...this.map.ents.values()].filter(e => e !== A && e !== B && e.type !== 'hub' && !e.slots && v.see(e) && (this.sim.inMask(e) & m || this.sim.recipeUsing(e, m)));
     }
   },
 
@@ -450,10 +440,9 @@ const App = {
   },
 
   zoom(x, y, f) {
-    if (this.fade && this.fade.t < 0.5) return;
     if (this.space) { this.space.zoomAt(x, y, f); return; }
-    const v = this.view, min = Math.min(v.cw / v.map.w, v.ch / v.map.h) * 0.8;
-    if (f < 1 && v.cam.z * f < Math.max(min, 0.8)) { this.toSpace(); return; }
+    const v = this.view;
+    if (f < 1 && v.cam.d / f > v.far()) { v.cam.d = v.far(); this.toSpace(); return; }
     v.zoomAt(x, y, f);
   },
 
@@ -464,13 +453,14 @@ const App = {
     if (!h) return;
     SFX.play('click');
     if (h.orbit || (d.two && h.map)) { this.enter(h.map); return; }
+    if (d.two || this.space.sel === h.body) this.space.look(h.body);
     this.space.sel = h.body; this.ui.timer = 0;
   },
 
   down(e) {
     if (this.space) { this.spaceDown(e); return; }
     const v = this.view, t = this.tileUnder(), tool = v.tool, base = { sx: v.mouse.x, sy: v.mouse.y, moved: false, t };
-    if (e.button === 1 || e.button === 2) { this.drag = Object.assign(base, { kind: 'pan', button: e.button }); return; }
+    if (e.button === 1 || e.button === 2) { this.drag = Object.assign(base, { kind: e.button === 1 ? 'pan' : 'turn', button: e.button }); return; }
     if (e.button !== 0) return;
     if (tool) {
       if (tool.kind === 'build') { this.drag = Object.assign(base, { kind: 'row', row: this.buildSpots(tool, { x: t.wx, y: t.wy })[0] }); return; }
@@ -516,7 +506,11 @@ const App = {
         if (d.ent && this.sim.outMask(d.ent)) { d.kind = 'line'; d.from = { m: d.ent.id }; } else if (d.seg) { d.kind = 'line'; d.from = { x: d.t.x, y: d.t.y }; } else d.kind = 'pan';
       }
     }
-    if ((d.kind === 'pan' || d.kind === 'land') && d.moved) { v.pan(v.mouse.x - (d.px === undefined ? d.sx : d.px), v.mouse.y - (d.py === undefined ? d.sy : d.py)); d.px = v.mouse.x; d.py = v.mouse.y; this.canvas.style.cursor = 'grabbing'; }
+    if ((d.kind === 'pan' || d.kind === 'land' || d.kind === 'turn') && d.moved) {
+      const x = d.px === undefined ? d.sx : d.px, y = d.py === undefined ? d.sy : d.py;
+      if (d.kind === 'turn') v.orbit(v.mouse.x - x, v.mouse.y - y); else v.drag(x, y, v.mouse.x, v.mouse.y);
+      d.px = v.mouse.x; d.py = v.mouse.y; this.canvas.style.cursor = 'grabbing';
+    }
     if (d.kind === 'box') this.setBox(this.tileUnder());
     this.hoverChanged();
   },
@@ -533,7 +527,7 @@ const App = {
     if (d.kind === 'land') { this.drag = null; if (!d.moved) this.landAt(t); return; }
     if (d.kind === 'row') { const spots = this.buildSpots(tool, { x: t.wx, y: t.wy }); this.drag = null; this.placeAll(tool, spots); this.hoverChanged(true); return; }
     this.drag = null;
-    if (d.kind === 'pan') { if (!d.moved && d.button === 2) { if (tool) this.setTool(null); else this.deselect(); } return; }
+    if (d.kind === 'pan' || d.kind === 'turn') { if (!d.moved && d.button === 2) { if (tool) this.setTool(null); else this.deselect(); } return; }
     if (d.kind === 'line') {
       if (!d.moved && tool && tool.kind === 'line') { this.lineFrom = d.from; this.setHint(); this.hoverChanged(true); return; }
       const same = t.x === d.t.x && t.y === d.t.y, end = this.endUnder(t);
@@ -550,21 +544,20 @@ const App = {
   pick(ent, seg, t) {
     const v = this.view;
     this.deselect();
+    if (!ent && !seg && v.skyHit) { this.toSpace(v.skyHit); return; }
     if (ent) v.sel.add(ent.id); else if (seg) v.selSeg = seg.id; else { const l = this.linkAt(t); if (l) v.selLink = l.id; }
     SFX.play('click');
   },
 
   boxDone(b, d, tool) {
-    const x0 = Math.min(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), x1 = Math.max(b.x0, b.x1), y1 = Math.max(b.y0, b.y1), m = this.map;
-    const hit = (e) => e.x <= x1 && e.y <= y1 && e.x + e.w > x0 && e.y + e.h > y0;
-    const ents = [...m.ents.values()].filter(hit);
-    const segs = [...m.segs.values()].filter(s => s.path.some(p => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1));
-    if (tool && tool.kind === 'replicate') { if (tool.block) this.plantCopies(tool.block, b); else this.chooseBlock(x0, y0, x1, y1); return; }
+    const m = this.map, box = new Box(m.grid, b.x0, b.y0, b.x1, b.y1);
+    const ents = [...m.ents.values()].filter(e => box.meets(e.x, e.y, e.w, e.h)), segs = [...m.segs.values()].filter(s => s.path.some(p => box.has(p[0], p[1])));
+    if (tool && tool.kind === 'replicate') { if (tool.block) this.plantCopies(tool.block, b); else this.chooseBlock(box); return; }
     if (d.select) { this.deselect(); for (const e of ents) if (e !== m.hub) this.view.sel.add(e.id); return; }
     if (tool.kind === 'demolish') {
       const single = !d.moved, links = single && !ents.length && !segs.length ? [this.linkAt(d.t)].filter(Boolean) : [];
       // copies under the box go, unless their original goes with them
-      const copies = Fields.under(m, x0, y0, x1, y1);
+      const copies = Fields.under(m, box);
       if (!ents.length && !segs.length && !links.length && !copies.length) return;
       if (ents.length === 1 && ents[0] === m.hub && !segs.length) { this.fail('The hub stays'); return; }
       this.mark();
@@ -574,7 +567,7 @@ const App = {
       for (const l of links) this.sim.removeLink(l.id);
       this.dropDead(); SFX.play('remove');
     } else if (tool.kind === 'copy') {
-      const bp = Blueprint.capture(m, x0, y0, x1, y1);
+      const bp = Blueprint.capture(m, box);
       if (!bp || !bp.ents.length) { this.fail('Nothing to copy in that box'); return; }
       this.clip = bp; this.setTool({ kind: 'paste', bp });
     } else if (tool.kind === 'upgrade') this.upgradeAll(ents, segs);
@@ -614,7 +607,7 @@ const App = {
   // ---------------- cursor text ----------------
   updateTip() {
     const v = this.view, ui = this.ui, tool = v.tool, pv = v.preview;
-    if (this.space || !v.mouse.inside || ui.screen || (this.drag && this.drag.kind === 'pan')) { ui.setTip(null); return; }
+    if (this.space || !v.mouse.inside || ui.screen || (this.drag && /pan|turn/.test(this.drag.kind))) { ui.setTip(null); return; }
     const X = v.mouse.x, Y = v.mouse.y;
     let h = null;
     if (pv && pv.plan) {
@@ -642,7 +635,7 @@ const App = {
   },
   groundTip() {
     const t = this.tileUnder(), m = this.map;
-    if (!m.inb(t.x, t.y) || this.view.cam.z < 5) return null;
+    if (t.off || !m.inb(t.x, t.y) || this.view.ppt < 5) return null;
     const i = m.ix(t.x, t.y);
     if (m.lines[i]) return null;
     return m.dep[i] ? `${this.ui.item(ITEM_KEYS[m.dep[i] - 1], 14)}${ITEMS[ITEM_KEYS[m.dep[i] - 1]].name}` : null;
@@ -684,6 +677,7 @@ const App = {
       case 'KeyL': this.toggleOverlay('traffic'); break;
       case 'KeyK': this.toggleOverlay('trouble'); break;
       case 'KeyM': if (this.space) this.enter(this.map.id); else this.toSpace('sun'); break;
+      case 'KeyF': if (!this.space) { this.view.northUp(); } break;
       case 'Tab': this.nextSite(); break;
       case 'Home': this.goHome(); break;
       case 'F1': e.preventDefault(); ui.showMenu(); break;
@@ -698,7 +692,7 @@ const App = {
   toggleTool(kind) { const t = this.view.tool; this.setTool(t && t.kind === kind ? null : { kind }); },
   toggleOverlay(k) { this.view.overlay = this.view.overlay === k ? null : k; this.ui.timer = 0; },
   togglePause() { this.paused = !this.paused; this.ui.timer = 0; },
-  goHome() { const h = this.map.hub; if (h) { this.view.cam.x = h.x + h.w / 2; this.view.cam.y = h.y + h.h / 2; } },
+  goHome() { const h = this.map.hub, v = this.view; if (this.space) { this.enter(this.map.id); return; } if (h) { v.look(this.map.middle(h), Math.min(v.cam.d, 42)); v.goal.f = MapView.north(v.goal.u); } else v.northUp(); },
   rotate() {
     const t = this.view.tool;
     if (!t) return;
@@ -714,9 +708,7 @@ const App = {
   copySelection() {
     const ids = this.view.sel;
     if (!ids.size) { this.toggleTool('copy'); return; }
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const id of ids) { const e = this.map.ents.get(id); x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x + e.w - 1); y1 = Math.max(y1, e.y + e.h - 1); }
-    const bp = Blueprint.capture(this.map, x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+    const L = [...ids].map(id => this.map.ents.get(id)).filter(Boolean), bp = L.length ? Blueprint.capture(this.map, Box.around(this.map, L, 1)) : null;
     if (!bp || !bp.ents.length) return;
     bp.ents = bp.ents.filter(e => ids.has(e.id));
     bp.lines = bp.lines.filter(l => (!l.from || !l.from.m || ids.has(l.from.m)) && (!l.to || !l.to.m || ids.has(l.to.m)));
@@ -737,8 +729,7 @@ const App = {
   goto(e) {
     if (!e) return;
     if (e.map !== this.map || this.space) this.enter(e.map.id);
-    this.view.cam.x = e.x + e.w / 2; this.view.cam.y = e.y + e.h / 2;
-    this.view.cam.z = Math.max(this.view.cam.z, 14);
+    this.view.lookAt(e, Math.min(this.view.cam.d, 36));
     this.deselect(); this.view.sel.add(e.id);
   },
 
