@@ -1,9 +1,9 @@
 const KEY = 'roche-limit-v2';
-export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', rollL: 'KeyQ', rollR: 'KeyE', slideU: 'ArrowUp', slideD: 'ArrowDown', slideL: 'ArrowLeft', slideR: 'ArrowRight', slideF: 'KeyH', slideB: 'KeyN', boost: 'ShiftLeft', brake: 'Space', sas: 'KeyT', pause: 'KeyP' };
-export const KEY_LABEL = { up: 'Pitch down', down: 'Pitch up', left: 'Yaw left', right: 'Yaw right', rollL: 'Roll left', rollR: 'Roll right', slideU: 'Slide up', slideD: 'Slide down', slideL: 'Slide left', slideR: 'Slide right', slideF: 'Slide forward', slideB: 'Slide back', boost: 'Boost', brake: 'Brake', sas: 'SAS on or off', pause: 'Pause' };
+export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', rollL: 'KeyQ', rollR: 'KeyE', slideU: 'ArrowUp', slideD: 'ArrowDown', slideL: 'ArrowLeft', slideR: 'ArrowRight', slideF: 'KeyH', slideB: 'KeyN', boost: 'ShiftLeft', brake: 'Space', full: 'KeyZ', cut: 'KeyX', sas: 'KeyT', view: 'KeyC', center: 'KeyV', pause: 'KeyP' };
+export const KEY_LABEL = { up: 'Pitch down', down: 'Pitch up', left: 'Yaw left', right: 'Yaw right', rollL: 'Roll left', rollR: 'Roll right', slideU: 'Slide up', slideD: 'Slide down', slideL: 'Slide left', slideR: 'Slide right', slideF: 'Slide forward', slideB: 'Slide back', boost: 'Throttle up', brake: 'Throttle down', full: 'Full throttle', cut: 'Cut throttle', sas: 'SAS on or off', view: 'Change view', center: 'Center camera', pause: 'Pause' };
 export const DEFAULTS = {
-  quality: 'High', scale: 100, dynres: true, aa: '4x', shadows: 'High', rockDetail: 'High', effects: 'High', bloom: 100, blur: 50, rays: true, flare: true, grain: true, aberration: true, brightness: 100, fps: 'Off', fpsCap: '60', fov: 62,
-  steer: 'Keyboard', sas: 'Hold', sens: 100, invert: false, smoothing: 50, assist: 'Standard', boostMode: 'Hold', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
+  quality: 'High', scale: 100, dynres: true, aa: '4x', shadows: 'High', rockDetail: 'High', effects: 'High', bloom: 100, blur: 50, rays: true, flare: true, grain: true, aberration: true, brightness: 100, fps: 'Off', fpsCap: '60', fov: 62, cockFov: 72, view: 'Chase',
+  steer: 'Keyboard', sas: 'Hold', sens: 100, invert: false, smoothing: 50, assist: 'Standard', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
   master: 80, music: 60, effectsVol: 80, uiVol: 60, bgMute: true,
   camDist: 'Standard', shake: 100, camMode: 'Locked', markers: true, hudScale: 100, hudOpacity: 100, hints: true,
   textSize: 'Standard', contrast: false, energyColour: 'Mint', flashes: false, calm: false,
@@ -22,7 +22,6 @@ export const TABS = [
     ['scale', 'Render resolution', [50, 150, 5, '%'], 'Size of the 3D image compared with your window. This has the largest effect on frame rate.'],
     ['dynres', 'Dynamic resolution', 'bool', 'Lowers the render resolution for a time when the frame rate falls below your limit.'],
     ['fpsCap', 'Frame rate limit', ['30', '60', '120', 'None'], 'A lower limit makes the computer run cooler and use less power.'],
-    ['fov', 'Field of view', [50, 90, 1, '°'], 'Vertical view angle at cruise speed. The view widens a little when you boost.'],
     ['brightness', 'Brightness', [70, 140, 2, '%'], 'Raise this if you cannot see the dark side of the rocks.'],
     ['aa', 'Anti-aliasing', ['Off', '2x', '4x'], 'Smooths the edges of rocks and of the ship.'],
     ['shadows', 'Shadows', L, 'Shadows that rocks cast on each other and on your ship.'],
@@ -42,10 +41,9 @@ export const TABS = [
     ['smoothing', 'Steering smoothing', [0, 100, 10, '%'], 'Higher values make the nose turn more gently.'],
     ['invert', 'Invert pitch', 'bool', 'Swaps nose up and nose down on every device.'],
     ['sas', 'SAS', ['Off', 'Hold', 'Follow lane'], 'Hold: the jets stop the rotation when you release the keys. Off: the ship keeps rotating until you stop it. Follow lane: also turns the ship back to the lane.'],
-    ['assist', 'Slide control', ['Off', 'Low', 'Standard', 'High'], 'Fires the RCS jets for you to cancel a slide after a turn. Off gives pure momentum: nothing slows the ship but your own jets.'],
-    ['boostMode', 'Boost button', ['Hold', 'Toggle'], 'Hold the button, or press one time to start and one time to stop.'],
+    ['assist', 'Slide control', ['Off', 'Low', 'Standard', 'High'], 'The RCS jets cancel a slide after a turn, and the throttle sets a speed that the ship holds. Off gives pure momentum: the throttle is raw thrust with no speed limit, and only you can slow the ship.'],
     ['deadzone', 'Gamepad dead zone', [0, 40, 2, '%'], 'Raise this if the ship turns when you do not touch the stick.'],
-    ['rumble', 'Gamepad vibration', 'bool', 'Vibration for impacts, boost and close passes.'],
+    ['rumble', 'Gamepad vibration', 'bool', 'Vibration for impacts, full throttle and close passes.'],
     ...Object.entries(KEY_LABEL).map(([k, n]) => ['key:' + k, n, 'key', 'Select, then press the new key.']),
     ['resetKeys', 'Reset all keys', 'action', 'Puts every key back to its first setting.'],
   ]],
@@ -57,8 +55,11 @@ export const TABS = [
     ['bgMute', 'Mute in background', 'bool', 'Stops the sound when you go to a different window or tab.'],
   ]],
   ['Camera and HUD', [
+    ['view', 'View', ['Chase', 'High', 'Nose', 'Cockpit'], 'Camera position in flight. You can also change it with the view key. Drag with the mouse to turn the camera, and use the wheel to zoom.'],
+    ['fov', 'Field of view', [40, 110, 1, '°'], 'Vertical view angle of the outside cameras at cruise speed. The view widens a little at high throttle.'],
+    ['cockFov', 'Cockpit field of view', [50, 110, 1, '°'], 'Vertical view angle in the cockpit. A higher value shows more of the controls and makes the panel smaller.'],
     ['camDist', 'Camera distance', ['Close', 'Standard', 'Far'], 'Space between the camera and the ship.'],
-    ['shake', 'Camera shake', [0, 150, 10, '%'], 'Shake from impacts, boost and tides.'],
+    ['shake', 'Camera shake', [0, 150, 10, '%'], 'Shake from impacts, full throttle and tides.'],
     ['camMode', 'Camera roll', ['Locked', 'Level'], 'Locked: the camera rolls with the ship, so the keys always match the view. Level: the horizon stays flat.'],
     ['markers', 'Collision markers', 'bool', 'Circles rocks that you will hit if you keep this course.'],
     ['hudScale', 'HUD size', [70, 150, 5, '%'], 'Size of the instruments.'],
