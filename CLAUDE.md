@@ -61,6 +61,7 @@ The owner did not choose these, so they are assumptions that can change: browser
 
 ## GitHub Pages
 - The game is published at https://lidabao8.github.io/longburn/ straight from the root of `main` (Settings > Pages > Deploy from a branch). There is no workflow or build. `.nojekyll` makes GitHub copy the files unchanged.
+- Browsers may keep old scripts for about ten minutes after a push. Reload with Ctrl+Shift+R before judging a fix there.
 - It runs in a subfolder, so keep every path relative and match file name case exactly.
 - Every project on `lidabao8.github.io` shares one `localStorage`, so keep the `longburn.` prefix on every key.
 
