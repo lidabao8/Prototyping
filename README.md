@@ -13,6 +13,8 @@ A sandbox factory builder. A nearby supernova is coming, so you build industry a
 
 Open `index.html` in a browser, or run `npm start` and open http://localhost:8461. Run tests with `npm test`. After a change to balance or transport, also run `npm run play -- polar` and `npm run play -- fusion`, which play a whole game each. After a change to a script, raise the number at the end of the script lines in `index.html` and `gallery.html`, so that browsers load the new one. There is nothing to install beyond Node and Python 3. It needs a browser with WebGL 2, which every current one has.
 
+The page `mercury.html` is a separate test of a new direction: take Mercury apart with planet-sized works and turn it into mirrors and a star engine.
+
 The page `gallery.html` shows every model in the game from all sides.
 
 The 3D drawing uses [Three.js](https://threejs.org), kept in `js/lib/` with its MIT license. Every model, texture and sound is made by the game's own code.
