@@ -97,7 +97,7 @@ class MapView {
   }
   sky() { return this.sim ? this.sim.time * 1 + this.alpha * TICK : 0; }
   // eyes get used to the dark
-  exposure(dt) { const s = this.stage.sunNow, m = this.map; let e = 1; if (s && m.def.kind !== 'sun') { const d = U3.dot(this.cam.u, s); e = U.lerp(1.55, 1.0, U.smooth((d + 0.2) / 0.5)); } else if (m.def.kind === 'sun') e = 0.82; this.ex = U.lerp(this.ex || e, e, Math.min(1, dt * 1.5)); return this.ex; }
+  exposure(dt) { const s = this.stage.sunNow, m = this.map; let e = 1; if (s && m.def.kind !== 'sun') { const d = U3.dot(this.cam.u, s); e = U.lerp(2.3, 1.0, U.smooth((d + 0.2) / 0.5)); } else if (m.def.kind === 'sun') e = 0.82; this.ex = U.lerp(this.ex || e, e, Math.min(1, dt * 1.5)); return this.ex; }
   starK(c) { const l = LOOK[this.map.def.body]; if (!l || !l.air || !this.stage.sunNow) return 1; const h = Math.hypot(...c.p) - this.map.R, s = U3.dot(U3.norm(c.p), this.stage.sunNow); return U.lerp(1, U.clamp(h / 200, 0.12, 1), U.smooth((s + 0.1) / 0.3) * (l.airK || 1)); }
 
   // ---------------- marks on the ground ----------------

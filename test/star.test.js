@@ -140,7 +140,7 @@ test('a star tug pulls the Sun towards itself, but only as hard as its ballast a
   run(SUN); run(RIG);
   const r = run(`
     st.swarm = STAR.FULL; s.opts.noHeat = true;
-    const tug = at('startug', C - 3, H + 20), it = at('intake', C - 3, H + 60), rc = at('sreceiver', C + 10, H + 40, { tier: 3 });
+    const tug = at('startug', C - 3, H + 20), it = at('intake', C - 3, H + 60), rc = at('sreceiver', C + 14, H + 44, { tier: 3 });
     [tug, it, rc].forEach(wire); J(it, tug);
     feedHub({ parts: 5, sc: 5 });
     s.run(30); const none = [tug.flow, tug.st, tug.why];

@@ -81,7 +81,7 @@ class SpaceView {
   orbits(g, t) {
     for (const b of Object.keys(BODIES)) {
       if (b === 'sun') continue; const B = BODIES[b], par = B.parent ? Cosmos.pos(B.parent, t) : [0, 0, 0], r = Cosmos.ORBIT[b], i = Cosmos.TILT[b] || 0, on = b === this.sel; if (B.parent && this.cam.d > 16000) continue; const P = []; for (let k = 0; k <= 128; k++) { const a = k / 128 * TAU, q = this.project([par[0] + Math.sin(a) * r, par[1] + Math.sin(a + 1) * r * i, par[2] + Math.cos(a) * r]); P.push(q); }
-      g.strokeStyle = on ? 'rgba(143,199,255,0.65)' : 'rgba(143,165,210,0.24)'; g.lineWidth = on ? 1.4 : 1; g.beginPath(); let pen = false; for (const q of P) { if (q.off || this.behind(q, b)) { pen = false; continue; } if (pen) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); pen = true; } g.stroke();
+      g.strokeStyle = on ? 'rgba(143,199,255,0.65)' : 'rgba(143,165,210,0.24)'; g.lineWidth = on ? 1.4 : 1; g.beginPath(); let pen = false; const D = (this.discs || []).find((d) => d.b === b); for (const q of P) { if (q.off || this.behind(q, b) || (D && Math.hypot(q.x - D.x, q.y - D.y) < D.r * 1.12 + 5)) { pen = false; continue; } if (pen) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); pen = true; } g.stroke();
     }
   }
   // hidden by a world that stands nearer?

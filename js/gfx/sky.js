@@ -72,12 +72,12 @@ class SunBall {
           float spot = smoothstep(0.71, 0.77, fb(d * 4.5 + 3.0)) * smoothstep(0.7, 0.2, abs(d.y)), fil = pow(1.0 - abs(2.0 * fb(d * 14.0 + t) - 1.0), 7.0);
           float heat = 0.62 + 0.42 * big + 0.26 * (gr - 0.5) + 0.38 * fil - spot * 0.75; heat *= mix(0.45, 1.0, pow(mu, 0.45));
           vec3 c = mix(vec3(0.75, 0.10, 0.005), vec3(1.0, 0.44, 0.07), smoothstep(0.25, 0.62, heat)); c = mix(c, vec3(1.0, 0.84, 0.50), smoothstep(0.6, 1.15, heat));
-          gl_FragColor = vec4(c * mix(9.0, 1.9, uClose) * uK * (0.55 + 0.7 * heat), 1.0); }` }));
+          gl_FragColor = vec4(c * mix(5.5, 0.85, uClose) * uK * (0.55 + 0.7 * heat), 1.0); }` }));
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: Object.assign({ uS: { value: R * 7 }, uRim: { value: 1 / 7 } }, this.u),
       vertexShader: 'uniform float uS; varying vec2 vQ; void main() { vQ = position.xy; vec4 c = viewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * uS; gl_Position = projectionMatrix * c; }',
       fragmentShader: `varying vec2 vQ; uniform float uTime, uK, uRim, uClose; ${FS_NOISE}
         void main() { float r = length(vQ), e = max(0.0, r - uRim) / (1.0 - uRim), a = atan(vQ.y, vQ.x); float ray = 0.6 + 0.8 * fb(vec3(cos(a) * 2.6, sin(a) * 2.6, uTime * 0.03 + r * 1.3));
-          float g = (0.030 / (e + 0.022) - 0.028) * ray; g = max(0.0, g) * smoothstep(1.0, 0.55, r); if (r < uRim * 0.985) g *= 0.12; gl_FragColor = vec4(mix(vec3(1.0, 0.80, 0.55), vec3(1.0, 0.45, 0.16), smoothstep(0.0, 0.5, e)) * g * mix(1.5, 0.7, uClose) * uK, 1.0); }` }));
+          float g = (0.030 / (e + 0.022) - 0.028) * ray; g = max(0.0, g) * smoothstep(1.0, 0.55, r); if (r < uRim * 0.985) g *= 0.12; gl_FragColor = vec4(mix(vec3(1.0, 0.80, 0.55), vec3(1.0, 0.45, 0.16), smoothstep(0.0, 0.5, e)) * g * mix(1.5, 0.10, uClose) * uK, 1.0); }` }));
     this.halo.frustumCulled = false; this.scene.add(this.ball, this.halo);
   }
 }
@@ -87,11 +87,11 @@ const Air = {
   make(R, look) {
     const top = R * 1.17, c = lin(look.air), k = look.airK || 1;
     const m = new THREE.Mesh(new THREE.SphereGeometry(top, 96, 48), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
-      uniforms: { uR: { value: R }, uTop: { value: top }, uCol: { value: c }, uDuskC: { value: lin(look.dusk || '#ff8040') }, uK: { value: k }, uSunL: { value: new THREE.Vector3(0, 0, 1) }, uDim: { value: 1 }, uVeil: { value: 2 } },
+      uniforms: { uR: { value: R }, uTop: { value: top }, uCol: { value: c }, uDuskC: { value: lin(look.dusk || '#ff8040').lerp(lin('#ffc890'), 0.35) }, uK: { value: k }, uSunL: { value: new THREE.Vector3(0, 0, 1) }, uDim: { value: 1 }, uVeil: { value: 2 }, uLow: { value: look.bands ? R - 1.25 : R * 0.995 } },
       vertexShader: 'varying vec3 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `varying vec3 vP; uniform float uR, uTop, uK, uDim, uVeil; uniform vec3 uCol, uDuskC, uSunL;
+      fragmentShader: `varying vec3 vP; uniform float uR, uTop, uK, uDim, uVeil, uLow; uniform vec3 uCol, uDuskC, uSunL;
         vec2 hit(vec3 o, vec3 d, float r) { float b = dot(o, d), c = dot(o, o) - r * r, h = b * b - c; if (h < 0.0) return vec2(1e9, -1e9); h = sqrt(h); return vec2(-b - h, -b + h); }
-        void main() { vec3 o = cameraPosition, d = normalize(vP - o); vec2 a = hit(o, d, uTop), g = hit(o, d, uR * 0.995); float t0 = max(0.0, a.x), t1 = a.y; if (g.x > 0.0 && g.x < 1e8) t1 = min(t1, g.x); if (t1 <= t0) discard; bool low = g.x > 0.0 && g.x < 1e8; if (uVeil < 0.5 && low || uVeil > 0.5 && uVeil < 1.5 && !low) discard; float veil = low ? smoothstep(0.25, 1.5, (length(o) - uR) / uR) : 1.0;
+        void main() { vec3 o = cameraPosition, d = normalize(vP - o); vec2 a = hit(o, d, uTop), g = hit(o, d, uLow); float t0 = max(0.0, a.x), t1 = a.y; if (g.x > 0.0 && g.x < 1e8) t1 = min(t1, g.x); if (t1 <= t0) discard; bool low = g.x > 0.0 && g.x < 1e8; if (uVeil < 0.5 && low || uVeil > 0.5 && uVeil < 1.5 && !low) discard; float veil = low ? 0.42 * smoothstep(0.25, 1.5, (length(o) - uR) / uR) : 1.0;
           const int N = 14; float st = (t1 - t0) / float(N), H = uR * 0.036, tau = 0.0; vec3 L = vec3(0.0); float mu = dot(d, uSunL), ph = 0.75 * (1.0 + mu * mu), mie = 0.35 * pow(max(0.0, mu), 24.0) + 0.12 * pow(max(0.0, mu), 5.0);
           for (int i = 0; i < N; i++) { vec3 p = o + d * (t0 + (float(i) + 0.5) * st); float r = length(p), q = exp(-(r - uR) / H), dt = q * st * uK * 0.030 * (143.0 / uR), s = dot(p / r, uSunL), al = dot(p, uSunL), dd = length(p - uSunL * al), op = al > 0.0 ? 1.0 : smoothstep(uR * 0.95, uR * 1.05, dd);
             vec3 sc = mix(uCol, uDuskC, exp(-max(0.0, s + 0.02) * 7.0) * 0.96); L += exp(-tau) * dt * op * (sc * ph + uDuskC * mie * 1.9); tau += dt; }

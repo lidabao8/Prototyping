@@ -7,7 +7,7 @@
 // low, mid, high: colors by height and patch; rock: steep ground; grass: how
 // much grows; snow: height it starts at and how far from the poles it reaches
 const LOOK = {
-  earth: { low: '#7a6244', mid: '#6d5c42', high: '#8a7a62', rock: '#6f6a64', sand: '#c2a878', grass: 0.9, snow: [6.2, 0.80], sea: '#07304a', shallow: '#1f7f86', air: '#5f9be0', airK: 1, dust: '#8a7a62', sky: ['#1a4c9c', '#9cc4ea'], dusk: '#ff7a30' },
+  earth: { low: '#7a6244', mid: '#6d5c42', high: '#8a7a62', rock: '#6f6a64', sand: '#c2a878', grass: 0.9, snow: [6.2, 0.80], sea: '#07304a', shallow: '#1f7f86', air: '#5f9be0', airK: 1, dust: '#8a7a62', sky: ['#1a4c9c', '#9cc4ea'], dusk: '#ff9a58' },
   moon: { low: '#5f5d5b', mid: '#7b7875', high: '#979490', rock: '#6d6b69', sand: '#8b8883', grass: 0, snow: [99, 9], dust: '#85827d' },
   mercury: { low: '#5c5049', mid: '#76695f', high: '#a39484', rock: '#655a52', sand: '#8d7e70', grass: 0, snow: [99, 9], dust: '#8a7b6d' },
   ceres: { low: '#43423f', mid: '#575652', high: '#75736e', rock: '#4c4b48', sand: '#a9adb0', grass: 0, snow: [99, 9], dust: '#62605c' },
