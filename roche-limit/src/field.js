@@ -170,7 +170,15 @@ export class Field {
     this.rand = rng(seed); this.ph = this.rand() * 6.28; this.d0 = d0; this.diff = diff; this.calm = calm;
     this.rocks.length = this.cells.length = this.gates.length = 0; this.next = Math.floor((d0 - 200) / SLAB); this.nextCell = d0 + 180; this.lastGate = -1;
     this.gateG.visible = false;
-    this.haz?.reset(d0, calm); this.seed = seed % 9973; this.around = new Set(); this.tick = 0; this.extend(d0); this.lane(d0, c); this.surround(c, c.clone().set(0, 0, -80), 0, true);
+    this.haz?.reset(d0, calm); this.seed = seed % 9973; this.around = new Set(); this.tick = 0; this.extend(d0); this.lane(d0, c); this.surround(c, c.clone().set(0, 0, -80), 0, true); if (!calm) this.openStart(d0);
+  }
+  // Free space at the start of a run: wide around the ship, then narrower until the normal field begins.
+  openStart(d0) {
+    const p0 = this.line(d0, V()), dir = this.line(d0 + 90, V()).sub(p0).normalize(), q = V();
+    this.rocks = this.rocks.filter(k => {
+      const s = -k.p.z - d0; if (s > 900) return true; const room = (s < 420 ? 110 : 110 * (900 - s) / 480) + k.r * 1.15; k.v.set(0, 0, 0); // still, so that nothing drifts into the gap
+      return this.line(d0 + s, q).distanceTo(k.p) > room && q.copy(dir).multiplyScalar(Math.max(0, s)).add(p0).distanceTo(k.p) > room;
+    });
   }
   clearAround(p, R) { this.rocks = this.rocks.filter(k => k.p.distanceTo(p) > R + k.r * 1.1); }
   add(p, r, sec, o = {}) {

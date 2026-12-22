@@ -98,6 +98,7 @@ body[data-screen=play] #hud{opacity:var(--ho,1)}
 #h-title{left:clamp(20px,6vw,100px);top:34%;opacity:0;transition:opacity .6s}#h-title.on{opacity:1}#h-title h2{font-size:clamp(4rem,14vh,7.6rem);font-weight:800;line-height:.86}#h-title p{font-size:1.15rem;margin-top:.7rem;max-width:36ch}
 .contrast #cluster,.contrast .score,.contrast .depth,.contrast #h-hint{background:#0b070b;padding:.7rem 1rem;box-shadow:0 0 0 2px var(--paper);text-shadow:none}.contrast #marks{stroke-width:3.5}.contrast{--dim:#efe6de;--line:rgb(246 239 230/.5)}
 
+#b-end{position:fixed;left:50%;top:66%;transform:translateX(-50%);display:none;border:0;padding:.6rem 1.1rem;background:var(--paper);color:#140c12;font:660 1.25rem/1.1 Sofia,sans-serif;white-space:nowrap;cursor:pointer;z-index:3}body[data-screen=play] #b-end.on{display:block}body.touch #b-end{top:36%}
 /* touch */
 #touch{position:fixed;inset:0;display:none;touch-action:none}body.touch[data-screen=play] #touch{display:block}
 #stick{position:absolute;width:116px;height:116px;margin:-58px;border:2px solid rgb(246 239 230/.5);border-radius:50%;opacity:0;display:grid;place-items:center}#stick.on{opacity:1}#stick i{width:46px;height:46px;border-radius:50%;background:rgb(246 239 230/.75)}
