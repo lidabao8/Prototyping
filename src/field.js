@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { rng, noise3, fbm, makeShape } from './noise.js';
-import { sectorAt } from './sectors.js';
+import { sectorAt as realSector } from './sectors.js';
 
 const SHAPES = 7, LODS = [30, 13, 6], CAP = 420, CELL = 160, VIEW = 1700, SLAB = 40;
 const V = () => new T.Vector3();
@@ -68,6 +68,8 @@ vec3 haze(vec3 col,vec3 wp){vec3 d=wp-cameraPosition;float L=length(d);vec3 dir=
  float f=1.-exp(-L*uHaze);col=mix(col,mix(g,min(sky,vec3(1.)),.12),f);return mix(col,sky,smoothstep(uFar*.84,uFar,L));}`;
 export const HAZE_U = `uniform sampler2D uSkyT;uniform vec2 uRes;uniform float uHaze,uFar;uniform vec3 uDust,uSunD;`;
 
+let fixed = null; // the title screen stays in one sector
+const sectorAt = d => fixed || realSector(d);
 export class Field {
   constructor(scene, env) { this.scene = scene; this.env = env; this.rocks = []; this.cells = []; this.gates = []; this.rand = rng(1); this.free = []; }
   *build() {
@@ -163,12 +165,12 @@ export class Field {
     o.x += w * (0.7 * Math.sin(d / 171 + this.ph) + 0.45 * Math.sin(d / 97 + this.ph * 2)); o.y += w * 0.72 * (0.7 * Math.sin(d / 143 + this.ph * 3) + 0.4 * Math.sin(d / 83));
     return o;
   }
-  weave(d) { const { sec, t } = sectorAt(Math.max(0, d)); const k = Math.min(1, t * 5), i = this.prevWeave(d); return (i + (sec.weave - i) * k) * Math.min(1, Math.max(0, d - this.d0) / 500); }
+  weave(d) { const { sec, t } = sectorAt(Math.max(0, d)); const k = Math.min(1, t * 5), i = this.prevWeave(d); return this.calm ? 9 * Math.min(1, Math.max(0, d - this.d0) / 500) : (i + (sec.weave - i) * k) * Math.min(1, Math.max(0, d - this.d0) / 500); }
   prevWeave(d) { const s = sectorAt(Math.max(0, d)); return s.start > 0 ? sectorAt(s.start - 1).sec.weave : s.sec.weave; }
 
   reset(d0, diff, seed, calm) {
-    this.rand = rng(seed); this.ph = this.rand() * 6.28; this.d0 = d0; this.diff = diff; this.calm = calm;
-    this.rocks.length = this.cells.length = this.gates.length = 0; this.next = Math.floor((d0 - 200) / SLAB); this.nextCell = d0 + 180; this.lastGate = -1;
+    fixed = calm ? { ...realSector(d0), t: 0.4 } : null; this.T = 0; this.old = { rocks: [], cells: [] }; this.frozen = false; this.log = []; this.slab = seed; this.rand = rng(seed); this.ph = this.rand() * 6.28; this.d0 = d0; this.diff = diff; this.calm = calm;
+    this.rocks = []; this.cells = []; this.gates.length = 0; this.next = Math.floor((d0 - 200) / SLAB); this.nextCell = d0 + 180; this.lastGate = -1;
     this.gateG.visible = false;
     this.haz?.reset(d0, calm); this.seed = seed % 9973; this.around = new Set(); this.tick = 0; this.extend(d0); this.lane(d0, c); this.surround(c, c.clone().set(0, 0, -80), 0, true); if (!calm) this.openStart(d0);
   }
@@ -180,17 +182,20 @@ export class Field {
       return this.line(d0 + s, q).distanceTo(k.p) > room && q.copy(dir).multiplyScalar(Math.max(0, s)).add(p0).distanceTo(k.p) > room;
     });
   }
-  clearAround(p, R) { this.rocks = this.rocks.filter(k => k.p.distanceTo(p) > R + k.r * 1.1); }
+  note(p, r) { this.log.push({ p: p.clone(), r }); if (this.log.length > 70) this.log.shift(); }
+  bump(k) { (k.log ??= []).push({ T: this.T, p: k.p.clone(), v: k.v.clone() }); } // before a hit changes a rock
+  clearAround(p, R) { this.log = this.log.filter(k => k.p.distanceTo(p) > R + k.r * 1.1); this.rocks = this.rocks.filter(k => k.p.distanceTo(p) > R + k.r * 1.1); }
   add(p, r, sec, o = {}) {
-    const R = this.rand, dr = o.still ? 0 : sec.drift * (0.4 + R());
+    const R = this.rand, dr = o.still ? 0 : sec.drift * (0.4 + R()) * (this.calm ? 0.05 : 1);
     const an = R() * 6.283;
     this.rocks.push({ p: p.clone(), r, s: (R() * SHAPES) | 0, v: V().set(Math.cos(an) * dr, Math.sin(an) * dr * 0.6, 0),
       ax: V().set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), an: R() * 6.283, w: (R() - 0.5) * (r > 30 ? 0.06 : 0.7) , sd: R(),
       heat: R() < sec.heat ? 0.5 + R() * 0.5 : 0, ice: R() < sec.ice ? 0.6 + R() * 0.4 : 0, near: 99, hit: 0 });
   }
   extend(d) {
-    const R = this.rand, D = this.diff;
+    const D = this.diff;
     while (this.next * SLAB < d + VIEW) {
+      this.rand = rng((this.slab ^ Math.imul(this.next, 2654435761)) >>> 0); const R = this.rand; // each slab has its own numbers, so the field does not depend on how you fly
       const z = this.next++ * SLAB, { sec, extra, start, t } = sectorAt(Math.max(0, z)), calm = this.calm;
       const quiet = (z < this.d0 + 160) || t * sec.len < 90 && start > 0;
       const clear = calm ? 48 : Math.max(8.5, sec.clear / Math.sqrt(D.dens) * (quiet ? 2.4 : 1) - extra * 1.5);
@@ -200,18 +205,18 @@ export class Field {
       const ok = r => {
         if (this.haz?.blocks(a, r)) return false;
         for (let k = -1; k <= 1; k++) { this.line(z + k * Math.min(r, 60) * 0.8, b); b.z = a.z; if (b.distanceTo(a) < r * 1.12 + clear) return false; }
-        for (let i = Math.max(0, this.rocks.length - 60); i < this.rocks.length; i++) { const q = this.rocks[i]; if (q.p.distanceTo(a) < (q.r + r) * 0.92) return false; }
+        for (const q of this.log) { if (q.p.distanceTo(a) < (q.r + r) * 0.92) return false; }
         return true;
       };
       for (let i = 0; i < n; i++) for (let tr = 0; tr < 5; tr++) {
         const r = sec.r[0] + (sec.r[1] - sec.r[0]) * R() ** 2.6, an = R() * 6.283;
         if (R() < 0.42) { this.line(z, a); const q = r * 1.12 + clear + 1 + R() * 26; a.x += Math.cos(an) * q; a.y += Math.sin(an) * q; } // hug the safe line
         else { this.lane(z, a); const q = Math.sqrt(R()) * 210; a.x += Math.cos(an) * q; a.y += Math.sin(an) * q * 0.75; }
-        a.z = -z - R() * SLAB; if (ok(r)) { this.add(a, r, sec); break; }
+        a.z = -z - R() * SLAB; if (ok(r)) { this.add(a, r, sec); this.note(a, r); break; }
       }
       if (!calm && !quiet && R() < sec.giants * SLAB / 130) for (let tr = 0; tr < 6; tr++) {
         const r = 38 + R() * 34, an = R() * 6.283; this.line(z, a); const q = r * 1.14 + clear + 2 + R() * 18; a.x += Math.cos(an) * q; a.y += Math.sin(an) * q; a.z = -z;
-        if (ok(r)) { this.add(a, r, sec, { still: true }); break; }
+        if (ok(r)) { this.add(a, r, sec, { still: true }); this.note(a, r); break; }
       }
       for (let i = 0; i < 1; i++) { // large scenery outside the lane
         const an = R() * 6.283, q = 330 + R() * 560, r = 40 + R() ** 2 * 60; this.lane(z, a); a.x += Math.cos(an) * q; a.y += Math.sin(an) * q * 0.55; a.z -= R() * SLAB;
@@ -232,13 +237,13 @@ export class Field {
     for (let k = f((cz - RZ) / CELL); k <= f((cz + RZ) / CELL); k++) for (let i = f((cx - RX) / CELL); i <= f((cx + RX) / CELL); i++) for (let j = f((cy - RY) / CELL); j <= f((cy + RY) / CELL); j++) {
       const x = (i + 0.5) * CELL, y = (j + 0.5) * CELL, z = (k + 0.5) * CELL; if (((x - cx) / RX) ** 2 + ((y - cy) / RY) ** 2 > 1) continue; const key = i + ',' + j + ',' + k; keep.add(key); if (!this.around.has(key)) want.push([Math.hypot(x - p.x, y - p.y, z - p.z), i, j, k, key]);
     }
-    let gone = false; for (const key of this.around) if (!keep.has(key)) { this.around.delete(key); gone = true; } if (gone) this.rocks = this.rocks.filter(q => !q.cell || this.around.has(q.cell));
+    let gone = false; for (const key of this.around) if (!keep.has(key)) { this.around.delete(key); gone = true; } if (gone) this.rocks = this.rocks.filter(q => { if (!q.cell || this.around.has(q.cell)) return true; if (q.p.distanceTo(p) < 500) { q.goneT = this.T; this.old.rocks.push(q); } return false; });
     want.sort((a, b) => a[0] - b[0]);
     for (const [, i, j, k, key] of all ? want : want.slice(0, 30)) {
       this.around.add(key); const r = rng(((i * 73856093) ^ (j * 19349663) ^ (k * 83492791) ^ this.seed) >>> 0), old = this.rand, mid = -(k + 0.5) * CELL, { sec } = sectorAt(Math.max(0, mid)); this.rand = r;
       const n = 1.3 + sec.density * 0.17 + r() * 1.6 | 0;
       for (let q = 0; q < n; q++) {
-        a.set((i + r()) * CELL, (j + r()) * CELL, (k + r()) * CELL); const R = r() < 0.07 ? 28 + r() * 32 : 3 + r() ** 2 * 19; this.lane(-a.z, b); if (Math.hypot(a.x - b.x, (a.y - b.y) / 0.75) < 205 + R * 1.3 || a.distanceTo(p) < R + 60) continue;
+        a.set((i + r()) * CELL, (j + r()) * CELL, (k + r()) * CELL); const R = r() < 0.07 ? 28 + r() * 32 : 3 + r() ** 2 * 19; this.lane(-a.z, b); if (Math.hypot(a.x - b.x, (a.y - b.y) / 0.75) < 205 + R * 1.3 || a.distanceTo(p) < R + 60 || this.haz?.blocks(a, R)) continue;
         this.add(a, R, sec, { still: r() < 0.5 }); const o = this.rocks[this.rocks.length - 1]; o.cell = key; o.grow = all ? 1 : 0;
       }
       this.rand = old;
@@ -251,7 +256,7 @@ export class Field {
     else if (kind < 0.82) { const ph = R() * 6.28, rr = Math.min(sec.clear * 0.6, 8); for (let k = 0; k < n + 2; k++) { this.line(d + k * 20, c); c.x += Math.cos(ph + k * 0.8) * rr; c.y += Math.sin(ph + k * 0.8) * rr; put(c); } }
     else { // a rich cell in the shadow of a rock
       this.line(d, c); let best = null, bd = 90;
-      for (const q of this.rocks) { const e = q.p.distanceTo(c) - q.r; if (e < bd && Math.abs(q.p.z - c.z) < 50 && q.r > 5 && q.r < 40) { bd = e; best = q; } }
+      for (const q of this.log) { const e = q.p.distanceTo(c) - q.r; if (e < bd && Math.abs(q.p.z - c.z) < 50 && q.r > 5 && q.r < 40) { bd = e; best = q; } }
       if (best) { b.copy(c).sub(best.p).normalize(); c.copy(best.p).addScaledVector(b, best.r * 1.1 + 5); } put(c, 3);
     }
     this.nextCell += (n * 22 + 70 + R() * 90) * (1 + i * 0.07);
@@ -271,13 +276,13 @@ export class Field {
   }
   update(dt, ship, cam, time, detail, vel, look) {
     if (this.uT) this.uT.value = time; this.cellU.uT.value = time;
-    const d = -ship.z; this.extend(d); this.surround(ship, vel, dt);
-    const cz = Math.max(cam.z, ship.z) + 60;
+    const d = -ship.z, O = this.old; if (!this.frozen) { this.T += dt; this.extend(d); this.surround(ship, vel, dt); while (O.rocks.length && O.rocks[0].goneT < this.T - 13) O.rocks.shift(); while (O.cells.length && O.cells[0].goneT < this.T - 13) O.cells.shift(); }
+    const cz = this.frozen ? 1e9 : Math.max(cam.z, ship.z) + 60;
     for (const L of this.meshes) for (const m of L) m.count = 0;
     let w = 0;
     for (let i = 0; i < this.rocks.length; i++) {
       const k = this.rocks[i];
-      if (!k.cell && k.p.z - k.r > cz) continue;
+      if (!k.cell && k.p.z - k.r > cz) { k.goneT = this.T; O.rocks.push(k); continue; }
       this.rocks[w++] = k;
       k.p.addScaledVector(k.v, dt); k.an += k.w * dt; k.hit = Math.max(0, k.hit - dt);
       const e = (k.p.distanceTo(cam) - k.r) / (k.r * detail);
@@ -303,7 +308,7 @@ export class Field {
     // cells
     w = 0; let n = 0;
     for (let i = 0; i < this.cells.length; i++) {
-      const k = this.cells[i]; if (k.got || k.p.z > ship.z + 40) continue; this.cells[w++] = k;
+      const k = this.cells[i]; if (k.got || !this.frozen && k.p.z > ship.z + 40) { k.goneT = this.T; O.cells.push(k); continue; } this.cells[w++] = k;
       k.t += dt; const s = (k.val > 1 ? 2.5 : 1.7) * (1 + 0.06 * Math.sin(k.t * 4));
       M.compose(k.p, Q.setFromEuler(E.set(0.35, k.t * 1.6, 0.2)), S.setScalar(s)); this.cellM.setMatrixAt(n, M); this.cellG.setMatrixAt(n, M);
       M.compose(k.p, Q.setFromEuler(E.set(k.t * 0.9, k.t * 0.7, 0)), S); this.cellR.setMatrixAt(n, M); n++;

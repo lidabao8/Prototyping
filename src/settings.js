@@ -3,7 +3,7 @@ export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'Ke
 export const KEY_LABEL = { up: 'Pitch down', down: 'Pitch up', left: 'Yaw left', right: 'Yaw right', rollL: 'Roll left', rollR: 'Roll right', slideU: 'Slide up', slideD: 'Slide down', slideL: 'Slide left', slideR: 'Slide right', slideF: 'Slide forward', slideB: 'Slide back', boost: 'Throttle up', brake: 'Throttle down', full: 'Full throttle', cut: 'Cut throttle', sas: 'SAS on or off', view: 'Change view', center: 'Center camera', pause: 'Pause' };
 export const DEFAULTS = {
   quality: 'High', scale: 100, dynres: true, aa: '4x', shadows: 'High', rockDetail: 'High', effects: 'High', bloom: 100, blur: 50, rays: true, flare: true, grain: true, aberration: true, brightness: 100, fps: 'Off', fpsCap: '60', fov: 62, cockFov: 72, view: 'Chase',
-  steer: 'Keyboard', sas: 'Hold', sens: 100, invert: false, smoothing: 50, assist: 'Standard', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
+  steer: 'Keyboard', sas: 'Hold', rivals: true, replay: true, sens: 100, invert: false, smoothing: 50, assist: 'Standard', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
   master: 80, music: 60, effectsVol: 80, uiVol: 60, bgMute: true,
   camDist: 'Standard', shake: 100, camMode: 'Locked', markers: true, hudScale: 100, hudOpacity: 100, hints: true,
   textSize: 'Standard', contrast: false, energyColour: 'Mint', flashes: false, calm: false,
@@ -47,6 +47,10 @@ export const TABS = [
     ...Object.entries(KEY_LABEL).map(([k, n]) => ['key:' + k, n, 'key', 'Select, then press the new key.']),
     ['resetKeys', 'Reset all keys', 'action', 'Puts every key back to its first setting.'],
   ]],
+  ['Game', [
+    ['rivals', 'Rival ships', 'bool', 'Other pilots fly the same lane and take some of the energy cells. Races and the daily run always have them.'],
+    ['replay', 'Crash replay', 'bool', 'Shows the last ten seconds from outside cameras after you lose the ship. Press any key to skip it.'],
+  ]],
   ['Sound', [
     ['master', 'Master volume', [0, 100, 5, '%'], 'Volume of everything.'],
     ['music', 'Music', [0, 100, 5, '%'], 'The score. It builds as the field gets dangerous.'],
@@ -82,6 +86,6 @@ export function load() {
     const touch = matchMedia('(pointer:coarse)').matches; if (touch) Object.assign(s, PRESETS.Medium, { quality: 'Medium', sas: 'Follow lane' });
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) s.calm = true;
   }
-  return { s, rec: { best: {}, far: 0, runs: 0, sector: 0, diff: 'Pilot', ...(d.rec || {}) } };
+  return { s, rec: { best: {}, far: 0, runs: 0, sector: 0, diff: 'Pilot', cr: 0, up: {}, paint: 'Grey', paints: ['Grey'], jobSeed: 0, daily: {}, ...(d.rec || {}) } };
 }
 export function save(s, rec) { try { localStorage.setItem(KEY, JSON.stringify({ s, rec })); } catch {} }

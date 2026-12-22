@@ -37,6 +37,13 @@ Then open `http://localhost:8000`.
 
 The title screen always uses the maximum graphics quality. Settings and flight use your own choice. Add `?plain` to the address to turn this off.
 
+### Contracts, rivals, daily run and replay
+
+- **Contracts:** six types of job pay credits. Credits buy upgrades (tank, RCS, engine, hull, collector) and paint. The rules are in `src/jobs.js`.
+- **Rivals:** three pilots fly the lane, take some of the cells and race to the relays (`src/rivals.js`). Turn them off in Settings, Game.
+- **Daily run:** the UTC date gives the seed, so the field is the same for everybody that day. Pilot difficulty, no upgrades. Scores stay in the browser.
+- **Replay:** the last ten seconds from outside cameras after the ship breaks (`src/replay.js`).
+
 ### Obstacles
 
 | Sector | New obstacle | What it does |

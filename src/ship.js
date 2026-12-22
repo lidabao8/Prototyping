@@ -151,7 +151,7 @@ export class Ship {
 
     const paint = (o, kind) => hullMat(env, o, kind);
     const ext = this.ext = new T.Group(); this.body.add(ext); const mk = (g, m) => { const x = new T.Mesh(g, m); x.castShadow = x.receiveShadow = true; ext.add(x); return x; };
-    mk(merge(P), paint({ roughness: 0.62, metalness: 0.3, envMapIntensity: 2.8 }, 0)); mk(merge(H), paint({ roughness: 0.5, metalness: 0.6, envMapIntensity: 2.6 }, 1));
+    this.env = env; this.hullM = paint({ roughness: 0.62, metalness: 0.3, envMapIntensity: 2.8 }, 0); mk(merge(P), this.hullM); mk(merge(H), paint({ roughness: 0.5, metalness: 0.6, envMapIntensity: 2.6 }, 1));
     const dm = new T.MeshStandardMaterial({ map: decal('RL-07', 'Roche salvage'), transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
     for (const s of [-1, 1]) { const q = new T.Mesh(new T.PlaneGeometry(0.95, 0.48), dm); q.position.set(s * 2.145, 0.02, -0.6); q.rotation.y = s * Math.PI / 2; ext.add(q); }
     // Lit ports along the crew decks
@@ -168,7 +168,7 @@ export class Ship {
           vec3 a=mix(vec3(.5,1.35,2.7),vec3(.7,1.9,4.),uBoost),b=mix(vec3(.1,.42,1.),vec3(.16,.6,1.8),uBoost);
           vec3 c=mix(a,b,smoothstep(0.,.5,l))*(1.+di);gl_FragColor=vec4(c*e*smoothstep(0.,.1,l)*pow(max(0.,1.-l),1.7)*fl*uP*(.75+.6*uBoost),1.);}` });
     const plume = (R, L) => { const g = new T.CylinderGeometry(R, R, L, 28, 14, true); g.rotateX(Math.PI / 2); g.translate(0, 0, L / 2); const uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) { const t = Math.max(0, p.getZ(i) / L), k = 1 + 0.35 * Math.sqrt(t) - 0.75 * t; uv.setY(i, t); p.setXY(i, p.getX(i) * k, p.getY(i) * k); } return g; };
-    for (const k of [1, 2, 3]) { const m = new T.Mesh(plume([0, 1.0, 0.5, 0.2][k], [0, 10, 15, 21][k]), pm); m.position.set(0, 0, 5.9); m.frustumCulled = false; this.body.add(m); }
+    for (const k of [1, 2, 3]) { const m = new T.Mesh(plume([0, 1.0, 0.5, 0.2][k], [0, 10, 15, 21][k]), pm); m.position.set(0, 0, 5.9); m.frustumCulled = false; this.body.add(m); (this.plumes ??= []).push(m); }
     const throat = new T.Mesh(new T.CircleGeometry(0.98, 32), new T.ShaderMaterial({ uniforms: this.pu, transparent: true, blending: T.AdditiveBlending, depthWrite: false, vertexShader: `varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec2 v;uniform float uP,uBoost;void main(){float r=length(v);float k=max(0.,1.-r);vec3 a=mix(vec3(.5,1.7,3.8),vec3(.7,2.3,5.4),uBoost)*pow(k,2.6)+vec3(1.4,2.2,3.4)*pow(k,6.);gl_FragColor=vec4(a*(.03+uP)*(.8+.6*uBoost),1.);}` })); throat.position.z = 5.55; this.body.add(throat);
     this.engineLight = new T.PointLight(0xff8a4a, 60, 60, 1.6); this.engineLight.position.set(0, 0, 8.5); this.body.add(this.engineLight);
@@ -197,6 +197,11 @@ export class Ship {
       m.frustumCulled = false; scene.add(m); return { off: new T.Vector3(x, y, z), w, tip, N, g, m, pts: [] };
     });
     this.fr = 0;
+  }
+  // A second ship for a rival pilot: same shape, its own paint and engine
+  twin(color) {
+    const root = new T.Group(), hull = this.ext.clone(); hull.children[0].material = hullMat(this.env, { roughness: 0.62, metalness: 0.3, envMapIntensity: 2.8, color }, 0); root.add(hull);
+    const pm = this.plumes[0].material.clone(); for (const p of this.plumes) { const o = new T.Mesh(p.geometry, pm); o.position.copy(p.position); o.frustumCulled = false; root.add(o); } root.visible = false; this.scene.add(root); return { root, u: pm.uniforms };
   }
   resetTrails() { this.trails.forEach(t => (t.pts.length = 0)); }
   update(dt, time, st, cam) { // st: {thrust, boost, dead, a, w}: a and w are this frame's commanded accelerations
