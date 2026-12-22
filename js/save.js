@@ -109,6 +109,7 @@ const Save = {
         if (d.slots || q.t === 'hub') { e.transit = {}; e.coming = {}; e.away = 0; e.waits = {}; }
         for (const k of this.ENT) if (q[k] !== undefined) e[k] = q[k];
         if (q.slots) e.slots = q.slots;
+        if (e.upTo && !e.upPaid) e.upPaid = {};
         if (q.plan) e.built = false;
         if (q.offed) e.on = false;
         if (d.extract) { const yv = m.yieldAt(q.t, q.x, q.y, e.rot); e.dig = yv.item; e.factor = yv.factor; }

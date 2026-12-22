@@ -8,8 +8,9 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 - Milestone 3 (whole game, simple version): done. Mercury, Ceres, swarm, the Sun's map, mirror, polar jet, twin-jet engine, burn time, supernova and grades.
 - Milestone 4 (scale tools): done. Replicators, saved blueprints, heat and radiators, warehouses, full technology web.
 - Milestone 5 (more freedom): done. Mars, Jupiter and gas scoops, cyclers, star tug, settings for a new game.
+- Milestone 6 (polish): done. Balance checked by scripted games, first light and supernova scenes, sound that never stops, traffic and trouble views, pointers for the first steps.
 
-Next: milestone 6 in `PLAN.md` section 10. Update this section as milestones land.
+Every milestone in `PLAN.md` section 10 is built. It was developed without a real browser at hand: pages were checked in a stand-in, so look at it in Chrome or Edge early in the next session. Update this section as work goes on.
 
 ## Where things are
 | File | Holds |
@@ -27,6 +28,7 @@ Next: milestone 6 in `PLAN.md` section 10. Update this section as milestones lan
 | `js/burn.js` | `Burn`: works out steady state on a copy of the game, then moves the Sun quickly |
 | `js/art.js`, `js/render.js` | All pictures; `MapView` draws a map |
 | `js/space.js` | `SpaceView`: planets, routes, the zoom above a single map |
+| `js/sfx.js` | All sound, synthesized |
 | `js/ui.js`, `js/main.js` | Panels; tools, input, frame loop |
 
 Things worth knowing:
@@ -59,6 +61,7 @@ The owner did not choose these, so they are assumptions that can change: browser
 
 ## Commands
 - `npm start`: serve on http://localhost:8461
+- `npm run play -- polar` and `npm run play -- fusion`: a scripted player goes from an empty Earth to the supernova by the real rules (about a minute and a half each). Run both after changing balance, transport or burn time; both should end "Safe". `test/play-script.js` is also a worked example of a whole run.
 - `npm test`: Node's built-in test runner on `test/*.test.js` (Node 22 or newer)
 
 Verify gameplay changes in a real browser as well as with tests: check for console errors and use the feature.

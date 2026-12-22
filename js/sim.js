@@ -622,7 +622,8 @@ class Sim {
 
   slotCount(e) { return e.d.slots + (e.tier - 1) * 2; }
   hubCap(map) { return map.hub ? map.hub.d.store * TIERS[map.hub.tier].rate : 0; }
-  hubReserve(map) { return 30 * TIERS[map.hub ? map.hub.tier : 1].rate; }
+  // belts and drones leave this much in the hub, so building and research never starve
+  hubReserve(map) { return HUB_RESERVE[map.hub ? map.hub.tier : 1]; }
   droneRange(e) { return e.d.range * this.param('droneRange'); }
   droneCount(e) { return e.d.drones; }
   // small loads leave at once only after a short wait for more
@@ -660,7 +661,7 @@ class Sim {
 
   // goods of type k that e can hand to a belt now
   onHand(e, k) {
-    if (e.type === 'hub') return Math.floor(e.map.stock[k]);
+    if (e.type === 'hub') return Math.floor(e.map.stock[k] - this.hubReserve(e.map));
     if (e.slots) { const s = Transport.slot(e, k); return s ? Math.floor(s.n) : 0; }
     return Math.floor(e.outb[k] || 0);
   }

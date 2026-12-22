@@ -17,12 +17,14 @@ class Burn {
     this.begin();
   }
 
-  // stockpiles do not count: only what is made and carried does
+  // Stockpiles do not count, only what is made and carried. Stores that feed
+  // machines stay topped up, as they would be in the long run.
   static lean(c) {
     for (const m of c.mapList) {
       m.queue = [];
-      for (const k of ITEM_KEYS) m.stock[k] = Math.min(m.stock[k], 30);
-      for (const e of m.ents.values()) if (e.slots) for (const s of e.slots) s.n = Math.min(s.n, Math.ceil(Transport.slotCap(e) * 0.05));
+      // what a hub always holds back is no use to anyone, except to engines being serviced
+      for (const k of ITEM_KEYS) m.stock[k] = Math.min(m.stock[k], m.wear && m.wear[k] ? 30 : c.hubReserve(m) + 30);
+      for (const e of m.ents.values()) if (e.slots) for (const s of e.slots) s.n = Math.min(s.n, Math.ceil(Transport.slotCap(e) * (s.mode === 'request' ? 1 : 0.2)));
     }
   }
 
@@ -80,6 +82,7 @@ class Burn {
       if (e.d.jet && e.st === 'nopower') dry.power = 1;
     }
     for (const k of Object.keys(lack)) why.push(`Engines wear out for want of ${ITEMS[k].name.toLowerCase()}. The hub at the Sun has to be sent a steady supply.`);
+    if (c.maps.sun && c.maps.sun.list.some(e => (e.d.jet || e.d.stellar) && e.cooling < 0.95)) why.push('Engines run hot and slow down. More stellar radiators beside them would help.');
     if (dry.plasma) why.push('Some engines run short of plasma.');
     if (dry.power) why.push('Some engines have no power.');
     this.plan = {

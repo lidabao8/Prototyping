@@ -360,6 +360,7 @@ const START_STOCK = { metal: 260, parts: 90, electronics: 30, silicon: 60 };
 const HUB_TRICKLE = { metal: [40, 0.6], parts: [20, 0.2], silicon: [16, 0.15], electronics: [10, 0.08] };
 const BUILD_SPEED = 3;           // buildings started per second on each map
 const STRAY_TIME = 2;            // seconds before an unwanted item is carried back to the hub
+const HUB_RESERVE = [0, 60, 200, 600]; // by tier: belts and drones out of a hub leave this much of each good
 const RESEARCH_RESERVE = 20;     // labs leave this much of each good in the hub
 
 const MILESTONES = [
@@ -374,9 +375,12 @@ const MILESTONES = [
   { id: 'haul', name: 'Carry goods between worlds', hint: 'Draw a rocket route from a launch pad to a station somewhere else.', test: (s) => (s.count.rocket || 0) + (s.count.driver || 0) + (s.count.elevator || 0) + (s.count.tug || 0) > 0 },
   { id: 'throw', name: 'Throw something off the Moon', hint: 'A mass driver needs an airless world, a lot of power, and a catcher in orbit.', test: (s) => (s.count.driver || 0) > 0 },
   { id: 'mk2', name: 'Upgrade a machine to Mk 2', hint: 'Research second generation, then select a building or use the upgrade tool.', test: (s) => [...s.index.values()].some(e => e.tier > 1) },
+  { id: 'rate60', name: 'Make 600 metal a minute', hint: 'More mines, more smelters. Copy a block that works.', test: (s) => s.rate('metal') >= 10 },
+  { id: 'copies', name: 'Let machines build machines', hint: 'A replicator fills an area with copies of a block. The block needs its own station.', test: (s) => s.mapList.some(m => m.fields.some(f => f.n > 0)) },
   { id: 'swarm', name: 'Launch the first collectors', hint: 'Foil and electronics go into a swarm launcher on an airless world. Mercury is ideal.', test: (s) => s.star.launched > 0 },
   { id: 'nudge', name: 'Move the Sun 1 meter', hint: 'Land a hub at the Sun and feed foil to a statite mirror.', test: (s) => s.star.moved() >= 1 },
   { id: 'jet', name: 'Light a jet', hint: 'Plasma intakes, stellar receivers and a polar jet, joined by plasma pipes near one of the poles.', test: (s) => s.star.jets > 0 },
+  { id: 'cores', name: 'Assemble a fusion core', hint: 'Helium comes out of plain rock in a separator, or out of the Sun. The assembly yard does the rest.', test: (s) => s.made('cores') >= 1 },
+  { id: 'course', name: 'Set a course to safety', hint: 'Select the Sun to see where this push would leave it at the deadline. Past 20 parsecs, life on Earth goes on.', test: (s) => { const st = s.star; return isFinite(st.deadline) && !st.nova && Math.hypot(st.push[0], st.push[1]) > 1 && st.gap(st.forecast(st.push, st.flow * STAR.UNIT)) >= 20; } },
   { id: 'parsec', name: 'Move the Sun one parsec', hint: 'Start burn time. The push has to be kept up for hundreds of thousands of years.', test: (s) => s.star.moved() >= PHYS.PC },
-  { id: 'rate60', name: 'Make 600 metal a minute', hint: 'More mines, more smelters. Copy a block that works.', test: (s) => s.rate('metal') >= 10 },
 ];

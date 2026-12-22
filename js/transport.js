@@ -13,7 +13,8 @@ const Transport = {
   // ---------------- what a station holds ----------------
   slot(e, item) { return e.slots ? e.slots.find(s => s.item === item) : null; },
 
-  slotCap(e) { return e.d.store * TIERS[e.tier].rate; },
+  // a forecast works with small stores, or it would spend its time filling them
+  slotCap(e) { return e.d.store * TIERS[e.tier].rate * (e.map.sim.frozen ? 0.2 : 1); },
 
   ensureSlot(sim, e, item, mode) {
     if (!e.slots) return null;
@@ -72,7 +73,7 @@ const Transport = {
     for (const m of sim.mapList) for (const e of m.ents.values()) {
       if (!e.built || !this.isNode(e)) continue;
       e.near = []; e.back = [];
-      if (!e.dr) { e.dr = new Float64Array(ITEM_KEYS.length); e.ds = new Float64Array(ITEM_KEYS.length); }
+      if (!e.dr) { e.dr = new Float64Array(ITEM_KEYS.length); e.ds = new Float64Array(ITEM_KEYS.length); e.dh = new Float64Array(ITEM_KEYS.length); }
       nodes.push(e);
     }
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
@@ -88,33 +89,38 @@ const Transport = {
       l.ea = sim.ent(l.a); l.eb = sim.ent(l.b);
       if (!l.built || !l.ea || !l.eb || !l.ea.built || !l.eb.built) continue;
       const w = l.prio > 0 ? 0.4 : l.prio < 0 ? 4 : 1.1;
-      l.eb.back.push([l.ea, w]);
-      if (!LINKS[l.type].oneWay) l.ea.back.push([l.eb, w]);
+      const off = l.ea.map !== l.eb.map;
+      l.eb.back.push([l.ea, w, off]);
+      if (!LINKS[l.type].oneWay) l.ea.back.push([l.eb, w, off]);
     }
     sim.solveIn = 0;
   },
 
-  // distance from every station to the nearest one that wants each good
+  // Distance from every station to the nearest one that wants each good: dr for
+  // requests, ds for stations that store, dh for the hub. A hub takes surplus
+  // from its own world only; from elsewhere it gets what it asks for.
   solve(sim) {
     const nodes = sim.nodes;
     for (let t = 0; t < ITEM_KEYS.length; t++) {
       const item = ITEM_KEYS[t];
-      const qr = [], qs = [];
+      const qr = [], qs = [], qh = [];
       for (const e of nodes) {
-        e.dr[t] = FAR; e.ds[t] = FAR;
+        e.dr[t] = FAR; e.ds[t] = FAR; e.dh[t] = FAR;
         const [r, s] = this.want(sim, e, item);
-        if (r >= 1) { e.dr[t] = 0; qr.push(e); }
-        if (s >= 1) { e.ds[t] = 0; qs.push(e); }
+        // a station that is nearly full does not count, or it would hold up those further on
+        if (r >= (e.type === 'hub' ? 1 : Math.max(1, this.slotCap(e) * e.mult * 0.1))) { e.dr[t] = 0; qr.push(e); }
+        if (s >= 1) { if (e.type === 'hub') { e.dh[t] = 0; qh.push(e); } else { e.ds[t] = 0; qs.push(e); } }
       }
       this.spread(qr, t, 'dr');
       this.spread(qs, t, 'ds');
+      this.spread(qh, t, 'dh', true);
     }
   },
 
-  spread(q, t, f) {
+  spread(q, t, f, local) {
     for (let i = 0; i < q.length; i++) {
       const e = q[i], d = e[f][t];
-      for (const [p, w] of e.back) if (p[f][t] > d + w + 1e-9) { p[f][t] = d + w; q.push(p); }
+      for (const [p, w, off] of e.back) if (p[f][t] > d + w + 1e-9 && !(local && off)) { p[f][t] = d + w; q.push(p); }
     }
   },
 
@@ -124,7 +130,7 @@ const Transport = {
     const [free, held] = this.offer(sim, a, item);
     if (free + held < 1) return 0;
     let f, have;
-    if (b.dr[t] < a.dr[t]) { f = 'dr'; have = free + held; } else if (b.ds[t] < a.ds[t] && a.dr[t] >= FAR) { f = 'ds'; have = free; } else return 0;
+    if (b.dr[t] < a.dr[t]) { f = 'dr'; have = free + held; } else if (a.dr[t] >= FAR && b.ds[t] < a.ds[t]) { f = 'ds'; have = free; } else if (a.dr[t] >= FAR && a.map === b.map && b.dh[t] < a.dh[t]) { f = 'dh'; have = free; } else return 0;
     if (have < 1) return 0;
     let room;
     if (b[f][t] === 0) { const w = this.want(sim, b, item); room = f === 'dr' ? w[0] : w[1]; }
@@ -195,9 +201,9 @@ const Transport = {
       const t = (a.rrItem + k) % ITEM_KEYS.length;
       if (!this.has(a, ITEM_KEYS[t])) continue;
       let best = null, bd = FAR, bf = 0;
-      const real = a.dr[t] < FAR, own = real ? a.dr[t] : a.ds[t];
+      const real = a.dr[t] < FAR, own = real ? a.dr[t] : Math.min(a.ds[t], a.dh[t]);
       for (const n of a.near) {
-        const d = real ? n.e.dr[t] : n.e.ds[t];
+        const d = real ? n.e.dr[t] : Math.min(n.e.ds[t], n.e.dh[t]);
         if (d >= own || d > bd) continue;
         // of several that want it, the emptiest goes first
         const f = d ? 0 : this.empty(sim, n.e, ITEM_KEYS[t], real);

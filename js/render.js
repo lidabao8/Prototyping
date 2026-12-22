@@ -186,6 +186,8 @@ class MapView {
     this.drawLines(g);
     if (m.fields.length) this.drawFields(g);
     this.drawEnts(g);
+    if (this.overlay === 'traffic') this.drawTraffic(g);
+    if (this.overlay === 'trouble') this.drawTrouble(g);
     this.drawWires(g);
     this.drawVehicles(g);
     if (this.overlay === 'range') this.drawRange(g);
@@ -194,20 +196,25 @@ class MapView {
     this.drawTool(g);
     g.restore();
     if (sim) this.drawMarks(g);
+    if (this.guideOn !== false && !this.tool && this.overlay === null) this.drawGuide(g);
   }
 
   drawGround(g) {
     const m = this.map, z = this.cam.z, img = this.baseImage(m);
     const p = this.toScreen(0, 0);
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    g.drawImage(img, p.x, p.y, m.w * z, m.h * z);
+    // only the part in view, or a large map costs a lot when close
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = z < 2 ? 'high' : 'low';
+    const K = img.width / m.w, V = this.vis, sx = Math.max(0, Math.floor(V.x0)), sy = Math.max(0, Math.floor(V.y0)), ex = Math.min(m.w, Math.ceil(V.x1)), ey = Math.min(m.h, Math.ceil(V.y1));
+    if (ex > sx && ey > sy) g.drawImage(img, sx * K, sy * K, (ex - sx) * K, (ey - sy) * K, p.x + sx * z, p.y + sy * z, (ex - sx) * z, (ey - sy) * z);
     if (z > 8) {
       // fine grit, so the ground stays crisp up close
       const u = z / 32, w = 256 * u, a = Math.min(1, (z - 8) / 10);
-      const im2 = this.grit(), ox = ((p.x % w) + w) % w - w, oy = ((p.y % w) + w) % w - w;
-      g.save(); g.beginPath(); g.rect(p.x, p.y, m.w * z, m.h * z); g.clip();
-      g.globalAlpha = a;
-      for (let y = oy; y < this.ch; y += w) for (let x = ox; x < this.cw; x += w) g.drawImage(im2, x, y, w + 0.5, w + 0.5);
+      // one tile of grit at the size it is needed, laid as a pattern
+      const n = Math.max(8, Math.round(w * this.dpr));
+      if (this.gritN !== n) { this.gritN = n; const c = Art.canvas(n, n); c.getContext('2d').drawImage(this.grit(), 0, 0, n, n); this.gritPat = g.createPattern(c, 'repeat'); }
+      const x0 = Math.max(0, p.x), y0 = Math.max(0, p.y), x1 = Math.min(this.cw, p.x + m.w * z), y1 = Math.min(this.ch, p.y + m.h * z), k = w / n;
+      g.save(); g.globalAlpha = a; g.translate(p.x, p.y); g.scale(k, k); g.fillStyle = this.gritPat;
+      g.fillRect((x0 - p.x) / k, (y0 - p.y) / k, (x1 - x0) / k, (y1 - y0) / k);
       g.restore();
     }
     if (z > 6) {
@@ -380,6 +387,7 @@ class MapView {
     let k = p.length - 1, end = s.len, legStart = end - (Math.abs(p[k][0] - p[k - 1][0]) + Math.abs(p[k][1] - p[k - 1][1]));
     const v = this.vis, u = this.dpr * z;
     const rad = Math.max(2, Math.round(u * 0.21));
+    if (small && this.streak(g, s, off)) return;
     for (let i = 0; i < N; i++) {
       const q = (s.head + i) % cap;
       d -= s.gap[q];
@@ -401,6 +409,20 @@ class MapView {
       }
       g.drawImage(img, x - w / 2, y - w / 2, w, w);
     }
+  }
+
+  // from further away a well filled belt of one good is a single dashed stroke
+  streak(g, s, off) {
+    const n = s.n, tail = s.len - s.sum;
+    if (n < 5) return false;
+    const gap = (s.sum - s.gap[s.head]) / (n - 1);
+    if (tail > gap * 2 + 0.6 || s.gap[s.head] > gap * 2 + 0.6) return false;
+    const t = s.typ[s.head];
+    for (let i = 1; i < n; i++) if (s.typ[(s.head + i) % s.cap] !== t) return false;
+    g.strokeStyle = ITEMS[ITEM_KEYS[t]].color; g.lineWidth = 0.3; g.setLineDash([0.3, Math.max(0.05, gap - 0.3)]);
+    g.lineDashOffset = -(tail + (s.jam > 1 ? 0 : off) - 0.15);
+    g.beginPath(); this.trace(g, s.pts); g.stroke(); g.setLineDash([]); g.lineDashOffset = 0;
+    return true;
   }
 
   drawFluid(g, s) {
@@ -624,6 +646,66 @@ class MapView {
     }
   }
 
+  // how full each line is: faint when idle, red when it can take no more
+  drawTraffic(g) {
+    g.fillStyle = 'rgba(6,9,16,0.45)'; g.fillRect(this.vis.x0, this.vis.y0, this.vis.x1 - this.vis.x0, this.vis.y1 - this.vis.y0);
+    g.lineCap = 'round'; g.lineWidth = Math.max(0.42, 2 / this.cam.z);
+    for (const s of this.map.segs.values()) {
+      const b = this.bounds(s);
+      if (!s.built || !this.see(b[0], b[1], b[2], b[3])) continue;
+      const f = Math.min(1, s.flow / beltRate(s.kind, s.tier)), stuck = s.n > 2 && s.flow < 0.05 && s.gap[s.head] === 0;
+      g.strokeStyle = stuck ? INK.blue : f < 0.02 ? 'rgba(150,165,195,0.45)' : f < 0.6 ? U.mix('#3f9f7a', INK.warn, f / 0.6) : U.mix(INK.warn, INK.bad, (f - 0.6) / 0.4);
+      g.beginPath(); this.trace(g, s.pts); g.stroke();
+    }
+    g.lineCap = 'butt';
+  }
+
+  // every building in the color of what it is doing
+  drawTrouble(g) {
+    for (const e of this.map.ents.values()) {
+      if (!e.built || e.d.link || !this.see(e.x, e.y, e.x + e.w, e.y + e.h)) continue;
+      const t = this.trouble(e), slow = !t && e.d.power > 0 && e.speed < 0.97;
+      g.fillStyle = U.rgba(t ? ST_COLOR[t] : slow ? INK.warn : e.st === 'off' || e.st === 'idle' ? '#5b6780' : INK.good, t ? 0.55 : 0.28);
+      g.fillRect(e.x, e.y, e.w, e.h);
+    }
+  }
+
+  // ---------------- first steps ----------------
+  // One pointer at a time until the first metal reaches the hub.
+  guide() {
+    const s = this.sim, m = this.map, h = m.hub;
+    if (!h || s.sites() > 1 || s.made('parts') >= 1 || !m.def.deposits || Object.keys(s.techs).length > 2) return null;
+    const L = [...m.ents.values()], mid = (e) => [e.x + e.w / 2, e.y], of = (t) => L.filter(e => e.type === t), mine = of('mine').find(e => e.dig === 'ore'), sm = of('smelter')[0];
+    if (!mine) {
+      if (!this.oreAt || this.oreMap !== m) {
+        this.oreMap = m; let best = 1e9; this.oreAt = null;
+        for (let y = Math.max(0, h.y - 45); y < Math.min(m.h, h.y + 45); y++) for (let x = Math.max(0, h.x - 45); x < Math.min(m.w, h.x + 45); x++) if (m.dep[m.ix(x, y)] === ITEM_IX.ore + 1) { const d = U.dist(x, y, h.x + 2, h.y + 2); if (d < best && m.yieldAt('mine', x - 1, y - 1, 0).factor > 0.5) { best = d; this.oreAt = [x + 0.5, y]; } }
+      }
+      return this.oreAt && [this.oreAt, 'Put a mine on this ore'];
+    }
+    const lit = (e) => !e.built || e.net, dark = [mine, sm].find(e => e && !lit(e));
+    if (dark) return [mid(dark), 'No power here. Place a pylon that reaches it'];
+    if (!sm) return [mid(mine), 'Now a smelter, next to the mine'];
+    if (!mine.outs.length) return [mid(mine), 'Drag from the mine to the smelter'];
+    if (!sm.outs.length) return [mid(sm), 'Drag from the smelter to the hub'];
+    if (s.made('metal') >= 1 && !of('fabricator').length) return [mid(h), 'Metal is coming in. A fabricator turns it into machine parts'];
+    const f = of('fabricator')[0];
+    if (f && !f.ins.length) return [mid(h), 'Drag from the hub to the fabricator'];
+    if (f && !f.outs.length) return [mid(f), 'Drag from the fabricator back to the hub'];
+    return null;
+  }
+  drawGuide(g) {
+    const q = this.guide();
+    if (!q) return;
+    const p = this.toScreen(q[0][0], q[0][1]), b = 5 * Math.abs(Math.sin(this.t * 2.4));
+    g.font = `700 14px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const w = g.measureText(q[1]).width + 26, x = U.clamp(p.x, w / 2 + 190, this.cw - w / 2 - 260), y = U.clamp(p.y - 46, 90, this.ch - 190);
+    g.fillStyle = 'rgba(10,14,23,0.92)'; g.strokeStyle = INK.sun; g.lineWidth = 1.5; Art.rr(g, x - w / 2, y - 15 - b, w, 30, 5); g.fill(); g.stroke();
+    if (Math.abs(x - p.x) < w / 2 && y < p.y) { g.fillStyle = INK.sun; g.beginPath(); g.moveTo(p.x - 7, y + 17 - b); g.lineTo(p.x + 7, y + 17 - b); g.lineTo(p.x, y + 27 - b); g.closePath(); g.fill(); }
+    g.fillStyle = '#ffffff'; g.fillText(q[1], x, y - b);
+    g.textBaseline = 'alphabetic';
+  }
+
   drawRange(g) {
     g.lineWidth = 1.5 / this.cam.z;
     for (const e of this.sim.nodes) {
@@ -687,6 +769,10 @@ class MapView {
         g.fillStyle = `rgba(210,220,240,${0.28 * (1 - p)})`; for (let i = 0; i < 9; i++) { const a = i * 0.7 + f.x; Art.circle(g, f.x + Math.cos(a) * p * 4.2, f.y + Math.sin(a) * p * 4.2, 0.5 + p * 1.5); g.fill(); }
         const k = 0.6 + p * p * 5, y = f.y - p * p * 9; g.globalAlpha = Math.max(0, 1 - p * 1.1);
         g.fillStyle = '#ffd08a'; Art.circle(g, f.x, y + k * 0.35, k * 0.42); g.fill(); g.fillStyle = '#ffffff'; Art.circle(g, f.x, y, k * 0.34); g.fill(); g.globalAlpha = 1;
+      } else if (f.type === 'light') {
+        // an engine catching for the first time
+        const R = 3 + p * 90; g.strokeStyle = `rgba(255,220,160,${0.8 * (1 - p)})`; g.lineWidth = 0.4 + 2 * p; Art.circle(g, f.x, f.y, R); g.stroke();
+        const h = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, 26); h.addColorStop(0, `rgba(255,250,230,${1 - p})`); h.addColorStop(1, 'rgba(255,180,90,0)'); g.fillStyle = h; Art.circle(g, f.x, f.y, 26); g.fill();
       } else if (f.type === 'gone') { g.strokeStyle = `rgba(255,150,120,${0.8 * (1 - p)})`; g.lineWidth = 0.1; Art.circle(g, f.x, f.y, 2 - p * 1.6); g.stroke(); }
       this.fx[w++] = f;
     }

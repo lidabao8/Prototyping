@@ -63,6 +63,15 @@ class UI {
   }
   btn(act, label, cls, title) { return `<button class="btn ${cls || ''}" data-act="${act}" ${title ? `title="${U.esc(title)}"` : ''}>${label}</button>`; }
 
+  // large words over the picture, for the few moments that deserve them
+  caption(text, small, secs) {
+    const c = $('#caption');
+    clearTimeout(this.capT);
+    if (!text) { c.className = ''; return; }
+    c.innerHTML = `${text}${small ? `<small>${small}</small>` : ''}`; c.className = 'on';
+    if (secs) this.capT = setTimeout(() => { c.className = ''; }, secs * 1000);
+  }
+
   toast(text, kind) {
     const d = document.createElement('div');
     d.className = 'toast ' + (kind || '');
@@ -82,7 +91,7 @@ class UI {
       <span class="grow"></span>
       ${this.counterHtml(p)}
       <span class="grow"></span>
-      <span class="segs">${ov('power', 'Power', 'P')}${ov('range', 'Range', 'O')}${this.extraOverlays(ov)}</span>
+      <span class="segs">${a.space ? '' : ov('power', 'Power', 'P') + ov('range', 'Range', 'O') + ov('traffic', 'Traffic', 'L') + ov('trouble', 'Trouble', 'K') + this.extraOverlays(ov)}</span>
       <button class="btn" data-act="stats" title="Production graphs (G)">Graphs</button>
       <button class="btn" data-act="tech" title="Technology (T)">Technology</button>
       <span class="date">${p.live('year', this.dateText())}</span>
@@ -263,6 +272,9 @@ class UI {
     if (e.st === 'worn') return { short: 'worn out', text: `Worn: short of ${nm || 'replacement goods'}`, color: ST_COLOR.worn };
     if (e.st === 'noinput' && (e.util < 0.9 || !e.active)) {
       const up = this.trace(e, e.why, true);
+      // a full line is the usual reason a big machine goes hungry
+      const full = e.ins.find(q => q.carries & bit(e.why) && q.flow > beltRate(q.kind, q.tier) * 0.93);
+      if (full) return { short: `short of ${nm}`, text: `Short of ${nm}: the ${full.spec().name.toLowerCase()} into it is full`, color: ST_COLOR.noinput, cause: up };
       const src = up ? ` from the ${up.d.name.toLowerCase()}` : e.d.lab ? ' in the hub' : '';
       return { short: `short of ${nm}`, text: up || e.d.lab ? `Short of ${nm}${src}` : `Nothing brings ${nm} here`, color: ST_COLOR.noinput, cause: up };
     }
@@ -600,14 +612,15 @@ class UI {
   helpHtml() {
     const K = [['Drag from a building', 'Draw a belt or pipe to another building, a line, or open ground'], ['Drag the ground', 'Move the view. Right or middle drag works too'], ['Wheel', 'Zoom'], ['W A S D', 'Move the view'],
       ['Click', 'Select a building, line or track'], ['Shift + drag', 'Select a group'], ['1 to 6', 'Open a tab of the build bar'], ['Q', 'Pick up the building under the cursor'], ['R', 'Rotate'], ['B', 'Belt tool'], ['X', 'Demolish'], ['C, V', 'Copy a box, paste it'], ['U', 'Upgrade'], ['N', 'Fill an area with copies'],
-      ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['P, O, H', 'Power, range and heat views'], ['T, G', 'Technology, graphs'], ['M, Tab', 'Solar system, next site'], ['Space', 'Pause. You can build while paused'], ['Home', 'Back to the hub'], ['Esc', 'Put the tool away']];
+      ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['P, O, H, L, K', 'Power, range, heat, traffic and trouble views'], ['T, G', 'Technology, graphs'], ['M, Tab', 'Solar system, next site'], ['Space', 'Pause. You can build while paused'], ['Home', 'Back to the hub'], ['Esc', 'Put the tool away']];
     return `<h2>Controls</h2><div class="keys">${K.map(([a, b]) => `<kbd>${a}</kbd><span>${b}</span>`).join('')}</div>
-      <h3>Good to know</h3><ul><li>Belts sort themselves. A branch only gets goods that something further down can use.</li><li>Join two lines to merge them, drag off a line to split it. Click a side to give it priority.</li><li>Anything in the hub can be used for building. Demolishing refunds everything.</li><li>A machine that stands still shows a mark. Click it to see why and jump to the cause.</li></ul>`;
+      <h3>Good to know</h3><ul><li>Belts sort themselves. A branch only gets goods that something further down can use.</li><li>Join two lines to merge them, drag off a line to split it. Click a side to give it priority.</li><li>Anything in the hub can be used for building. Demolishing refunds everything. Belts and drones always leave a little in the hub, so building never stops for want of a few plates.</li><li>A machine that stands still shows a mark. Click it to see why and jump to the cause.</li></ul>`;
   }
 
   showMenu() {
     this.open('menu', `<button class="x" data-act="close" title="Close (Esc)">×</button><h1>The Long Burn</h1>
-      <div class="acts">${this.btn('close', 'Carry on', 'main')}${this.btn('save', 'Save now')}${this.btn('export', 'Save to a file')}${this.btn('import', 'Open a file')}${this.btn('newgame', 'New game')}${this.btn('mute', SFX.muted ? 'Sound on' : 'Sound off')}</div>
+      <div class="acts">${this.btn('close', 'Carry on', 'main')}${this.btn('save', 'Save now')}${this.btn('export', 'Save to a file')}${this.btn('import', 'Open a file')}${this.btn('newgame', 'New game')}</div>
+      <label class="vol">Sound <input type="range" data-in="volume" min="0" max="100" step="5" value="${Math.round(SFX.volume * 100)}"></label>
       <p class="dim" id="savenote">Saved in this browser every 30 seconds. Nothing happens while the game is closed.</p>${this.debugHtml()}${this.helpHtml()}`);
   }
   debugHtml() {

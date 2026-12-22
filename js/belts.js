@@ -363,7 +363,10 @@ const Belts = {
       const both = term > 0 ? term & s.carries : 0;
       if (both & (both - 1)) {
         s.lock = both;
+        // count from what is already there, so repeated changes cannot add up
         if (!s.sent) s.sent = new Float64Array(N); else s.sent.fill(0);
+        for (let i = 0; i < s.n; i++) { const k = (s.head + i) % s.cap; s.sent[s.typ[k]] += s.cnt[k]; }
+        if (s.target) for (let t = 0; t < N; t++) if (both & (1 << t)) s.sent[t] += Math.floor(s.target.inb[ITEM_KEYS[t]] || 0);
       }
     }
   },
@@ -442,11 +445,19 @@ const Belts = {
     }
   },
 
+  // full of one input while the machine at the end waits for another
+  clogged(s, t) {
+    const e = s.target;
+    if (!e || !e.built || e.st !== 'noinput' || !ITEMS[e.why] || ITEM_IX[e.why] === t || !(s.carries & bit(e.why)) || s.sum > (s.n - 1) * BELT_GAP + 0.01) return false;
+    for (let i = 1; i < s.n && i < PULL_PAST; i++) if (s.typ[(s.head + i) % s.cap] === ITEM_IX[e.why]) return false;
+    return true;
+  },
+
   // goods nobody downstream uses are flown back to the hub instead of blocking
   strays(sim, map, s) {
     if (!map.hub || (!s.target && !s.tj)) return;
     const t = s.typ[s.head];
-    if (s.wants & (1 << t)) { s.stray = 0; return; }
+    if (s.wants & (1 << t) && !this.clogged(s, t)) { s.stray = 0; return; }
     s.stray += TICK;
     if (s.stray < STRAY_TIME) return;
     s.stray = STRAY_TIME * 0.7;

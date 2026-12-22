@@ -89,7 +89,7 @@ class SpaceView {
     if (this.goal) {
       const c = this.cam, k = 1 - Math.exp(-dt * 3.2);
       c.s = Math.exp(U.lerp(Math.log(c.s), Math.log(this.goal.s), k)); c.x = U.lerp(c.x, this.goal.x, k); c.y = U.lerp(c.y, this.goal.y, k);
-      if (Math.abs(Math.log(c.s / this.goal.s)) < 0.004) this.goal = null;
+      if (Math.abs(Math.log(c.s / this.goal.s)) < 0.004 && Math.hypot(c.x - this.goal.x, c.y - this.goal.y) * c.s < 1) this.goal = null;
     }
     v.t += dt; v.alphaT = alpha * TICK;
     this.c0 = this.centre();
@@ -238,6 +238,9 @@ class SpaceView {
     for (const [q, c] of [[1, '200,220,255'], [0.86, '255,190,150'], [0.7, '180,140,255']]) { const r = t * size * 0.16 * q; g.strokeStyle = `rgba(${c},${Math.max(0, 0.8 - t / 7)})`; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.stroke(); }
     if (fl > 0) { g.fillStyle = `rgba(255,255,255,${fl * 0.9})`; g.fillRect(0, 0, this.v.cw, this.v.ch); }
   }
+
+  // hold the stars still while the Sun moves among them
+  drift(dx, dy) { for (const c of [this.cam, this.goal]) if (c) { c.x -= dx; c.y += dy; } }
 
   // frame the Sun, the blast and the way ahead
   showStars() {

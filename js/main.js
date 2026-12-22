@@ -13,6 +13,7 @@ const App = {
     this.spaceView = new SpaceView(this);
     window.addEventListener('resize', () => this.view.resize());
     this.view.resize();
+    SFX.recall();
     this.bindInput();
     this.boot();
     requestAnimationFrame((t) => { this.last = t; this.loop(t); });
@@ -68,6 +69,7 @@ const App = {
     this.drain();
     this.autosave(dt);
     this.drawView(dt);
+    this.listen(dt);
     this.updateTip();
     this.ui.frame(dt);
   },
@@ -109,7 +111,9 @@ const App = {
     }
     if (this.paused || this.ui.screen) return;
     SFX.play('rumble');
-    if (b.step(STAR.BURN_SPEED * this.speed * dt)) this.stopBurn(true);
+    const p = this.sim.star.pos.slice(), over = b.step(STAR.BURN_SPEED * this.speed * dt), q = this.sim.star.pos;
+    if (this.space && this.space.starry() > 0.5) this.space.drift(q[0] - p[0], q[1] - p[1]);
+    if (over) this.stopBurn(true);
     for (const m of MILESTONES) if (!this.sim.done[m.id] && m.test(this.sim)) { this.sim.done[m.id] = Math.floor(this.sim.year()); this.sim.emit('milestone', { id: m.id }); }
   },
 
@@ -117,8 +121,32 @@ const App = {
   runNova(dt) {
     const was = this.novaT;
     this.novaT += dt;
-    if (was < 1.2 && this.novaT >= 1.2) SFX.play('nova');
-    if (this.novaT > 7) { this.novaT = undefined; this.ui.showResult(); Save.store(this.sim); }
+    const n = this.sim.star.nova, at = (t) => was < t && this.novaT >= t;
+    if (was === 0) this.ui.caption(`The year ${n.year.toLocaleString('en-US')}`, 'Two white dwarfs touch.');
+    if (at(1.2)) { SFX.play('nova'); this.ui.caption(''); }
+    if (at(3.2)) this.ui.caption(`${n.gap.toFixed(1)} parsecs away`, `The light will take ${Math.round(n.gap * 3.262)} years to reach Earth.`);
+    if (at(6.2)) { SFX.play('light'); this.ui.caption(n.win ? 'And then it does, and people look up.' : 'And then it does.'); }
+    if (this.novaT > 9.4) this.endNova();
+  },
+
+  endNova() { this.novaT = undefined; this.ui.caption(''); this.ui.showResult(); Save.store(this.sim); },
+
+  // the first time anything truly pushes the Sun
+  firstLight() {
+    const e = (this.sim.maps.sun.engines || []).find(q => q.d.jet && q.flow > 0);
+    SFX.play('ignite');
+    this.ui.caption('First light', 'The Sun has begun to move.', 5);
+    if (e && !this.space && this.map === e.map) this.view.addFx('light', e.x + e.w / 2, e.y + e.h / 2, { T: 2.6 });
+  },
+  // how much machinery can be heard from here
+  listen(dt) {
+    this.earT = (this.earT || 0) - dt;
+    if (this.earT > 0) return;
+    this.earT = 0.5;
+    let n = 0;
+    const v = this.view;
+    if (!this.space && v.vis && this.running() && v.cam.z > 5) for (const e of this.map.list) if (e.active && v.see(e.x, e.y, e.x + e.w, e.y + e.h)) { n += e.speed; if (n > 40) break; }
+    SFX.ambience(Math.sqrt(n / 40) * U.clamp(v.cam.z / 24, 0.2, 1), this.space ? 1 : 0);
   },
 
   // ---------------- moving between scales ----------------
@@ -198,7 +226,7 @@ const App = {
       if (here && !this.space) { this.view.addFx('built', e.x, e.y); if (this.view.tool && this.view.tool.kind === 'land') this.setTool(null); this.view.cam.x = e.x; this.view.cam.y = e.y; this.view.cam.z = Math.max(16, this.view.cam.z); }
     }
     else if (e.type === 'tech') { this.ui.toast(`${TECHS[e.key].name} is ready${TECHS[e.key].gives ? '. ' + TECHS[e.key].gives : ''}`, 'good'); SFX.play('tech'); } else if (e.type === 'milestone') {
-      const n = MILESTONES.find(m => m.id === e.id).name; this.ui.toast('Done: ' + n[0].toLowerCase() + n.slice(1), 'good'); SFX.play('idea'); }
+      const n = MILESTONES.find(m => m.id === e.id).name; this.ui.toast('Done: ' + n[0].toLowerCase() + n.slice(1), 'good'); SFX.play('idea'); if (e.id === 'jet') this.firstLight(); }
   },
 
   moveCamera(dt) {
@@ -623,6 +651,7 @@ const App = {
   key(e) {
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') { if (e.code === 'Escape') e.target.blur(); return; }
     const ctrl = e.ctrlKey || e.metaKey, ui = this.ui;
+    if (this.novaT !== undefined && (e.code === 'Escape' || e.code === 'Space')) { e.preventDefault(); this.endNova(); return; }
     if (e.code === 'Escape') { if (ui.screen) { if (ui.screen === 'new' && !this.started) ui.showTitle(!!Save.stored()); else if (ui.screen !== 'title') ui.close(); } else if (this.view.tool) this.setTool(null); else this.deselect(); return; }
     if (ui.screen) { if ((e.code === 'KeyT' && ui.screen === 'tech') || (e.code === 'KeyG' && ui.screen === 'stats')) ui.close(); return; }
     if (ctrl) {
@@ -651,6 +680,8 @@ const App = {
       case 'KeyP': this.toggleOverlay('power'); break;
       case 'KeyO': this.toggleOverlay('range'); break;
       case 'KeyH': this.toggleOverlay('heat'); break;
+      case 'KeyL': this.toggleOverlay('traffic'); break;
+      case 'KeyK': this.toggleOverlay('trouble'); break;
       case 'KeyM': if (this.space) this.enter(this.map.id); else this.toSpace('sun'); break;
       case 'Tab': this.nextSite(); break;
       case 'Home': this.goHome(); break;
@@ -748,6 +779,7 @@ const App = {
   },
   input(k, v) {
     const e = this.map.ents.get([...this.view.sel][0]);
+    if (k === 'volume') { SFX.init(); SFX.setVolume(v / 100); return; }
     if (k === 'exhaust' && e) { (e.data || (e.data = {})).v = v / 100; this.sim.refresh(e); this.ui.timer = 0; }
     if (k === 'clock' && e) { this.sim.setClock(e, v / 100); this.ui.timer = 0; }
   },
@@ -799,7 +831,6 @@ const App = {
       case 'prio': if (seg) { const j = m.juncs.get(x === 'out' ? seg.from.j : seg.to.j), f = x === 'out' ? 'prioOut' : 'prioIn'; j[f] = j[f] === seg.id ? 0 : seg.id; } break;
       case 'ltier': if (seg) { this.mark(); s.upgradeSeg(m, seg, +x); } break;
       case 'lclear': if (seg) Belts.clear(m, seg); break;
-      case 'mute': SFX.muted = !SFX.muted; ui.showMenu(); break;
       case 'newgame': ui.showNew(); break;
       case 'preset': { const o = ui.newOpts, q = PRESETS[x].opts; o.preset = x; o.years = q.endless ? 0 : q.deadline || 2e6; o.free = q.creative ? 1 : 0; o.tech = q.creative ? 'all' : 'none'; this.keepSeed(); ui.showNew(); break; }
       case 'set': ui.newOpts[x] = y; ui.newOpts.preset = ''; this.keepSeed(); ui.showNew(); break;
