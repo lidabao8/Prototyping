@@ -29,6 +29,7 @@ class UI {
     for (const id of ['#top', '#goods', '#side', '#build', '#modal-box']) {
       $(id).addEventListener('click', (e) => this.click(e));
       $(id).addEventListener('input', (e) => this.input(e));
+      $(id).addEventListener('change', (e) => this.changed(e));
       $(id).addEventListener('contextmenu', (e) => e.preventDefault());
     }
     this.modal.addEventListener('mousedown', (e) => { if (e.target === this.modal && this.screen && this.screen !== 'title') this.close(); });
@@ -47,9 +48,10 @@ class UI {
   refresh() {
     if (!this.sim) return;
     this.top.draw((p) => this.topHtml(p));
-    this.goods.draw((p) => this.goodsHtml(p));
     this.side.draw((p) => this.sideHtml(p));
-    this.build.draw((p) => this.buildHtml(p));
+    const sp = !!this.app.space;
+    $('#build').classList.toggle('hidden', sp); $('#goods').classList.toggle('hidden', sp);
+    if (!sp) { this.goods.draw((p) => this.goodsHtml(p)); this.build.draw((p) => this.buildHtml(p)); }
     if (this.screen === 'tech') this.techLive();
     if (this.screen === 'stats') this.statsLive();
   }
@@ -87,25 +89,35 @@ class UI {
       <span class="segs"><button class="seg ${a.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">${a.paused ? 'Paused' : 'Pause'}</button>${sp(1, 'Normal speed')}${sp(2, 'Double speed')}${sp(4, 'Four times speed')}</span>`;
   }
   dateText() { const y = this.sim.year(), m = Math.floor((y % 1) * 12); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m] + ' ' + Math.floor(y); }
-  placeHtml() { return `<span class="place">${this.map.def.name}</span>`; }
+  // jump straight to any map in use
+  placeHtml() {
+    const a = this.app, here = a.space ? '' : this.map.id;
+    const ids = Object.keys(WORLDS).filter(k => k === here || (this.sim.maps[k] && (this.sim.maps[k].hub || this.sim.missions.some(q => q.map === k))));
+    return `<button class="btn ${a.space ? 'on' : ''}" data-act="system" title="Zoom out to the solar system (M)">Solar system</button>
+      <select data-in="site" aria-label="Go to a site" title="Go to a site (Tab)">${a.space ? '<option value="" selected>Go to a site</option>' : ''}${ids.map(k => `<option value="${k}" ${k === here ? 'selected' : ''}>${WORLDS[k].name}</option>`).join('')}</select>`;
+  }
   counterHtml() { return ''; }
   extraOverlays() { return ''; }
 
   // ---------------- goods in the hub ----------------
   goodsHtml(p) {
     const s = this.sim, m = this.map, cap = s.hubCap(m);
+    if (!m.hub) return `<h3>${m.def.name}</h3><p class="dim">${m.def.desc}</p>${this.worldFacts(m.id)}`;
     const rows = ITEM_KEYS.filter(k => m.stock[k] >= 0.5 || s.total[k] > 0 || START_STOCK[k]).map(k => {
       const v = m.stock[k], r = s.rates[k][0] - s.rates[k][1], miss = m.missing && m.missing[k];
       return `<div class="good ${v >= cap ? 'full' : ''} ${miss ? 'miss' : ''}" title="${ITEMS[k].name}: ${ITEMS[k].desc}">${this.item(k, 16)}<span class="gn">${ITEMS[k].name}</span><b>${p.live('n' + k, U.num(Math.floor(v)))}</b><em class="${r < -0.005 ? 'down' : ''}">${p.live('r' + k, Math.abs(r) < 0.005 ? '' : (r > 0 ? '+' : '−') + U.num(Math.abs(r) * 60))}</em></div>`;
     }).join('');
     const q = m.queue.length;
     const miss = q ? Object.keys(m.missing || {}).filter(k => m.missing[k] >= 0.5) : [];
-    return `<h3>In the hub <small>net per minute</small></h3>${rows}
+    return `<h3>${m.def.name} hub <small>net per minute</small></h3>${rows}
       ${q ? `<div class="queue"><b>${p.live('q', q)}</b> waiting to be built${miss.length ? `<div>Short of ${miss.slice(0, 3).map(k => `${this.item(k, 14)}${p.live('m' + k, U.num(Math.ceil(m.missing[k])))}`).join(' ')}</div>` : ''}</div>` : ''}`;
   }
 
   // ---------------- right side ----------------
   sideHtml(p) {
+    if (this.app.space) return this.bodyHtml(p, this.app.space.sel);
+    const T = this.app.view.tool;
+    if (T && T.kind === 'link' && T.type !== 'train') return this.targetsHtml(p, T);
     const v = this.app.view, ids = [...v.sel].filter(id => this.map.ents.has(id));
     if (ids.length === 1) return this.entHtml(p, this.map.ents.get(ids[0]));
     if (ids.length > 1) return this.manyHtml(p, ids);
@@ -114,6 +126,42 @@ class UI {
     const link = v.selLink && this.sim.links.get(v.selLink);
     if (link) return `<h2>${LINKS[link.type].name} line</h2>${this.linkHtml(p, link, null)}`;
     return this.idleHtml(p);
+  }
+
+  // ---------------- worlds ----------------
+  worldFacts(id) {
+    const w = WORLDS[id], has = Object.keys(Object.assign({}, w.deposits, w.polar)).filter(k => ITEMS[k]);
+    const row = (a, b) => `<div class="good"><span class="gn">${a}</span><b>${b}</b></div>`;
+    return `${row('Sunlight', U.pct(w.sun))}${w.orbit ? '' : row('Gravity', U.pct(w.gravity)) + row('Air', w.air ? 'Yes' : 'None')}${w.fuel > 1 ? row('Propellant to leave', w.fuel) : ''}${has.length ? `<div class="good"><span class="gn">Ground</span>${has.map(k => this.item(k, 16)).join('')}</div>` : ''}${this.extraFacts(id)}`;
+  }
+  extraFacts() { return ''; }
+
+  bodyHtml(p, b) {
+    const s = this.sim, B = BODIES[b], ids = [b, b + '_o'].filter(k => WORLDS[k]);
+    let h = `<h2>${B.name}</h2>`;
+    if (!ids.length) return h + `<p class="dim">${b === 'sun' ? 'The star all of this is about.' : 'Nothing to build on here.'}</p>${this.extraBody(p, b)}`;
+    for (const id of ids) {
+      const w = WORLDS[id], m = s.maps[id], q = s.missions.find(k => k.map === id);
+      h += `<h3>${w.kind === 'surface' ? 'Surface' : w.name}</h3><p class="dim">${w.desc}</p>${id === b ? this.worldFacts(id) : ''}
+        ${m && m.hub ? `<div class="rates"><span class="dim">${p.live('bn' + id, m.ents.size - 1)} buildings${m.queue.length ? `, ${m.queue.length} waiting` : ''}</span></div>` : q ? '<p class="gives">A hub is on its way.</p>' : ''}
+        ${this.btn('enter:' + id, m && m.hub ? 'Go there' : w.kind === 'surface' ? 'Look around and land' : 'Build here', 'full')}`;
+    }
+    return h + this.extraBody(p, b);
+  }
+  extraBody() { return ''; }
+
+  targetsHtml(p, T) {
+    const s = this.sim, a = s.ent(T.from), L = LINKS[T.type];
+    const list = s.nodes.filter(e => e !== a && e.map !== a.map).map(e => [e, s.planLink(T.type, a, e)]).filter(q => !q[1].err);
+    return `<h2>${L.name} from ${U.esc(s.nodeName(a))}</h2><p class="dim">${L.desc} Choose where it goes.</p>
+      ${list.map(([e, q]) => `<button class="wide" data-act="linkto:${e.id}"><b>${e.map.def.name}: ${U.esc(s.nodeName(e))}</b><span class="dim">${Math.round(q.time)} seconds${q.fuel ? `, ${q.fuel} propellant a trip` : ''}</span><span>${this.cost(s.linkCost(T.type, q.len, 1, q.extra), a.map.stock)}</span></button>`).join('')}
+      ${list.length ? '' : `<p class="warn">${this.noTarget(T.type, a)}</p>`}${this.btn('tool:link', 'Cancel')}`;
+  }
+  noTarget(type, a) {
+    if (type === 'elevator') { const n = Object.values(WORLDS).find(w => w.orbit && w.body === a.map.def.body); const r = this.sim.nodes.find(e => e.map.def === n && LINKS.elevator.to.includes(e.type)); return r ? this.sim.planLink(type, a, r).err : `First build a dock or a hub in ${n ? n.name : 'orbit'}.`; }
+    if (type === 'driver') return 'First build a catcher in an orbit.';
+    if (type === 'rocket') return 'There is no hub or station on another world yet. Open the solar system view and land somewhere.';
+    return 'There is nothing suitable to connect to yet.';
   }
 
   idleHtml(p) {
@@ -192,7 +240,7 @@ class UI {
   // ---------------- one building ----------------
   entHtml(p, e) {
     const s = this.sim, d = e.d, st = this.status(e);
-    let h = `<div class="head">${Art.img('machine', e.type, 40)}<div><h2>${d.name}${e.tier > 1 ? ' ' + TIERS[e.tier].name : ''}</h2><p>${d.desc}</p></div></div>
+    let h = `<div class="head">${Art.img('machine', e.type, 40)}<div><h2>${Transport.isNode(e) ? U.esc(s.nodeName(e)) : d.name}${e.tier > 1 ? ' ' + TIERS[e.tier].name : ''}</h2><p>${d.desc}</p></div></div>
       <div class="status"><i class="dot" style="background:${st.color}"></i>${p.live('st', st.text)}${st.cause ? `<button class="link" data-act="goto:${st.cause.id}">Go there</button>` : ''}</div>`;
     if (d.extract) {
       const r = d.rate * e.factor * e.rate * s.param('mining');
@@ -207,7 +255,9 @@ class UI {
     h += this.powerHtml(p, e);
     h += this.extraEnt(p, e);
     if (e.slots) h += this.slotsHtml(p, e);
+    if (e.type === 'hub') h += this.keepHtml(p, e);
     if (Transport.isNode(e)) h += this.nodeLinksHtml(p, e);
+    if (e.slots) h += `<label class="name">Name <input type="text" data-in="name" maxlength="24" placeholder="${U.esc(e.d.name)} ${e.no}" value="${U.esc(e.name || '')}"></label>`;
     if (e.type !== 'hub' && d.power > 0 && !e.slots && s.known('overclock')) h += this.clockHtml(p, e);
     const max = s.tierMax;
     if (!d.noTier && e.tier < max && !e.upTo && e.type !== 'pylon' && e.type !== 'pylon2') {
@@ -253,6 +303,18 @@ class UI {
     return h;
   }
 
+  // standing orders to other sites
+  keepHtml(p, e) {
+    const m = e.map, ks = Object.keys(m.keep).filter(k => m.keep[k] > 0);
+    const near = this.sim.mapList.length > 1 || ks.length;
+    if (!near) return '';
+    let h = '<h3>Ask other sites for</h3><p class="dim">Whatever your plans here still lack is always asked for. Add goods to keep in stock too.</p>';
+    for (const k of ks) h += `<div class="good">${this.item(k, 16)}<span class="gn">${ITEMS[k].name}</span>${this.btn(`keep:${k}:-1`, '−')}<b class="cnt">${p.live('k' + k, U.num(m.keep[k]))}</b>${this.btn(`keep:${k}:1`, '+')}</div>`;
+    if (this.picker === e.id) h += `<div class="picks">${ITEM_KEYS.filter(k => !m.keep[k]).map(k => `<button data-act="keep:${k}:1" title="${ITEMS[k].name}">${Art.img('item', k, 20)}</button>`).join('')}</div>`;
+    else h += this.btn('pickslot', 'Add a good', 'full');
+    return h;
+  }
+
   nodeLinksHtml(p, e) {
     const s = this.sim, L = [...s.links.values()].filter(l => l.a === e.id || l.b === e.id);
     const near = (e.near || []).length;
@@ -262,13 +324,12 @@ class UI {
     if (can.length) h += `<div class="acts">${can.map(k => this.btn('link:' + k, `New ${LINKS[k].name.toLowerCase()} line`, '', LINKS[k].desc)).join('')}</div>`;
     return h;
   }
-  linkFits() { return true; }
+  linkFits(k, e) { const L = LINKS[k]; return L.from ? L.from.includes(e.type) : e.map.def.kind === 'surface'; }
 
   linkHtml(p, l, e) {
     const s = this.sim, L = LINKS[l.type], o = e ? s.ent(l.a === e.id ? l.b : l.a) : null, k = 'L' + l.id;
     const st = !l.built ? 'Being built' : l.why || 'Running';
-    const away = (x) => x ? (x.map !== this.map ? x.map.def.name : x.d.name.toLowerCase()) : '';
-    return `<div class="lk"><div><b>${L.name}${o ? ` to ${o.map !== this.map ? o.map.def.name : 'a ' + away(o)}` : ''}</b><span class="dim">${p.live(k + 's', st)}, ${p.live(k + 'f', U.num(l.rate ? l.rate * 60 : 0))} a minute</span></div>
+    return `<div class="lk"><div><b>${L.name}${o ? ` ${l.b === e.id && L.oneWay ? 'from' : 'to'} ${o.map !== this.map ? o.map.def.name + ', ' : ''}${U.esc(s.nodeName(o))}` : ''}</b><span class="dim">${p.live(k + 's', st)}, ${p.live(k + 'f', U.num(l.rate ? l.rate * 60 : 0))} a minute${L.stream ? ` of ${U.num(Transport.throughput(s, l) * 60)}` : l.fuel ? `, ${l.fuel} propellant a trip` : ''}</span></div>
       <div class="acts">${L.vehicle ? `${this.btn(`veh:${l.id}:-1`, '−')}<span class="cnt">${l.n}</span>${this.btn(`veh:${l.id}:1`, '+', '', `One more ${L.name.toLowerCase()}: ${U.list(L.vehicle)}`)}` : ''}
       <button class="btn ${l.prio > 0 ? 'on' : ''}" data-act="lprio:${l.id}" title="Preferred links are used first">Preferred</button>${o ? this.btn('goto:' + o.id, 'Go') : ''}${this.btn('unlink:' + l.id, 'Remove', 'danger')}</div></div>`;
   }
@@ -304,6 +365,7 @@ class UI {
   shown(k) { const d = MACHINES[k]; return d.cat !== 'none' && (!d.on || d.on.includes(this.map.def.kind || 'surface') || d.on.includes(this.map.id)); }
 
   buildHtml(p) {
+    if (!this.map.hub) return this.surveyHtml(p);
     const t = this.app.view.tool, s = this.sim;
     const all = Object.keys(MACHINES).filter(k => this.shown(k));
     const cats = this.cats().filter(c => all.some(k => MACHINES[k].cat === c[0] && s.unlockedMachine(k)));
@@ -319,6 +381,17 @@ class UI {
       <button class="tool" data-act="undo" title="Undo (Ctrl+Z)"><b>Undo</b><kbd>Z</kbd></button></div></div>`;
   }
   extraTools() { return ''; }
+
+  // a map without a hub can only be looked at, or landed on
+  surveyHtml(p) {
+    const s = this.sim, m = this.map, q = s.missions.find(k => k.map === m.id), f = s.opts.creative ? null : s.sender();
+    let t;
+    if (q) t = `<b>The hub lands in ${p.live('eta', Math.max(0, Math.ceil(q.T - q.t)))} seconds.</b>`;
+    else if (s.opts.creative) t = '<b>Click where the hub should stand.</b>';
+    else if (!f) t = '<b>To build here, first build a launch pad on a site you already have.</b><span class="dim"> Research reusable rockets to get one.</span>';
+    else t = `<b>Click where the hub should stand.</b> <span class="dim">Sent from ${f.map.def.name}:</span> ${this.cost(SITE_KIT.cost, f.map.stock)}`;
+    return `<div class="survey"><span>${t}</span>${this.btn('system', 'Back to the solar system')}</div>`;
+  }
 
   // ---------------- tooltip at the cursor ----------------
   setTip(html, x, y) {
@@ -436,20 +509,37 @@ class UI {
   helpHtml() {
     const K = [['Drag from a building', 'Draw a belt or pipe to another building, a line, or open ground'], ['Drag the ground', 'Move the view. Right or middle drag works too'], ['Wheel', 'Zoom'], ['W A S D', 'Move the view'],
       ['Click', 'Select a building, line or track'], ['Shift + drag', 'Select a group'], ['1 to 6', 'Open a tab of the build bar'], ['Q', 'Pick up the building under the cursor'], ['R', 'Rotate'], ['B', 'Belt tool'], ['X', 'Demolish'], ['C, V', 'Copy a box, paste it'], ['U', 'Upgrade'],
-      ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['P, O, H', 'Power, range and heat views'], ['T, G', 'Technology, graphs'], ['Space', 'Pause. You can build while paused'], ['Home', 'Back to the hub'], ['Esc', 'Put the tool away']];
+      ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['P, O, H', 'Power, range and heat views'], ['T, G', 'Technology, graphs'], ['M, Tab', 'Solar system, next site'], ['Space', 'Pause. You can build while paused'], ['Home', 'Back to the hub'], ['Esc', 'Put the tool away']];
     return `<h2>Controls</h2><div class="keys">${K.map(([a, b]) => `<kbd>${a}</kbd><span>${b}</span>`).join('')}</div>
       <h3>Good to know</h3><ul><li>Belts sort themselves. A branch only gets goods that something further down can use.</li><li>Join two lines to merge them, drag off a line to split it. Click a side to give it priority.</li><li>Anything in the hub can be used for building. Demolishing refunds everything.</li><li>A machine that stands still shows a mark. Click it to see why and jump to the cause.</li></ul>`;
   }
 
   showMenu() {
-    this.open('menu', `<button class="x" data-act="close" title="Close (Esc)">×</button><h1>The Long Burn</h1>${this.menuButtons()}${this.helpHtml()}`);
+    this.open('menu', `<button class="x" data-act="close" title="Close (Esc)">×</button><h1>The Long Burn</h1>
+      <div class="acts">${this.btn('close', 'Carry on', 'main')}${this.btn('save', 'Save now')}${this.btn('export', 'Save to a file')}${this.btn('import', 'Open a file')}${this.btn('newgame', 'New game')}${this.btn('mute', SFX.muted ? 'Sound on' : 'Sound off')}</div>
+      <p class="dim" id="savenote">Saved in this browser every 30 seconds. Nothing happens while the game is closed.</p>${this.debugHtml()}${this.helpHtml()}`);
   }
-  menuButtons() { return `<div class="acts">${this.btn('newmoon', 'Start again')}${this.btn('mute', SFX.muted ? 'Sound on' : 'Sound off')}</div>`; }
+  debugHtml() {
+    if (!this.app.debug) return '';
+    return `<h3>Testing</h3><div class="acts">${this.btn('dbg:tech', 'Know everything')}${this.btn('dbg:fill', 'Fill this hub')}${this.btn('dbg:free', this.sim.opts.creative ? 'Building costs goods' : 'Build for free')}${this.btn('dbg:skip', 'Run 10 minutes')}${this.extraDebug()}</div>`;
+  }
+  extraDebug() { return ''; }
+
+  showTitle(saved) {
+    this.open('title', `<h1>The Long Burn</h1>
+      <p class="lead">Two white dwarfs, four parsecs away, will merge and explode in two million years. Nothing on Earth would survive it at that range. So move the Sun.</p>
+      <div class="acts">${saved ? this.btn('close', 'Continue', 'main') : ''}${this.btn('newgame', 'New game', saved ? '' : 'main')}${this.btn('import', 'Open a file')}</div>${this.helpHtml()}`);
+  }
 
   // ---------------- input ----------------
   input(e) {
     const k = e.target.dataset.in;
-    if (k) this.app.input(k, e.target.value, e.target);
+    if (k && k !== 'site' && k !== 'name') this.app.input(k, e.target.value, e.target);
+  }
+
+  changed(e) {
+    const k = e.target.dataset.in;
+    if (k === 'site' || k === 'name') { this.app.changed(k, e.target.value); e.target.blur(); }
   }
 
   click(ev) {

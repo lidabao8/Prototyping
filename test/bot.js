@@ -72,7 +72,8 @@ const Bot = {
         for (const i of Object.keys(k)) add(i, k[i] * f * (g.mult || 1));
       }
     }
-    for (const l of s.links.values()) { addAll(l.paid); for (const v of l.veh) addAll(v.cargo); }
+    for (const l of s.links.values()) { addAll(l.paid); for (const v of l.veh) addAll(v.cargo); for (const p of l.pk) addAll(p.cargo); }
+    for (const q of s.missions) addAll(SITE_KIT.stock);
     for (const f of s.flights) if (f.q) add(f.item, f.q);
     if (s.research) addAll(s.research.paid);
     return c;

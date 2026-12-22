@@ -4,8 +4,9 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 
 ## Status
 - Milestone 1 (factory feel, Moon map): done.
+- Milestone 2 (leaving the surface): done. Earth start, orbits, rockets, mass driver, elevator, tugs, one zoom from floor to solar system, saves.
 
-Next: milestone 2 in `PLAN.md` section 10. Update this section as milestones land.
+Next: milestone 3 in `PLAN.md` section 10. Update this section as milestones land.
 
 ## Where things are
 | File | Holds |
@@ -17,12 +18,17 @@ Next: milestone 2 in `PLAN.md` section 10. Update this section as milestones lan
 | `js/transport.js` | Stations, drones, trains: goods go to the nearest station that wants them |
 | `js/blueprint.js` | Descriptions of buildings and lines, used by copy, undo and saves |
 | `js/sim.js` | `Sim`: the whole state and the 10-per-second step |
+| `js/save.js` | Versioned saves. A loaded game must continue step for step like the saved one |
 | `js/art.js`, `js/render.js` | All pictures; `MapView` draws a map |
+| `js/space.js` | `SpaceView`: planets, routes, the zoom above a single map |
 | `js/ui.js`, `js/main.js` | Panels; tools, input, frame loop |
 
 Things worth knowing:
 - Lines know what is wanted downstream (`seg.wants`) and what can arrive (`seg.carries`). Set `map.dirtyFlows` after changing a recipe or slot, `map.dirtyBelts` after changing lines, `map.dirtyNets` after building.
 - Everything placed starts as a plan in `map.queue` and is paid for from `map.stock`. Refunds are exact; tests check that no goods appear or vanish.
+- A site is a map with a hub. `sim.expedition` lands new hubs; orbits are maps too (`earth_o`).
+- Any new per-building or per-link state must be added to the field lists in `js/save.js`.
+- Open the page with `?debug` for testing buttons in the menu (know everything, fill the hub, build for free).
 - `test/bot.js` is a small scripted player for tests. Built-ins such as `Math` are slow inside `vm` contexts, so time things outside them.
 
 ## What the owner asked for

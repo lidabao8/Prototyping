@@ -17,7 +17,7 @@ class MapView {
     this.sim = null; this.map = null;
     this.mouse = { x: 0, y: 0, inside: false };
     this.overlay = null;          // power, heat, range, traffic
-    this.fx = [];
+    this.fx = []; this.alphaT = 0;
     this.t = 0; this.ts = 0; this.dtSim = 0;
     this.base = new Map(); this.detail = new Map();
     this.hover = null; this.sel = new Set(); this.selSeg = null; this.selLink = null;
@@ -178,7 +178,7 @@ class MapView {
     // tile coordinates from here on
     g.save();
     g.translate(this.cw / 2 - this.cam.x * z, this.ch / 2 - this.cam.y * z); g.scale(z, z);
-    if (this.tool && z > 9) this.drawGrid(g);
+    if (this.tool && this.tool.kind !== 'land' && z > 9) this.drawGrid(g);
     if (this.overlay === 'heat') this.drawHeat(g);
     if (this.overlay === 'power' || (this.tool && this.tool.kind === 'build')) this.drawReach(g);
     this.drawTracks(g);
@@ -580,6 +580,11 @@ class MapView {
       if (f.type === 'built') {
         g.strokeStyle = `rgba(150,215,255,${1 - p})`; g.lineWidth = 0.1; Art.circle(g, f.x, f.y, 0.6 + p * 2.2); g.stroke();
         if (hub && p < 0.6) { g.strokeStyle = `rgba(150,215,255,${0.5 * (1 - p / 0.6)})`; g.lineWidth = 0.05; Art.lines(g, [[hub.x + 2.5, hub.y + 2.5, f.x, f.y]]); }
+      } else if (f.type === 'launch') {
+        // seen from above: smoke spreads, the rocket grows and is gone
+        g.fillStyle = `rgba(210,220,240,${0.28 * (1 - p)})`; for (let i = 0; i < 9; i++) { const a = i * 0.7 + f.x; Art.circle(g, f.x + Math.cos(a) * p * 4.2, f.y + Math.sin(a) * p * 4.2, 0.5 + p * 1.5); g.fill(); }
+        const k = 0.6 + p * p * 5, y = f.y - p * p * 9; g.globalAlpha = Math.max(0, 1 - p * 1.1);
+        g.fillStyle = '#ffd08a'; Art.circle(g, f.x, y + k * 0.35, k * 0.42); g.fill(); g.fillStyle = '#ffffff'; Art.circle(g, f.x, y, k * 0.34); g.fill(); g.globalAlpha = 1;
       } else if (f.type === 'gone') { g.strokeStyle = `rgba(255,150,120,${0.8 * (1 - p)})`; g.lineWidth = 0.1; Art.circle(g, f.x, f.y, 2 - p * 1.6); g.stroke(); }
       this.fx[w++] = f;
     }

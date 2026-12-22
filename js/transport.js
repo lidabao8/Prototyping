@@ -37,7 +37,11 @@ const Transport = {
   // room for goods from the network: [requested, storable]
   want(sim, e, item) {
     const coming = e.coming[item] || 0;
-    if (e.type === 'hub') return [0, Math.max(0, sim.hubCap(e.map) - e.map.stock[item] - coming)];
+    if (e.type === 'hub') {
+      // a hub asks outright for what it was told to keep and what its plans still lack
+      const m = e.map, st = m.stock[item], ask = Math.max(m.keep[item] || 0, m.missing && m.missing[item] ? st + m.missing[item] : 0);
+      return [Math.max(0, Math.ceil(ask - st - coming)), Math.max(0, sim.hubCap(m) - st - coming)];
+    }
     const s = this.slot(e, item);
     if (!s || s.mode === 'supply') return [0, 0];
     const r = Math.max(0, this.slotCap(e) - s.n - coming - (e.transit[item] || 0));
@@ -228,11 +232,36 @@ const Transport = {
   },
 
   // ---------------- drawn links ----------------
-  capacity(sim, l) { return LINKS[l.type].cap * sim.param('cap_' + l.type); },
+  capacity(sim, l) { return (LINKS[l.type].cap || 0) * TIERS[l.ea ? l.ea.tier : 1].rate * sim.param('cap_' + l.type); },
+  throughput(sim, l) { return LINKS[l.type].stream * TIERS[l.ea ? l.ea.tier : 1].rate * sim.param('cap_' + l.type); },
+
+  // steady streams: canisters or climbers leave twice a second
+  runStream(sim, l, a, b) {
+    let w = 0;
+    for (const p of l.pk) {
+      p.t += TICK;
+      if (p.t < l.time) { l.pk[w++] = p; continue; }
+      const q = this.sum(p.cargo);
+      l.moved += q; sim.count[l.type] = (sim.count[l.type] || 0) + q;
+      this.unload(sim, p.back ? a : b, p.cargo);
+    }
+    l.pk.length = w;
+    if ((sim.tickNo + l.id) % 5) return;
+    if (a.speed < 0.02) { l.why = 'No power'; return; }
+    const cap = Math.max(1, Math.floor(this.throughput(sim, l) * 0.5 * Math.min(1, a.speed)));
+    let any = false;
+    for (const back of LINKS[l.type].oneWay ? [false] : [false, true]) {
+      const cargo = {}, n = this.load(sim, back ? b : a, back ? a : b, cargo, cap);
+      if (n >= 1) { l.pk.push({ t: 0, back, cargo }); any = true; }
+    }
+    if (any) { a.busy = sim.tickNo; l.why = ''; } else if (sim.tickNo - (a.busy || 0) > 20) l.why = 'Nothing to carry';
+  },
+  sum(c) { let q = 0; for (const k in c) q += c[k]; return q; },
 
   runLink(sim, l) {
     const a = l.ea, b = l.eb;
     if (!a || !b || !a.built || !b.built) return;
+    if (LINKS[l.type].stream) { this.runStream(sim, l, a, b); return; }
     for (const v of l.veh) this.runVehicle(sim, l, v, a, b);
   },
 
@@ -251,7 +280,7 @@ const Transport = {
       return;
     }
     v.t += TICK;
-    if (L.power && here.speed < 0.05) { l.why = 'No power'; return; }
+    if (here.d.power > 0 && here.speed < 0.05) { l.why = 'No power'; return; }
     if ((sim.tickNo + l.id) % 3 && v.sum < 1) return;
     const cap = this.capacity(sim, l);
     v.sum = this.load(sim, here, there, v.cargo, cap);
@@ -266,6 +295,7 @@ const Transport = {
     }
     if (L.fuel && !sim.burnFuel(l, here)) { l.why = 'No propellant'; return; }
     l.why = '';
+    if (l.ma !== l.mb) sim.emit('depart', { link: l.id, map: here.map.id, x: here.x + here.w / 2, y: here.y + here.h / 2 });
     v.move = true; v.t = 0; v.sum = 0;
   },
 };

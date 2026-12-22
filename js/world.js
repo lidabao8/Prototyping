@@ -26,6 +26,8 @@ class GameMap {
     this.stock = {};
     for (const k of ITEM_KEYS) this.stock[k] = 0;
     this.hub = null;
+    this.keep = {};                   // goods the hub asks other sites for
+    this.missing = {};
     this.landing = { x: def.start ? def.start[0] : def.size / 2, y: def.start ? def.start[1] : def.size / 2 };
     this.dirtyBelts = true; this.dirtyNets = true;
     this.nets = [];
@@ -93,7 +95,7 @@ class GameMap {
         const i = this.ix(x, y);
         if (this.terrain[i] === T_LIQUID) continue;
         this.dep[i] = it;
-        this.rich[i] = Math.round(10 * U.clamp(rich * this.richness * (1.35 - 0.7 * d), 0.3, 20));
+        this.rich[i] = Math.round(10 * U.clamp(rich * this.richness * (this.def.poor || 1) * (1.35 - 0.7 * d), 0.3, 20));
       }
     }
   }
@@ -107,7 +109,9 @@ class GameMap {
   // why a building cannot stand here, or null when it can
   blocked(type, x, y, rot, ignoreLines) {
     const [w, h] = this.size(type, rot), d = MACHINES[type];
-    if (d.on && !d.on.includes(this.def.kind || 'surface') && !d.on.includes(this.id)) return d.onText || 'Cannot be built here';
+    if (d.on && !d.on.includes(this.def.kind) && !d.on.includes(this.id)) return d.on[0] === 'surface' ? 'Only on the ground' : 'Only in space';
+    if (d.airless && this.def.air) return 'Needs a world without air';
+    if (type === 'elevator' && !this.def.cable) return 'No cable can stand on this world';
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
       if (!this.inb(i, j)) return 'Outside the map';
       const k = this.ix(i, j);
@@ -117,7 +121,7 @@ class GameMap {
       if (this.lines[k] && !ignoreLines) return 'A line is in the way';
       if (this.inSun && this.inSun(i, j)) return 'Too close to the Sun';
     }
-    if (d.extract && !this.yieldAt(type, x, y, rot).item) return d.extract[0] === 'ice' ? 'Needs ice' : 'Needs a deposit';
+    if (d.extract && !this.yieldAt(type, x, y, rot).item) return this.def.space ? 'Nothing to dig in space' : d.extract[0] === 'ice' ? 'Needs ice' : 'Needs a deposit';
     if (d.unique && this.countOf(type) >= 1) return 'Only one per map';
     return null;
   }

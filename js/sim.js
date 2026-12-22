@@ -6,7 +6,7 @@
 class Sim {
   constructor(opts) {
     opts = opts || {};
-    this.opts = Object.assign({ seed: 1, start: 'moon', richness: 1, creative: false }, opts);
+    this.opts = Object.assign({ seed: 1, start: START_WORLD, richness: 1, creative: false }, opts);
     this.rng = U.rng(this.opts.seed);
     this.tickNo = 0;
     this.time = 0;                     // seconds of play
@@ -20,6 +20,7 @@ class Sim {
     this.total = {}; this.used = {}; this.acc = {}; this.rates = {}; this.history = [];
     for (const k of ITEM_KEYS) { this.total[k] = 0; this.used[k] = 0; this.acc[k] = [0, 0]; this.rates[k] = [0, 0]; }
     this.count = { drone: 0 };
+    this.missions = [];                // hubs on their way to new sites
     this.done = {};                    // milestones
     this.events = [];
     for (const k of Object.keys(TECHS)) if (TECHS[k].free || this.opts.creative) this.techs[k] = true;
@@ -36,6 +37,7 @@ class Sim {
   addMap(id) {
     if (this.maps[id]) return this.maps[id];
     const m = new GameMap(id, WORLDS[id], this.opts.seed, this.opts.richness);
+    m.sim = this;
     this.maps[id] = m;
     this.mapList.push(m);
     m.list = [];
@@ -45,9 +47,12 @@ class Sim {
   ent(id) { return this.index.get(id) || null; }
   emit(type, data) { if (this.events.length < 400) this.events.push(Object.assign({ type }, data)); }
 
+  nodeName(e) { return e.name || (e.type === 'hub' ? 'Hub' : `${e.d.name} ${e.no}`); }
+
   // ---------------- queries used by milestones and the interface ----------------
   made(k) { return this.total[k]; }
   rate(k) { return this.rates[k][0]; }
+  sites() { return this.mapList.filter(m => m.hub && m.hub.built).length; }
   year() { return 2031 + this.time * YEARS_PER_SEC; }
 
   // ---------------- technology ----------------
@@ -129,10 +134,11 @@ class Sim {
     return c;
   }
 
-  linkCost(type, len, vehicles) {
+  linkCost(type, len, vehicles, extra) {
     const L = LINKS[type], c = {};
     for (const k of Object.keys(L.costPer || {})) c[k] = (c[k] || 0) + Math.ceil(L.costPer[k] * len);
     for (const k of Object.keys(L.cost || {})) c[k] = (c[k] || 0) + L.cost[k];
+    for (const k of Object.keys(extra || {})) c[k] = (c[k] || 0) + extra[k];
     for (const k of Object.keys(L.vehicle || {})) c[k] = (c[k] || 0) + L.vehicle[k] * vehicles;
     return c;
   }
@@ -165,7 +171,8 @@ class Sim {
     };
     if (e.id >= this.nextId) this.nextId = e.id + 1;
     if (d.slots) { e.slots = opt.slots ? opt.slots.map(s => ({ item: s.item, mode: s.mode, n: 0 })) : []; }
-    if (d.slots || type === 'hub') { e.transit = {}; e.coming = {}; e.away = 0; e.waits = {}; }
+    if (d.fuel1 && !e.slots.length) e.slots.push({ item: d.fuel1, mode: 'request', n: 0 });
+    if (d.slots || type === 'hub') { e.no = opt.no || 1 + [...map.ents.values()].filter(o => o.type === type).reduce((n, o) => Math.max(n, o.no || 0), 0); e.name = opt.name || ''; e.transit = {}; e.coming = {}; e.away = 0; e.waits = {}; }
     const avail = this.recipesFor(type);
     if (avail.length) e.recipe = opt.recipe && avail.includes(opt.recipe) ? opt.recipe : (avail.includes(d.def) ? d.def : avail[0]);
     else if (opt.recipe && RECIPES[opt.recipe]) e.recipe = opt.recipe;
@@ -484,6 +491,7 @@ class Sim {
     if (!a || !b || a === b) return { err: 'Connect two stations' };
     if (!Transport.isNode(a) || !Transport.isNode(b)) return { err: 'Both ends must be stations' };
     if (!this.known(L.tech)) return { err: 'Not researched yet' };
+    if (type !== 'train') return this.planHop(type, L, a, b);
     if (a.map !== b.map) return { err: 'A train stays on one world' };
     const path = a.map.route(ringTiles(a), ringTiles(b), { diag: true, turn: 0.9, limit: 400000 });
     if (!path) return { err: 'No way through' };
@@ -492,13 +500,53 @@ class Sim {
     return { path, len: Math.max(1, len), time: Math.max(1.5, len / (L.speed * this.param('trainSpeed'))) };
   }
 
+  // links that leave the map
+  planHop(type, L, a, b) {
+    if (L.from && !L.from.includes(a.type)) return { err: `Starts at a ${MACHINES[L.from[0]].name.toLowerCase()}` };
+    if (L.to && !L.to.includes(b.type)) return { err: `Ends at a ${MACHINES[L.to[0]].name.toLowerCase()}` };
+    if (a.map === b.map) return { err: 'Choose a station on another world or in orbit' };
+    const A = a.map.def, B = b.map.def, same = A.body === B.body;
+    const hop = this.hop(A.body, B.body), out = { len: 1, time: (L.base + hop * (L.slow || 1)) / this.param('speed_' + type) };
+    if (type === 'elevator') {
+      if (!same || B.kind !== 'orbit') return { err: `The cable ends in ${A.name} orbit` };
+      if (!A.cable) return { err: 'No cable can stand on this world' };
+      if (A.cableTech && !this.known(A.cableTech)) return { err: `Needs ${TECHS[A.cableTech].name.toLowerCase()}` };
+      if ([...this.links.values()].some(l => l.type === 'elevator' && l.a === a.id)) return { err: 'This base already holds a cable' };
+      out.extra = { composites: A.cable };
+    }
+    if (L.to && type === 'driver' && B.kind === 'surface') return { err: 'Ends at a catcher in space' };
+    if (type === 'tug' && (A.kind === 'surface' || B.kind === 'surface')) return { err: 'Tugs stay in space' };
+    if (L.fuel) {
+      const land = B.kind === 'surface' ? B.fuel * (B.air ? 0.5 : 1) : 1;
+      out.fuel = type === 'tug' ? Math.ceil(2 + hop * 0.4) : Math.ceil((A.fuel + land + (same ? 0 : 3 + hop * 0.6)) * this.param('fuel'));
+    }
+    return out;
+  }
+
+  // travel seconds between two bodies
+  hop(p, q) {
+    if (p === q) return 0;
+    const at = (k) => k === 'sun' ? 0.1 : BODIES[k].parent ? BODIES[BODIES[k].parent].a : BODIES[k].a;
+    return Math.max(1.5, 10 * Math.sqrt(Math.abs(at(p) - at(q))));
+  }
+
+  // propellant for a round trip is loaded where the route starts
+  burnFuel(l, here) {
+    if (here !== l.ea || !l.fuel) return true;
+    const need = Math.ceil(l.fuel * Math.pow(TIERS[here.tier].rate, 0.8)), s = Transport.slot(here, 'propellant');
+    if (this.opts.creative) return true;
+    if (!s || s.n < need) return false;
+    s.n -= need; this.tally('propellant', 0, need * here.mult);
+    return true;
+  }
+
   addLink(type, aId, bId, opt) {
     opt = opt || {};
     const a = this.ent(aId), b = this.ent(bId);
-    const p = opt.path ? { path: opt.path, len: opt.len, time: opt.time } : this.planLink(type, a, b);
+    const p = opt.time ? opt : this.planLink(type, a, b);
     if (p.err) return p;
     const l = { id: opt.id || this.nextId++, type, a: aId, b: bId, ma: a.map.id, mb: b.map.id, path: p.path || null, len: p.len, time: p.time,
-      veh: [], n: opt.n || 1, prio: opt.prio || 0, built: false, paid: {}, moved: 0, flow: 0, why: '', ea: a, eb: b };
+      veh: [], pk: [], fuel: p.fuel || 0, extra: p.extra || null, n: opt.n || 1, prio: opt.prio || 0, built: false, paid: {}, moved: 0, flow: 0, why: '', ea: a, eb: b };
     if (l.id >= this.nextId) this.nextId = l.id + 1;
     if (l.path && l.ma === l.mb) for (const [x, y] of l.path) a.map.lines[a.map.ix(x, y)]++;
     this.links.set(l.id, l);
@@ -509,7 +557,7 @@ class Sim {
 
   finishLink(l) {
     l.built = true;
-    while (l.veh.length < l.n) l.veh.push({ at: l.veh.length % 2, move: false, t: -(l.veh.length * l.time / l.n), sum: 0, cargo: {} });
+    while (!LINKS[l.type].stream && l.veh.length < l.n) l.veh.push({ at: l.veh.length % 2, move: false, t: -(l.veh.length * l.time / l.n), sum: 0, cargo: {} });
     this.dirtyLinks = true;
     this.emit('link', { link: l.id });
   }
@@ -550,6 +598,8 @@ class Sim {
     if (!l) return false;
     const map = this.maps[l.ma];
     for (const v of l.veh) this.scrapVehicle(l, v);
+    for (const p of l.pk) this.scrapVehicle(l, { move: true, at: p.back ? 1 : 0, cargo: p.cargo });
+    l.pk = [];
     for (const k of Object.keys(l.paid)) map.stock[k] += l.paid[k];
     if (l.path && l.ma === l.mb) for (const [x, y] of l.path) map.lines[map.ix(x, y)]--;
     this.links.delete(id);
@@ -672,7 +722,7 @@ class Sim {
     if (e.d.extract) this.runMine(e, speed);
     else if (e.r) this.runRecipe(e, speed);
     else if (d.lab) this.runLab(e, speed);
-    else if (e.slots || e.type === 'hub') { e.draw = e.fullDraw; e.active = true; e.st = speed < 0.1 && d.power > 0 ? 'nopower' : 'run'; }
+    else if (e.slots || e.type === 'hub') { e.draw = d.power > 1000 && this.tickNo - (e.busy || -99) > 20 ? e.fullDraw * IDLE_POWER : e.fullDraw; e.active = true; e.st = speed < 0.1 && d.power > 0 ? 'nopower' : 'run'; }
     if (d.power > 0) {
       if (!e.slots) e.draw = e.active ? e.fullDraw : e.fullDraw * IDLE_POWER;
       if (!e.net && e.st !== 'norecipe') { e.st = 'nopower'; e.why = 'net'; } else if (e.st === 'run' && sat < 0.02) { e.st = 'nopower'; e.why = ''; }
@@ -790,7 +840,7 @@ class Sim {
       }
       const l = this.links.get(id);
       if (l) {
-        if (this.pay(map, this.linkCost(l.type, l.len, l.n), l.paid)) {
+        if (this.pay(map, this.linkCost(l.type, l.len, l.n, l.extra), l.paid)) {
           map.buildBank -= 1;
           map.queue = map.queue.filter(i => i !== id);
           this.finishLink(l);
@@ -846,6 +896,53 @@ class Sim {
     }
   }
 
+  // ---------------- new sites ----------------
+  // Which site could send a hub: one with a launch pad and the goods in stock.
+  sender() {
+    let best = null;
+    for (const m of this.mapList) {
+      if (!m.hub || !m.list.some(e => e.type === 'pad' && e.built)) continue;
+      const miss = {};
+      for (const k of Object.keys(SITE_KIT.cost)) if (m.stock[k] < SITE_KIT.cost[k]) miss[k] = SITE_KIT.cost[k] - Math.floor(m.stock[k]);
+      const short = Object.values(miss).reduce((a, b) => a + b, 0);
+      if (!best || short < best.short) best = { map: m, miss, short };
+    }
+    return best;
+  }
+
+  expedition(mapId, x, y) {
+    const m = this.addMap(mapId);
+    if (m.hub || this.missions.some(q => q.map === mapId)) return { err: 'A hub is already there or on its way' };
+    const why = m.blocked('hub', x, y, 0);
+    if (why) return { err: why };
+    let from = null, T = 1;
+    if (!this.opts.creative) {
+      from = this.sender();
+      if (!from) return { err: 'Needs a launch pad on a site you already have' };
+      if (from.short) return { err: `${from.map.def.name} is short of ${U.list(from.miss)}` };
+      for (const k of Object.keys(SITE_KIT.cost)) { from.map.stock[k] -= SITE_KIT.cost[k]; if (!SITE_KIT.stock[k]) this.tally(k, 0, SITE_KIT.cost[k]); }
+      T = 3 + this.hop(from.map.def.body, m.def.body);
+      const pad = from.map.list.find(e => e.type === 'pad');
+      this.emit('depart', { map: from.map.id, x: pad.x + 2, y: pad.y + 2 });
+    }
+    const q = { map: mapId, from: from ? from.map.id : null, x, y, t: 0, T };
+    this.missions.push(q);
+    return { mission: q };
+  }
+
+  fly() {
+    for (const q of [...this.missions]) {
+      q.t += TICK;
+      if (q.t < q.T) continue;
+      this.missions.splice(this.missions.indexOf(q), 1);
+      const e = this.land(q.map, q.x, q.y, true);
+      const m = this.maps[q.map];
+      if (e.err) continue;
+      for (const k of Object.keys(SITE_KIT.stock)) m.stock[k] += SITE_KIT.stock[k];
+      this.emit('landed', { map: q.map, x: q.x + 2.5, y: q.y + 2.5 });
+    }
+  }
+
   // ---------------- the step ----------------
   tick() {
     this.tickNo++;
@@ -858,6 +955,7 @@ class Sim {
       Belts.tick(this, m);
     }
     Transport.tick(this);
+    if (this.missions.length) this.fly();
     for (const m of this.mapList) { this.construct(m); this.trickle(m); }
     if (this.tickNo % 5 === 0) for (const m of this.mapList) Network.heatTick(this, m);
     if (this.tickNo % 10 === 0) this.second();

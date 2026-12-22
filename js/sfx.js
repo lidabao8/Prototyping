@@ -3,7 +3,7 @@
 // Synthesised sound, no audio files.
 const SFX = {
   ctx: null, master: null, noiseBuf: null, muted: false, last: {},
-  gaps: { place: 0.05, built: 0.07, line: 0.07, remove: 0.06, bad: 0.15, click: 0.03 },
+  gaps: { place: 0.05, built: 0.07, line: 0.07, remove: 0.06, bad: 0.15, click: 0.03, launch: 2.5 },
 
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -55,6 +55,7 @@ const SFX = {
       case 'click': this.tone('sine', 900, 800, 0.035, 0.05); break;
       case 'tech': this.tone('sine', 523, 523, 0.3, 0.1); this.tone('sine', 659, 659, 0.3, 0.1, 0.1); this.tone('sine', 784, 784, 0.5, 0.1, 0.2); break;
       case 'idea': this.tone('sine', 784, 784, 0.2, 0.08); this.tone('sine', 1047, 1047, 0.4, 0.08, 0.12); break;
+      case 'launch': this.noise(1.4, 0.3, 420); this.noise(0.9, 0.12, 1600, 'bandpass', 0.05); this.tone('sawtooth', 60, 110, 1.2, 0.06); break;
       case 'link': this.tone('sine', 220, 440, 0.4, 0.1); this.noise(0.3, 0.08, 1500, 'bandpass'); break;
     }
   },

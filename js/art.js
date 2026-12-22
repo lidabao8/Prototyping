@@ -177,6 +177,54 @@ const Art = {
       g.strokeStyle = U.rgba(col, 0.7); g.lineWidth = 0.06;
       for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) Art.lines(g, [[cx + x * 1.05, cy + y * 0.6, cx + x * 1.05, cy + y * 1.05, cx + x * 0.6, cy + y * 1.05]]);
     },
+    mill(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.strokeStyle = '#7f9fb0'; g.lineWidth = 0.07;
+      const a = []; for (let i = -3; i <= 3; i++) { a.push([cx + i * 0.3 - 0.35, cy - 0.85, cx + i * 0.3 + 0.35, cy + 0.85], [cx + i * 0.3 + 0.35, cy - 0.85, cx + i * 0.3 - 0.35, cy + 0.85]); }
+      g.save(); Art.circle(g, cx, cy, R * 0.68); g.fillStyle = INK.dark; g.fill(); g.clip(); Art.lines(g, a); g.restore();
+      g.strokeStyle = col; g.lineWidth = 0.08; Art.circle(g, cx, cy, R * 0.68); g.stroke();
+    },
+    pad(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.fillStyle = '#0c111d'; Art.circle(g, cx, cy, R * 0.8); g.fill();
+      g.strokeStyle = U.rgba(col, 0.8); g.lineWidth = 0.08; g.setLineDash([0.4, 0.24]); Art.circle(g, cx, cy, R * 0.8); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#dfe9ff'; Art.circle(g, cx, cy, 0.62); g.fill();
+      g.fillStyle = '#9fb0d0'; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(cx + Math.cos(a - 0.3) * 0.6, cy + Math.sin(a - 0.3) * 0.6); g.lineTo(cx + Math.cos(a) * 1.1, cy + Math.sin(a) * 1.1); g.lineTo(cx + Math.cos(a + 0.3) * 0.6, cy + Math.sin(a + 0.3) * 0.6); g.closePath(); g.fill(); }
+      g.fillStyle = '#5b6a8c'; Art.circle(g, cx, cy, 0.28); g.fill();
+    },
+    driver(g, w, h, cx, cy, R, col, tier, rot) {
+      Art.plate(g, w, h, col, tier);
+      const L = Math.max(w, h), v = h >= w;
+      g.save(); g.translate(cx, cy); if (!v) g.rotate(Math.PI / 2); if (rot === 2 || rot === 3) g.rotate(Math.PI);
+      g.fillStyle = INK.dark; g.fillRect(-0.42, -L / 2 + 0.3, 0.84, L - 0.6);
+      g.strokeStyle = '#4deaff'; g.lineWidth = 0.14;
+      for (let y = -L / 2 + 0.7; y < L / 2 - 0.3; y += 0.62) Art.lines(g, [[-0.85, y, 0.85, y]]);
+      g.strokeStyle = '#dfe9ff'; g.lineWidth = 0.08; Art.lines(g, [[-0.42, -L / 2 + 0.3, -0.42, L / 2 - 0.3], [0.42, -L / 2 + 0.3, 0.42, L / 2 - 0.3]]);
+      g.fillStyle = col; g.beginPath(); g.moveTo(0, -L / 2 + 0.25); g.lineTo(-0.3, -L / 2 + 0.75); g.lineTo(0.3, -L / 2 + 0.75); g.closePath(); g.fill();
+      g.restore();
+    },
+    catcher(g, w, h, cx, cy, R, col, tier) {
+      g.strokeStyle = '#51618a'; g.lineWidth = 0.16; Art.lines(g, [[0.3, 0.3, w - 0.3, h - 0.3], [w - 0.3, 0.3, 0.3, h - 0.3]]);
+      g.fillStyle = INK.plate; Art.circle(g, cx, cy, R * 0.92); g.fill(); g.strokeStyle = col; g.lineWidth = 0.1; g.stroke();
+      g.strokeStyle = U.rgba(col, 0.45); g.lineWidth = 0.05;
+      for (const q of [0.72, 0.5, 0.28]) { Art.circle(g, cx, cy, R * q); g.stroke(); }
+      const a = []; for (let i = 0; i < 8; i++) a.push([cx, cy, cx + Math.cos(i * Math.PI / 4) * R * 0.9, cy + Math.sin(i * Math.PI / 4) * R * 0.9]); Art.lines(g, a);
+      for (let i = 1; i < tier; i++) { g.fillStyle = col; Art.circle(g, w - 0.3 - (i - 1) * 0.24, 0.25, 0.08); g.fill(); }
+    },
+    elevator(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.fillStyle = INK.dark; Art.circle(g, cx, cy, R * 0.7); g.fill(); g.strokeStyle = col; g.lineWidth = 0.08; g.stroke();
+      g.strokeStyle = '#7f9fb0'; g.lineWidth = 0.1; Art.lines(g, [[0.45, 0.45, cx, cy], [w - 0.45, 0.45, cx, cy], [0.45, h - 0.45, cx, cy], [w - 0.45, h - 0.45, cx, cy]]);
+      g.fillStyle = '#ffffff'; Art.circle(g, cx, cy, 0.2); g.fill();
+      g.fillStyle = col; g.beginPath(); g.moveTo(cx - 0.3, cy - 0.45); g.lineTo(cx, cy - 0.95); g.lineTo(cx + 0.3, cy - 0.45); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(cx - 0.3, cy + 0.45); g.lineTo(cx, cy + 0.95); g.lineTo(cx + 0.3, cy + 0.45); g.closePath(); g.fill();
+    },
+    dock(g, w, h, cx, cy, R, col, tier) {
+      Art.plate(g, w, h, col, tier);
+      g.fillStyle = INK.dark; g.strokeStyle = col; g.lineWidth = 0.08;
+      Art.rr(g, cx - 0.62, 0.35, 1.24, h - 0.7, 0.3); g.fill(); g.stroke();
+      for (const y of [0.95, cy, h - 0.95]) for (const x of [-1, 1]) { g.fillStyle = '#29406b'; Art.rr(g, cx + x * 1.12 - 0.36, y - 0.26, 0.72, 0.52, 0.1); g.fill(); g.stroke(); }
+    },
   },
 
   // moving pieces, drawn on top of the cached picture while zoomed in
@@ -216,6 +264,19 @@ const Art = {
       if (!e.active) return;
       g.fillStyle = 'rgba(230,220,255,0.9)';
       for (let i = 0; i < 3; i++) { const p = (t * 0.5 + i / 3) % 1; Art.circle(g, cx - 0.25 + i * 0.25, cy + 0.7 - p * 0.9, 0.07 * (1 - p * 0.5)); g.fill(); }
+    },
+    mill(g, e, t, cx, cy, R) {
+      if (!e.active) return;
+      g.strokeStyle = '#cfe6f2'; g.lineWidth = 0.09; g.beginPath(); g.arc(cx, cy, R * 0.68, t * 2, t * 2 + 1.1); g.stroke();
+    },
+    driver(g, e, t, cx, cy) {
+      const L = Math.max(e.w, e.h), v = e.h >= e.w, run = e.map && e.map.sim && e.map.sim.tickNo - (e.busy || -99) < 12;
+      if (!run) return;
+      const p = (t * 1.8) % 1, y = L / 2 - 0.5 - (L - 1) * p * p;
+      g.save(); g.translate(cx, cy); if (!v) g.rotate(Math.PI / 2); if (e.rot === 2 || e.rot === 3) g.rotate(Math.PI);
+      g.fillStyle = '#ffffff'; Art.rr(g, -0.24, y - 0.35, 0.48, 0.7, 0.2); g.fill();
+      g.fillStyle = `rgba(77,234,255,${0.6 * (1 - p)})`; g.fillRect(-0.85, y - 0.1, 1.7, 0.2);
+      g.restore();
     },
     fission(g, e, t, cx, cy, R) {
       if (e.out <= 0) return;

@@ -13,6 +13,7 @@ const Blueprint = {
     if (e.slots && e.slots.length) o.slots = e.slots.map(s => ({ item: s.item, mode: s.mode }));
     if (e.data) o.data = Object.assign({}, e.data);
     if (!e.on) o.on = false;
+    if (e.name) o.name = e.name;
     return o;
   },
 
@@ -128,7 +129,7 @@ const Blueprint = {
     const ids = {}, made = [];
     for (const e of bp.ents) {
       if (map.blocked(e.type, x + e.x, y + e.y, e.rot || 0)) continue;
-      const r = sim.place(map.id, e.type, x + e.x, y + e.y, e.rot || 0, Object.assign({}, e, { id: 0, tier: Math.min(e.tier || 1, sim.opts.creative ? 3 : sim.tierMax) }));
+      const r = sim.place(map.id, e.type, x + e.x, y + e.y, e.rot || 0, Object.assign({}, e, { id: 0, name: '', tier: Math.min(e.tier || 1, sim.opts.creative ? 3 : sim.tierMax) }));
       if (!r.err) { ids[e.id] = r.id; made.push(r); }
     }
     const mv = (q) => !q ? null : q.m ? { m: ids[q.m] } : Object.assign({}, q, { x: q.x + x, y: q.y + y });
@@ -145,7 +146,7 @@ const Blueprint = {
   // ---------------- undo ----------------
   snapshot(sim, map) {
     return { map: map.id, ents: [...map.ents.values()].map(e => this.ent(e)), lines: [...map.segs.values()].map(s => this.line(map, s)),
-      links: [...sim.links.values()].filter(l => l.ma === map.id).map(l => ({ id: l.id, type: l.type, a: l.a, b: l.b, n: l.n, prio: l.prio, path: l.path, len: l.len, time: l.time })) };
+      links: [...sim.links.values()].filter(l => l.ma === map.id).map(l => ({ id: l.id, type: l.type, a: l.a, b: l.b, n: l.n, prio: l.prio, path: l.path, len: l.len, time: l.time, fuel: l.fuel, extra: l.extra })) };
   },
 
   restore(sim, snap) {

@@ -4,6 +4,7 @@ const App = {
   sim: null, view: null, ui: null,
   speed: 1, paused: false, last: 0, acc: 0,
   keys: {}, undoStack: [], redoStack: [], clip: null,
+  space: null, fade: null, saveIn: 30, debug: /[?&]debug/.test(location.search),
 
   init() {
     this.canvas = $('#canvas');
@@ -16,13 +17,22 @@ const App = {
     requestAnimationFrame((t) => { this.last = t; this.loop(t); });
   },
 
-  boot() { this.start(new Sim({ seed: 1 + Math.floor(Date.now() / 1000) % 1e6 })); },
+  boot() {
+    this.spaceView = new SpaceView(this);
+    const t = Save.stored();
+    let sim = null;
+    if (t) try { sim = Save.parse(t); } catch (e) { console.error(e); this.ui.toast('The saved game could not be read, so this is a new one', 'bad'); }
+    this.start(sim || this.fresh());
+    this.ui.showTitle(!!sim);
+  },
+  fresh(opts) { return new Sim(Object.assign({ seed: 1 + Math.floor(Date.now() / 1000) % 1e6 }, opts)); },
 
   start(sim) {
     this.sim = sim;
     this.view.sim = sim;
     this.view.base.clear(); this.view.detail.clear(); this.view.cams = {}; this.view.map = null;
-    this.view.setMap(sim.mapList[0]);
+    this.space = null; this.fade = null;
+    this.view.setMap(sim.mapList.find(m => m.hub) || sim.mapList[0]);
     this.undoStack = []; this.redoStack = [];
     this.acc = 0;
     this.setTool(null);
@@ -54,12 +64,76 @@ const App = {
     this.view.ts += this.view.dtSim;
     this.moveCamera(dt);
     this.drain();
+    this.autosave(dt);
     this.drawView(dt);
     this.updateTip();
     this.ui.frame(dt);
   },
   running() { return !this.paused && !(this.ui.screen === 'title'); },
-  drawView(dt) { this.view.draw(dt, this.paused ? 0 : this.acc / TICK); },
+  drawView(dt) {
+    const a = this.running() ? U.clamp(this.acc / TICK, 0, 1) : 0;
+    if (this.space) this.space.draw(dt, a); else this.view.draw(dt, a);
+    this.drawFade(dt);
+  },
+
+  // ---------------- moving between scales ----------------
+  // the old picture swells or shrinks away over the new one
+  startFade(zoomIn) {
+    const c = Art.canvas(this.canvas.width, this.canvas.height);
+    c.getContext('2d').drawImage(this.canvas, 0, 0);
+    this.fade = { c, t: 0, zoomIn, x: this.view.mouse.x || this.view.cw / 2, y: this.view.mouse.y || this.view.ch / 2 };
+  },
+  drawFade(dt) {
+    const f = this.fade;
+    if (!f) return;
+    f.t += dt / 0.38;
+    if (f.t >= 1) { this.fade = null; return; }
+    const g = this.view.ctx, k = f.zoomIn ? 1 + f.t * 1.6 : 1 - f.t * 0.6, w = this.view.cw, h = this.view.ch;
+    g.setTransform(this.view.dpr, 0, 0, this.view.dpr, 0, 0);
+    g.globalAlpha = 1 - U.smooth(f.t);
+    g.drawImage(f.c, f.x - f.x * k, f.y - f.y * k, w * k, h * k);
+    g.globalAlpha = 1;
+  },
+
+  toSpace(body) {
+    if (this.space) return;
+    this.startFade(false);
+    this.keepTool();
+    this.space = this.spaceView;
+    this.space.from(this.map);
+    if (body) this.space.look(body);
+    this.ui.setTip(null); this.ui.timer = 0;
+  },
+  keepTool() { if (!(this.view.tool && this.view.tool.kind === 'link')) this.setTool(null); this.drag = null; this.canvas.style.cursor = ''; },
+
+  // open a map: from space, or straight from another map
+  enter(id) {
+    const m = this.sim.addMap(id);
+    if (!this.space && m === this.map) return;
+    this.startFade(!!this.space);
+    this.keepTool();
+    const was = this.space;
+    this.space = null;
+    this.view.setMap(m);
+    const cam = this.view.cam, seen = !!this.view.cams[id];
+    if (!m.hub) cam.z = Math.max(cam.z > 12 ? 5 : cam.z, 3.4);
+    else if (cam.z < 5 || (was && !seen)) { cam.z = 14; if (seen && !was) { cam.x = m.hub.x + 2.5; cam.y = m.hub.y + 2.5; } }
+    if (!m.hub && !this.sim.missions.some(q => q.map === id)) this.setTool({ kind: 'land' });
+    this.ui.timer = 0;
+  },
+  nextSite() {
+    const L = this.sim.mapList.filter(m => m.hub);
+    if (L.length) this.enter(L[(L.indexOf(this.map) + 1) % L.length].id);
+  },
+
+  autosave(dt) {
+    if (this.ui.screen === 'title') return;
+    this.saveIn -= dt;
+    if (this.saveIn > 0) return;
+    this.saveIn = 30;
+    const why = Save.store(this.sim);
+    if (why && !this.saveWarned) { this.saveWarned = true; this.ui.toast(why, 'bad'); }
+  },
 
   drain() {
     const ev = this.sim.events;
@@ -72,6 +146,10 @@ const App = {
     if (e.type === 'built' && here) { this.view.addFx('built', e.x, e.y); SFX.play('built'); } else if (e.type === 'line' && here) SFX.play('line');
     else if (e.type === 'removed' && here) this.view.addFx('gone', e.x, e.y);
     else if (e.type === 'link') SFX.play('link');
+    else if (e.type === 'depart') { if (here && !this.space) this.view.addFx('launch', e.x, e.y, { T: 1.6 }); if (here) SFX.play('launch'); } else if (e.type === 'landed') {
+      this.ui.toast(`The hub has landed: ${WORLDS[e.map].name}`, 'big'); SFX.play('tech');
+      if (here && !this.space) { this.view.addFx('built', e.x, e.y); if (this.view.tool && this.view.tool.kind === 'land') this.setTool(null); this.view.cam.x = e.x; this.view.cam.y = e.y; this.view.cam.z = Math.max(16, this.view.cam.z); }
+    }
     else if (e.type === 'tech') { this.ui.toast(`${TECHS[e.key].name} is ready${TECHS[e.key].gives ? '. ' + TECHS[e.key].gives : ''}`, 'good'); SFX.play('tech'); } else if (e.type === 'milestone') { this.ui.toast('Done: ' + MILESTONES.find(m => m.id === e.id).name.toLowerCase(), 'good'); SFX.play('idea'); }
   },
 
@@ -82,7 +160,7 @@ const App = {
     if (k.KeyW || k.ArrowUp) dy += v; if (k.KeyS || k.ArrowDown) dy -= v;
     if (dx || dy) { this.activeView().pan(dx, dy); this.hoverChanged(true); }
   },
-  activeView() { return this.view; },
+  activeView() { return this.space || this.view; },
 
   // ---------------- tools ----------------
   setTool(t) {
@@ -107,7 +185,7 @@ const App = {
     }
     if (h.innerHTML !== s) h.innerHTML = s;
   },
-  moreHints() { return ''; },
+  moreHints(t) { return t.kind === 'land' ? '<b>Land</b> Drag to look around, click to choose a spot for the hub' : ''; },
 
   mark() {
     this.undoStack.push(Blueprint.snapshot(this.sim, this.map));
@@ -172,7 +250,7 @@ const App = {
 
   hoverChanged(force) {
     const v = this.view;
-    if (!this.map) return;
+    if (!this.map || this.space) return;
     const t = this.tileUnder(), key = t.x + ',' + t.y + ',' + (this.drag ? this.drag.kind : '') + this.map.version;
     if (!force && key === this.lastTile) return;
     this.lastTile = key;
@@ -185,7 +263,11 @@ const App = {
     v.preview = null;
     if (d && d.kind === 'line') { this.previewLine(d.from, this.endUnder(t)); return; }
     if (!tool) return;
-    if (tool.kind === 'build') {
+    if (tool.kind === 'land') {
+      if (!v.mouse.inside) return;
+      const x = Math.floor(t.wx - 2), y = Math.floor(t.wy - 2);
+      v.preview = { items: [{ type: 'hub', x, y, rot: 0, tier: 1, bad: this.map.blocked('hub', x, y, 0) }] };
+    } else if (tool.kind === 'build') {
       if (!v.mouse.inside) return;
       const items = this.buildSpots(tool, { x: t.wx, y: t.wy }).map(([x, y]) => { const bad = this.map.blocked(tool.type, x, y, tool.rot, true); return { type: tool.type, x, y, rot: tool.rot, tier: tool.tier, bad }; });
       v.preview = { items };
@@ -244,9 +326,26 @@ const App = {
     window.addEventListener('blur', () => { this.keys = {}; });
   },
 
-  zoom(x, y, f) { this.view.zoomAt(x, y, f); },
+  zoom(x, y, f) {
+    if (this.fade && this.fade.t < 0.5) return;
+    if (this.space) { this.space.zoomAt(x, y, f); return; }
+    const v = this.view, min = Math.min(v.cw / v.map.w, v.ch / v.map.h) * 0.8;
+    if (f < 1 && v.cam.z * f < Math.max(min, 0.8)) { this.toSpace(); return; }
+    v.zoomAt(x, y, f);
+  },
+
+  spaceDown(e) { this.drag = { kind: 'space', sx: this.view.mouse.x, sy: this.view.mouse.y, moved: false, button: e.button, two: e.detail === 2 }; },
+  spaceUp(d) {
+    if (d.moved || d.button !== 0) return;
+    const h = this.space.hitAt(this.view.mouse.x, this.view.mouse.y);
+    if (!h) return;
+    SFX.play('click');
+    if (h.orbit || (d.two && h.map)) { this.enter(h.map); return; }
+    this.space.sel = h.body; this.ui.timer = 0;
+  },
 
   down(e) {
+    if (this.space) { this.spaceDown(e); return; }
     const v = this.view, t = this.tileUnder(), tool = v.tool, base = { sx: v.mouse.x, sy: v.mouse.y, moved: false, t };
     if (e.button === 1 || e.button === 2) { this.drag = Object.assign(base, { kind: 'pan', button: e.button }); return; }
     if (e.button !== 0) return;
@@ -267,10 +366,25 @@ const App = {
     const ent = this.map.entAt(t.x, t.y), seg = ent ? null : Belts.segAt(this.map, t.x, t.y);
     this.drag = Object.assign(base, { kind: 'pick', ent, seg });
   },
-  moreDown() { return false; },
+  moreDown(tool, t) {
+    if (tool.kind !== 'land') return false;
+    this.drag = { kind: 'land', sx: this.view.mouse.x, sy: this.view.mouse.y, moved: false, t };
+    return true;
+  },
+  landAt(t) {
+    const r = this.sim.expedition(this.map.id, Math.floor(t.wx - 2), Math.floor(t.wy - 2));
+    if (r.err) { this.fail(r.err); return; }
+    this.setTool(null); SFX.play('launch');
+  },
 
   move() {
     const d = this.drag, v = this.view;
+    if (this.space) {
+      if (!d) { this.space.over(v.mouse.x, v.mouse.y); return; }
+      if (!d.moved && Math.hypot(v.mouse.x - d.sx, v.mouse.y - d.sy) > 5) d.moved = true;
+      if (d.moved) { this.space.pan(v.mouse.x - (d.px === undefined ? d.sx : d.px), v.mouse.y - (d.py === undefined ? d.sy : d.py)); d.px = v.mouse.x; d.py = v.mouse.y; }
+      return;
+    }
     if (!d) { this.hoverChanged(); return; }
     const dx = v.mouse.x - d.sx, dy = v.mouse.y - d.sy;
     if (!d.moved && Math.hypot(dx, dy) > 5) {
@@ -279,7 +393,7 @@ const App = {
         if (d.ent && this.sim.outMask(d.ent)) { d.kind = 'line'; d.from = { m: d.ent.id }; } else if (d.seg) { d.kind = 'line'; d.from = { x: d.t.x, y: d.t.y }; } else d.kind = 'pan';
       }
     }
-    if (d.kind === 'pan' && d.moved) { v.pan(v.mouse.x - (d.px === undefined ? d.sx : d.px), v.mouse.y - (d.py === undefined ? d.sy : d.py)); d.px = v.mouse.x; d.py = v.mouse.y; this.canvas.style.cursor = 'grabbing'; }
+    if ((d.kind === 'pan' || d.kind === 'land') && d.moved) { v.pan(v.mouse.x - (d.px === undefined ? d.sx : d.px), v.mouse.y - (d.py === undefined ? d.sy : d.py)); d.px = v.mouse.x; d.py = v.mouse.y; this.canvas.style.cursor = 'grabbing'; }
     if (d.kind === 'box') this.setBox(this.tileUnder());
     this.hoverChanged();
   },
@@ -292,6 +406,8 @@ const App = {
   up() {
     const d = this.drag, v = this.view, t = this.tileUnder(), tool = v.tool;
     this.canvas.style.cursor = '';
+    if (d.kind === 'space') { this.drag = null; if (this.space) this.spaceUp(d); return; }
+    if (d.kind === 'land') { this.drag = null; if (!d.moved) this.landAt(t); return; }
     if (d.kind === 'row') { const spots = this.buildSpots(tool, { x: t.wx, y: t.wy }); this.drag = null; this.placeAll(tool, spots); this.hoverChanged(true); return; }
     this.drag = null;
     if (d.kind === 'pan') { if (!d.moved && d.button === 2) { if (tool) this.setTool(null); else this.deselect(); } return; }
@@ -362,7 +478,7 @@ const App = {
     if (!a || !b) { this.fail('Click a station'); return; }
     const p = this.sim.planLink(tool.type, a, b);
     if (p.err) { this.fail(p.err); return; }
-    if (this.sim.opts.creative !== true) this.mark();
+    this.mark();
     this.sim.addLink(tool.type, a.id, b.id, Object.assign({}, p));
     SFX.play('place');
     this.setTool(null);
@@ -371,12 +487,13 @@ const App = {
   // ---------------- cursor text ----------------
   updateTip() {
     const v = this.view, ui = this.ui, tool = v.tool, pv = v.preview;
-    if (!v.mouse.inside || ui.screen || (this.drag && this.drag.kind === 'pan')) { ui.setTip(null); return; }
+    if (this.space || !v.mouse.inside || ui.screen || (this.drag && this.drag.kind === 'pan')) { ui.setTip(null); return; }
     const X = v.mouse.x, Y = v.mouse.y;
     let h = null;
     if (pv && pv.plan) {
       h = pv.err ? `<div class="bad">${pv.err}</div>` : pv.path ? this.lineTip(pv) : null;
     } else if (tool && tool.kind === 'link' && pv) h = pv.err ? `<div class="bad">${pv.err}</div>` : pv.len ? `<b>${LINKS[tool.type].name} line</b><div>${ui.cost(this.sim.linkCost(tool.type, pv.len, 1), this.map.stock)}</div>` : null;
+    else if (tool && tool.kind === 'land' && pv) h = pv.items[0].bad ? `<div class="bad">${pv.items[0].bad}</div>` : this.groundTip() || '<div>Land here</div>';
     else if (tool && tool.kind === 'build' && pv && pv.items.length) {
       const i = pv.items[0];
       h = ui.buildTip(tool.type, i.x, i.y, i.rot, i.bad) + (pv.items.length > 1 ? `<div>${pv.items.length} in a row</div>` : '');
@@ -410,9 +527,10 @@ const App = {
       if (e.code === 'KeyZ') { e.preventDefault(); this.undo(e.shiftKey); } else if (e.code === 'KeyY') { e.preventDefault(); this.undo(true); } else if (e.code === 'KeyC') { this.copySelection(); } else if (e.code === 'KeyV') { this.pasteClip(); }
       return;
     }
+    if (this.space && !/Space|KeyT|KeyG|KeyM|Tab|F1|Arrow|Key[WASD]/.test(e.code)) return;
     if (e.repeat && !/Arrow|Key[WASD]/.test(e.code)) return;
     this.keys[e.code] = true;
-    if (/Arrow|Space|Digit/.test(e.code)) e.preventDefault();
+    if (/Arrow|Space|Digit|Tab/.test(e.code)) e.preventDefault();
     switch (e.code) {
       case 'Space': this.togglePause(); break;
       case 'KeyB': this.toggleTool('line'); break;
@@ -430,6 +548,8 @@ const App = {
       case 'KeyP': this.toggleOverlay('power'); break;
       case 'KeyO': this.toggleOverlay('range'); break;
       case 'KeyH': this.toggleOverlay('heat'); break;
+      case 'KeyM': if (this.space) this.enter(this.map.id); else this.toSpace('sun'); break;
+      case 'Tab': this.nextSite(); break;
       case 'Home': this.goHome(); break;
       case 'F1': e.preventDefault(); ui.showMenu(); break;
       default: {
@@ -481,13 +601,46 @@ const App = {
 
   goto(e) {
     if (!e) return;
-    if (e.map !== this.map) this.view.setMap(e.map);
+    if (e.map !== this.map || this.space) this.enter(e.map.id);
     this.view.cam.x = e.x + e.w / 2; this.view.cam.y = e.y + e.h / 2;
     this.view.cam.z = Math.max(this.view.cam.z, 14);
     this.deselect(); this.view.sel.add(e.id);
   },
 
   onClose() { this.last = performance.now(); },
+  changed(k, v) {
+    if (k === 'site' && v) this.enter(v);
+    if (k === 'name') { const e = this.map.ents.get([...this.view.sel][0]); if (e) e.name = v.trim(); }
+    this.ui.timer = 0;
+  },
+
+  exportSave() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([Save.text(this.sim)], { type: 'application/json' }));
+    a.download = `long-burn-${Math.floor(this.sim.year())}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  },
+  importSave() {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = '.json,application/json';
+    i.addEventListener('change', () => {
+      const f = i.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => { try { this.start(Save.parse(r.result)); this.ui.close(); this.ui.toast('Loaded', 'good'); } catch (e) { this.fail(e instanceof SyntaxError ? 'That file is not a Long Burn save' : e.message); } };
+      r.readAsText(f);
+    });
+    i.click();
+  },
+  debugAct(x) {
+    const s = this.sim;
+    if (x === 'tech') for (const k of Object.keys(TECHS)) if (!s.techs[k]) s.learn(k);
+    if (x === 'fill') for (const k of ITEM_KEYS) this.map.stock[k] = s.hubCap(this.map);
+    if (x === 'free') s.opts.creative = !s.opts.creative;
+    if (x === 'skip') for (let i = 0; i < 6000; i++) s.tick();
+    this.ui.close();
+  },
   input(k, v) {
     const e = this.map.ents.get([...this.view.sel][0]);
     if (k === 'clock' && e) { this.sim.setClock(e, v / 100); this.ui.timer = 0; }
@@ -535,10 +688,25 @@ const App = {
       case 'ltier': if (seg) { this.mark(); s.upgradeSeg(m, seg, +x); } break;
       case 'lclear': if (seg) Belts.clear(m, seg); break;
       case 'mute': SFX.muted = !SFX.muted; ui.showMenu(); break;
-      case 'newmoon': ui.close(); this.start(new Sim({ seed: 1 + Math.floor(Date.now() / 1000) % 1e6 })); break;
+      case 'newgame': this.newGame(x); break;
+      case 'save': { const why = Save.store(s); $('#savenote').textContent = why || 'Saved.'; break; }
+      case 'export': this.exportSave(); break;
+      case 'import': this.importSave(); break;
+      case 'dbg': this.debugAct(x); break;
+      case 'system': if (this.space) this.space.look('sun'); else this.toSpace('sun'); break;
+      case 'enter': this.enter(x); break;
+      case 'linkto': { const t = v.tool; if (t && t.kind === 'link') this.finishLinkTool(t, s.ent(+x)); break; }
+      case 'keep': { const k = m.keep[x] || 0, d = +y * (k >= 1000 ? 500 : 100); m.keep[x] = Math.max(0, k + d); if (!m.keep[x]) delete m.keep[x]; ui.picker = null; break; }
       default: this.moreActions(a, x, y, ev);
     }
     ui.timer = 0;
+  },
+  newGame() {
+    if (Save.stored() && this.ui.screen !== 'confirm') {
+      this.ui.open('confirm', `<h2>Start a new game?</h2><p>The game saved in this browser will be replaced. Save it to a file first if you want to keep it.</p><div class="acts">${this.ui.btn('newgame', 'Start a new game', 'main')}${this.ui.btn('export', 'Save to a file')}${this.ui.btn('close', 'Cancel')}</div>`);
+      return;
+    }
+    this.start(this.fresh()); this.ui.close(); Save.store(this.sim);
   },
   moreActions() {},
 };

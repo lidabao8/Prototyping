@@ -2,7 +2,7 @@
 
 A sandbox factory builder. A nearby supernova is coming, so you build industry across the solar system until you can push the Sun out of the way. How you do it is up to you.
 
-**Status:** milestone 1 of 6 is playable: a Moon factory with belts, power, research, stations and trains.
+**Status:** milestones 1 and 2 of 6 are playable: factories on Earth, the Moon and in orbit, joined by trains, rockets, mass drivers, elevators and tugs.
 
 - [PLAN.md](PLAN.md): the approved design and technical plan
 - [CLAUDE.md](CLAUDE.md): instructions for coding sessions
