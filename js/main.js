@@ -9,17 +9,34 @@ const App = {
   init() {
     this.canvas = $('#canvas');
     try { this.view = new MapView(this.canvas, this); } catch (e) { console.error(e); this.noGraphics(); return; }
+    this.recallGfx();
     this.ui = new UI(this);
     this.spaceView = new SpaceView(this);
     window.addEventListener('resize', () => this.view.resize());
     this.view.resize();
     SFX.recall();
-    this.bindInput();
-    this.boot();
-    requestAnimationFrame((t) => { this.last = t; this.loop(t); });
+    this.load().then(() => { this.bindInput(); this.boot(); $('#loading').classList.add('done'); requestAnimationFrame((t) => { this.last = t; this.loop(t); }); }).catch((e) => { console.error(e); this.noGraphics(); });
+  },
+  // make every model and picture before the game opens, so nothing stalls later
+  async load() {
+    const L = Object.keys(MODELS), M = Object.keys(MACHINES), n = L.length + M.length, rest = () => new Promise((f) => setTimeout(f, 0)); let k = 0, t = performance.now();
+    const step = async (what) => { k++; if (performance.now() - t < 30) return; $('#loadbar').style.width = (k / n * 100).toFixed(1) + '%'; $('#loadnote').textContent = what; await rest(); t = performance.now(); };
+    for (const q of L) { const m = Models.get(q); Models.geo(m, 1); await step('Making the models'); }
+    const I = Icons.begin(this.view.stage.r); for (const q of M) { Art.models[q] = I.one(q); await step('Taking the pictures'); } I.end();
   },
 
-  noGraphics() { $('#modal').classList.remove('hidden'); $('#modal-box').innerHTML = '<h1>The Long Burn</h1><p class="lead">This browser could not start 3D graphics (WebGL 2). Try a current version of Chrome or Edge, and check that hardware acceleration is on in the browser settings.</p>'; },
+  // ---------------- graphics settings ----------------
+  GFX_KEY: 'longburn.gfx', gfx: { q: 'high', day: 0, auto: true },
+  recallGfx() { try { Object.assign(this.gfx, JSON.parse(localStorage.getItem(this.GFX_KEY)) || {}); } catch (e) { /* default */ } if (!QUALITY[this.gfx.q]) this.gfx.q = 'high'; this.useGfx(); },
+  useGfx() { Cosmos.still = !!this.gfx.day; this.view.stage.setQuality(this.gfx.q); this.view.stage.scale = 1; this.pace = { sum: 0, n: 0, wait: 6, good: 0 }; },
+  setGfx(k, v) { this.gfx[k] = v; if (k === 'q') this.gfx.auto = false; try { localStorage.setItem(this.GFX_KEY, JSON.stringify(this.gfx)); } catch (e) { /* not kept */ } this.useGfx(); },
+  // keep the picture smooth: fewer pixels first, then a lower quality unless one was chosen
+  keepPace(dt) {
+    const p = this.pace, st = this.view.stage; if (dt <= 0 || dt >= 0.1 || document.hidden) return; p.sum += dt; if (++p.n < 50) return; const a = p.sum / p.n; p.sum = p.n = 0;
+    if (a > 0.0235) { p.good = 0; if (st.scale > 0.62) { st.scale = Math.max(0.6, st.scale * 0.87); p.wait = Math.min(120, p.wait * 1.7); } else if (this.gfx.auto && this.gfx.q !== 'low') { const L = Object.keys(QUALITY); this.gfx.q = L[L.indexOf(this.gfx.q) - 1]; const w = p.wait; this.useGfx(); st.scale = 0.8; this.pace.wait = w; } } else if (a < 0.0178 && st.scale < 1 && ++p.good > p.wait) { p.good = 0; st.scale = Math.min(1, st.scale * 1.12); }
+  },
+
+  noGraphics() { $('#loading').classList.add('done'); $('#modal').classList.remove('hidden'); $('#modal-box').innerHTML = '<h1>The Long Burn</h1><p class="lead">This browser could not start 3D graphics (WebGL 2). Try a current version of Chrome or Edge, and check that hardware acceleration is on in the browser settings.</p>'; },
 
   boot() {
     const t = Save.stored();
@@ -75,6 +92,7 @@ const App = {
     this.listen(dt);
     this.updateTip();
     this.ui.frame(dt);
+    this.keepPace(dt);
   },
   running() { return this.started && !this.paused && !this.burn && this.novaT === undefined && this.ui.screen !== 'title'; },
   drawView(dt) {
@@ -786,6 +804,8 @@ const App = {
       case 'pause': this.togglePause(); break;
       case 'overlay': this.toggleOverlay(x); break;
       case 'menu': ui.showMenu(); break;
+      case 'gfx': this.setGfx('q', x); ui.showMenu(); break;
+      case 'day': this.setGfx('day', +x); ui.showMenu(); break;
       case 'close': if (ui.screen === 'new' && !this.started) { ui.showTitle(!!Save.stored()); break; } this.started = true; ui.close(); break;
       case 'tech': ui.showTech(); break;
       case 'stats': ui.showStats(); break;

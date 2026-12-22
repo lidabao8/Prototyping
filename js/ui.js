@@ -613,9 +613,9 @@ class UI {
   }
 
   helpHtml() {
-    const K = [['Drag from a building', 'Draw a belt or pipe to another building, a line, or open ground'], ['Drag the ground', 'Move the view. Right or middle drag works too'], ['Wheel', 'Zoom'], ['W A S D', 'Move the view'],
+    const K = [['Drag from a building', 'Draw a belt or pipe to another building, a line, or open ground'], ['Drag the ground', 'Move over the world. Middle drag works too'], ['Right drag', 'Turn and tilt the view'], ['Wheel', 'Zoom, from one machine out to the whole system'], ['W A S D', 'Move the view'],
       ['Click', 'Select a building, line or track'], ['Shift + drag', 'Select a group'], ['1 to 6', 'Open a tab of the build bar'], ['Q', 'Pick up the building under the cursor'], ['R', 'Rotate'], ['B', 'Belt tool'], ['X', 'Demolish'], ['C, V', 'Copy a box, paste it'], ['U', 'Upgrade'], ['N', 'Fill an area with copies'],
-      ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['P, O, H, L, K', 'Power, range, heat, traffic and trouble views'], ['T, G', 'Technology, graphs'], ['M, Tab', 'Solar system, next site'], ['Space', 'Pause. You can build while paused'], ['Home', 'Back to the hub'], ['Esc', 'Put the tool away']];
+      ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['P, O, H, L, K', 'Power, range, heat, traffic and trouble views'], ['T, G', 'Technology, graphs'], ['M, Tab', 'Solar system, next site'], ['Space', 'Pause. You can build while paused'], ['Home', 'Back to the hub'], ['F', 'Turn north up'], ['Esc', 'Put the tool away']];
     return `<h2>Controls</h2><div class="keys">${K.map(([a, b]) => `<kbd>${a}</kbd><span>${b}</span>`).join('')}</div>
       <h3>Good to know</h3><ul><li>Belts sort themselves. A branch only gets goods that something further down can use.</li><li>Join two lines to merge them, drag off a line to split it. Click a side to give it priority.</li><li>Anything in the hub can be used for building. Demolishing refunds everything. Belts and drones always leave a little in the hub, so building never stops for want of a few plates.</li><li>A machine that stands still shows a mark. Click it to see why and jump to the cause.</li></ul>`;
   }
@@ -624,6 +624,8 @@ class UI {
     this.open('menu', `<button class="x" data-act="close" title="Close (Esc)">×</button><h1>The Long Burn</h1>
       <div class="acts">${this.btn('close', 'Carry on', 'main')}${this.btn('save', 'Save now')}${this.btn('export', 'Save to a file')}${this.btn('import', 'Open a file')}${this.btn('newgame', 'New game')}</div>
       <label class="vol">Sound <input type="range" data-in="volume" min="0" max="100" step="5" value="${Math.round(SFX.volume * 100)}"></label>
+      <div class="opt"><b>Graphics</b><span class="segs">${['low', 'medium', 'high', 'ultra'].map(k => `<button class="seg ${this.app.gfx.q === k ? 'on' : ''}" data-act="gfx:${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span><span class="dim">Lower is faster.</span></div>
+      <div class="opt"><b>Daylight</b><span class="segs">${[[0, 'Day and night'], [1, 'Always day']].map(([v, n]) => `<button class="seg ${this.app.gfx.day === v ? 'on' : ''}" data-act="day:${v}">${n}</button>`).join('')}</span></div>
       <p class="dim" id="savenote">Saved in this browser every 30 seconds. Nothing happens while the game is closed.</p>${this.debugHtml()}${this.helpHtml()}`);
   }
   debugHtml() {

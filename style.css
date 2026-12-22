@@ -30,7 +30,8 @@ h3 small { font-weight: 400; float: right; }
 kbd { font: inherit; font-size: 11px; color: var(--dim); }
 
 #stage { position: fixed; inset: 0; }
-#canvas { position: absolute; inset: 0; display: block; outline: none; touch-action: none; }
+#world, #canvas { position: absolute; inset: 0; display: block; }
+#canvas { outline: none; touch-action: none; }
 .panel { position: absolute; background: rgba(17, 24, 39, 0.94); border: 1px solid var(--line); }
 
 /* top bar */
@@ -219,3 +220,10 @@ select, input[type="text"] { background: var(--panel2); border: 1px solid var(--
 #top .btn, #top .seg { padding-left: 7px; padding-right: 7px; }
 #top select { width: 124px; }
 #top .date { font-size: 13px; }
+
+/* while the pictures are made */
+#loading { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 0 12vw; background: radial-gradient(120% 90% at 85% 110%, #5a2c10 0%, #1a1420 38%, #070a12 75%); transition: opacity 0.6s; }
+#loading.done { opacity: 0; pointer-events: none; }
+#loading p { color: var(--dim); }
+#loading .bar { width: min(420px, 70vw); height: 4px; margin: 0; }
+#loadbar { display: block; height: 100%; width: 0; background: var(--sun); }

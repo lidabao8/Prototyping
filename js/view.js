@@ -8,6 +8,8 @@
 // direction is carried along as the camera moves, so the poles are nothing special.
 
 const ST_COLOR = { run: INK.good, noinput: INK.warn, blocked: INK.blue, nopower: INK.bad, wait: '#8a97b0', off: '#5b6780', idle: '#8a97b0', norecipe: INK.warn, worn: INK.warn };
+const FONT = '"DIN Alternate", Bahnschrift, "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif';
+const LINE_EDGE = [null, '#667aa6', '#8fc7ff', '#e0b8ff'];
 const FOV = 42, D_MIN = 5.5, P_MAX = 1.36;
 const rgba = (hex, a, k) => { const c = lin(hex); k = k || 1; return [c.r * k, c.g * k, c.b * k, a]; };
 

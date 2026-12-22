@@ -441,8 +441,10 @@ const Art = {
 
   // ---------------- icons for the interface ----------------
   icons: new Map(),
+  models: {}, // pictures of the 3D models, once they exist
   icon(kind, key, size) {
     size = size || 40;
+    if (kind === 'machine' && this.models[key]) return this.models[key];
     const id = kind + key + size;
     let url = this.icons.get(id);
     if (url) return url;
