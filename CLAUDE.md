@@ -12,6 +12,13 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 - Graphics pass: done. A camera on springs, a settings page with 28 choices, small craters, hill shadows, traced shadows, bounced light, reflections, light shafts, TAA.
 - Milestone 7 (round worlds in 3D): done. The grid on a ball, 3D models for everything, ground, sky, light, free camera. See `PLAN.md` section 14.
 
+### New direction, being tested
+The owner found the game too much like other factory games. The approved idea: few resources (metal, energy, volatiles, fuel; heat as a limit), megastructures drawn at the scale of planets instead of single buildings, and whole planets taken apart. No belts, recipes or labs. `mercury.html` is the first test of it, separate from the full game: metal, power and heat on Mercury only. It passes if growth is satisfying and the player has to think about where to build and when to switch from mirrors to the engine. Do not rework the full game before the owner has judged it.
+- Files are in `js/mercury/`; `CONTRACT.md` there says how they fit together. `rules.js` runs without a browser and holds all numbers. It uses its own style sheet, not `style.css`.
+- `test/mercury.test.js` includes `test/mercury-bot.js`, which plays a whole game (engine near day 920, Mercury gone near day 1070). Run it after any balance change.
+- One second is one day there, and `MIRROR_POWER` is a balance number: real mirrors would pay for themselves within hours.
+- Raise the `?v=` numbers in `mercury.html` when its scripts change.
+
 ### Known rough spots
 - The 3D picture was only checked in a software renderer, never in a real browser with a graphics card. Frame rate, loading time and sound there are unknown.
 - Traced shadows, reflections and bounced light only know what was on the screen. Browsers give no access to the ray tracing hardware of graphics cards.
