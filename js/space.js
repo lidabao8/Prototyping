@@ -36,7 +36,9 @@ class SpaceView {
     this.cam.focus = b; this.cam.x = c.x - p.x; this.cam.y = c.y - p.y;
   }
 
-  minScale() { return this.size() / (80 * PHYS.AU); }
+  minScale() { return this.size() / (150 * PHYS.PC); }
+  // 0 among the planets, 1 among the stars
+  starry() { return U.clamp((Math.log10(this.size() / this.cam.s / PHYS.AU) - 2.3) / 1.4, 0, 1); }
 
   zoomAt(sx, sy, f) {
     const c = this.cam;
@@ -56,7 +58,7 @@ class SpaceView {
       if (orbit < this.size() * 0.42) this.refocus(B.parent || 'sun');
     }
     const p = this.toSpace(sx, sy);
-    c.s = Math.max(this.minScale(), c.s * f);
+    c.s = Math.max(this.minScale(), c.s * f); this.goal = null;
     const q = this.toSpace(sx, sy);
     c.x += p.x - q.x; c.y += p.y - q.y;
     // drift the focus towards the middle while closing in
@@ -75,25 +77,33 @@ class SpaceView {
   }
   look(b) {
     const B = BODIES[b];
-    this.sel = b; this.refocus(b);
+    this.sel = b; this.refocus(b); this.goal = null;
     this.cam.x = this.cam.y = 0;
     this.cam.s = b === 'sun' ? this.size() / (3.4 * PHYS.AU) : this.size() * 0.12 / (B.r * 1000);
   }
 
   // ---------------- drawing ----------------
   draw(dt, alpha) {
-    const v = this.v, g = v.ctx, s = this.cam.s;
+    const v = this.v, g = v.ctx;
+    // glide towards a chosen scale
+    if (this.goal) {
+      const c = this.cam, k = 1 - Math.exp(-dt * 3.2);
+      c.s = Math.exp(U.lerp(Math.log(c.s), Math.log(this.goal.s), k)); c.x = U.lerp(c.x, this.goal.x, k); c.y = U.lerp(c.y, this.goal.y, k);
+      if (Math.abs(Math.log(c.s / this.goal.s)) < 0.004) this.goal = null;
+    }
     v.t += dt; v.alphaT = alpha * TICK;
     this.c0 = this.centre();
     g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); g.globalAlpha = 1;
     g.fillStyle = '#05070c'; g.fillRect(0, 0, v.cw, v.ch);
     this.stars(g);
     this.hits = [];
+    const far = this.starry();
+    if (far > 0) this.drawGalaxy(g, far);
     this.drawOrbits(g);
+    if (far < 1) this.drawSwarm(g);
     this.drawSun(g);
     this.drawExtras(g);
-    for (const b of Object.keys(BODIES)) if (b !== 'sun') this.drawBody(g, b);
-    this.drawRoutes(g);
+    if (far < 0.6) { for (const b of Object.keys(BODIES)) if (b !== 'sun') this.drawBody(g, b); this.drawRoutes(g); }
     this.drawMissions(g);
     this.drawScale(g);
     this.c0 = null;
@@ -149,7 +159,94 @@ class SpaceView {
     }
   }
 
-  drawExtras() {}
+  // ---------------- swarm, jets, and the stars beyond ----------------
+  drawSwarm(g) {
+    const st = this.sim.star, r = 0.4 * PHYS.AU * this.cam.s;
+    if (st.swarm < 1 || r < 6 || r > 4000) return;
+    const p = this.toScreen({ x: 0, y: 0 }), f = U.clamp((Math.log10(st.swarm / STAR.FULL) + 6) / 6, 0.05, 1), n = Math.round(60 + 900 * f * f);
+    for (let i = 0; i < n; i++) {
+      const q = r * (0.93 + 0.14 * U.hash2(i, 2, 8)), a = U.hash2(i, 1, 8) * 6.283 + this.v.ts * 0.25 * (0.8 + 0.4 * U.hash2(i, 3, 8));
+      g.fillStyle = `rgba(255,238,190,${0.25 + 0.5 * U.hash2(i, 4, 8)})`;
+      g.fillRect(p.x + Math.cos(a) * q, p.y + Math.sin(a) * q, 1.5, 1.5);
+    }
+  }
+
+  drawExtras(g) {
+    // jets are drawn at a readable size at any distance
+    const st = this.sim.star, b = this.app.burn, on = st.jets > 0 || (b && b.plan && b.plan.flow > 0);
+    if (!on) return;
+    const F = b && b.plan ? b.plan.force : st.push, p = this.toScreen({ x: 0, y: 0 });
+    if (Math.hypot(F[0], F[1]) < 1) return;
+    const a = Math.atan2(F[1], -F[0]), R = Math.max(5, this.radius('sun') * this.cam.s), len = Math.max(46, R * 5) * (0.94 + 0.06 * Math.sin(this.v.t * 11));
+    g.save(); g.translate(p.x, p.y); g.rotate(a);
+    const gr = g.createLinearGradient(0, 0, len, 0);
+    gr.addColorStop(0, 'rgba(255,240,210,0.95)'); gr.addColorStop(0.3, 'rgba(255,170,90,0.5)'); gr.addColorStop(1, 'rgba(255,120,50,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(R * 0.6, -1.4); g.lineTo(len, -len * 0.09); g.lineTo(len, len * 0.09); g.lineTo(R * 0.6, 1.4); g.closePath(); g.fill();
+    g.restore();
+  }
+
+  // a point fixed among the stars, [east, north] in metres from where the Sun began
+  among(q) { const p = this.sim.star.pos; return this.toScreen({ x: q[0] - p[0], y: -(q[1] - p[1]) }); }
+
+  drawGalaxy(g, f) {
+    const st = this.sim.star, s = this.cam.s, B = st.blastPos(), b = this.among(B), pc = PHYS.PC * s;
+    g.globalAlpha = f;
+    if (isFinite(st.deadline)) {
+      const names = ['', 'Severe damage inside', 'Safe beyond', 'Untouched beyond'], cols = ['255,107,107', '255,170,90', '95,224,160', '143,199,255'];
+      [8, 20, 50].forEach((d, i) => {
+        const r = d * pc;
+        if (r < 14 || r > 40000) return;
+        if (i === 0) { g.fillStyle = 'rgba(255,80,60,0.10)'; g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.fill(); }
+        if (i === 1) { g.fillStyle = 'rgba(255,150,70,0.05)'; g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.fill(); }
+        g.strokeStyle = `rgba(${cols[i]},0.5)`; g.lineWidth = 1.2; g.setLineDash([6, 5]); g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.stroke(); g.setLineDash([]);
+        if (r > 60) { const y = b.y + r + (i === 0 ? -8 : 16); this.label(g, i === 0 ? 'Sterilised inside 8 pc' : i === 1 ? 'Safe beyond 20 pc' : 'Untouched beyond 50 pc', b.x, y, false, false); }
+      });
+    }
+    for (const [name, d, deg] of NEIGHBOURS) {
+      const a = deg * Math.PI / 180, p = this.among([Math.sin(a) * d * PHYS.PC, Math.cos(a) * d * PHYS.PC]);
+      if (p.x < -50 || p.y < -50 || p.x > this.v.cw + 50 || p.y > this.v.ch + 50) continue;
+      g.fillStyle = 'rgba(205,222,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, 1.9, 0, 7); g.fill();
+      if (d * pc > 70 || pc > 26) { g.globalAlpha = f * 0.7; this.label(g, name, p.x + 7, p.y + 4, false, false, 'left'); g.globalAlpha = f; }
+    }
+    // the way the Sun has come, and where this push would take it
+    const T = st.trail.concat([[st.pos[0] / PHYS.PC, st.pos[1] / PHYS.PC]]);
+    g.strokeStyle = 'rgba(255,190,110,0.8)'; g.lineWidth = 2; g.beginPath();
+    T.forEach((q, i) => { const p = this.among([q[0] * PHYS.PC, q[1] * PHYS.PC]); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }); g.stroke();
+    const fc = this.app.forecast();
+    if (fc && !st.nova) { const a = this.among(st.pos), q = this.among(fc); g.strokeStyle = 'rgba(255,190,110,0.45)'; g.lineWidth = 1.2; g.setLineDash([3, 5]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(q.x, q.y); g.stroke(); g.setLineDash([]); if (U.dist(a.x, a.y, q.x, q.y) > 30) { g.beginPath(); g.arc(q.x, q.y, 4, 0, 7); g.stroke(); this.label(g, 'At the deadline', q.x + 9, q.y + 4, false, false, 'left'); } }
+    if (st.moved() * s > 12) { const o = this.among([0, 0]); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1; g.beginPath(); g.arc(o.x, o.y, 4, 0, 7); g.stroke(); this.label(g, 'Where the Sun was', o.x + 9, o.y + 4, false, false, 'left'); }
+    if (isFinite(st.deadline)) this.drawPair(g, b, st);
+    g.globalAlpha = 1;
+  }
+
+  // the two white dwarfs, circling faster as time runs out
+  drawPair(g, b, st) {
+    const n = this.app.novaT;
+    if (st.nova && n === undefined) { g.strokeStyle = 'rgba(180,200,255,0.35)'; for (const r of [10, 16, 23]) { g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.stroke(); } this.label(g, 'Remnant', b.x, b.y + 40, false, false); return; }
+    if (n === undefined || n < 1.2) {
+      const left = U.clamp(st.yearsLeft() / st.deadline, 0, 1), r = 3 + 4 * Math.pow(left, 0.25), a = this.v.t * (3 + 9 * (1 - left)) * (n === undefined ? 1 : 1 + n * 4);
+      for (const q of [0, Math.PI]) { const x = b.x + Math.cos(a + q) * r, y = b.y + Math.sin(a + q) * r, h = g.createRadialGradient(x, y, 0, x, y, 9); h.addColorStop(0, 'rgba(220,235,255,0.95)'); h.addColorStop(1, 'rgba(150,190,255,0)'); g.fillStyle = h; g.fillRect(x - 9, y - 9, 18, 18); }
+      this.label(g, 'White dwarf pair', b.x, b.y - 18, false, false);
+      return;
+    }
+    // the explosion: a flash, then a shell racing outwards
+    const t = n - 1.2, size = this.size(), fl = Math.max(0, 1 - t / 1.4);
+    g.globalAlpha = 1;
+    const R = 30 + size * 0.5 * Math.min(1, t * 1.6), h = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, R);
+    const k = Math.max(0.12, 1 - t / 5); h.addColorStop(0, `rgba(255,255,255,${k})`); h.addColorStop(0.2, `rgba(190,215,255,${0.7 * k})`); h.addColorStop(1, 'rgba(120,150,255,0)');
+    g.fillStyle = h; g.fillRect(b.x - R, b.y - R, R * 2, R * 2);
+    for (const [q, c] of [[1, '200,220,255'], [0.86, '255,190,150'], [0.7, '180,140,255']]) { const r = t * size * 0.16 * q; g.strokeStyle = `rgba(${c},${Math.max(0, 0.8 - t / 7)})`; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.stroke(); }
+    if (fl > 0) { g.fillStyle = `rgba(255,255,255,${fl * 0.9})`; g.fillRect(0, 0, this.v.cw, this.v.ch); }
+  }
+
+  // frame the Sun, the blast and the way ahead
+  showStars() {
+    const st = this.sim.star, B = st.blastPos(), f = this.app.forecast() || st.pos, pts = [st.pos, [0, 0], f].concat(isFinite(st.deadline) ? [B] : []);
+    const x = pts.map(p => p[0]), y = pts.map(p => p[1]), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
+    this.refocus('sun'); this.sel = 'sun';
+    const span = Math.max(x1 - x0, y1 - y0, 6 * PHYS.PC) * 1.8;
+    this.goal = { s: this.size() / span, x: (x0 + x1) / 2 - st.pos[0], y: -((y0 + y1) / 2 - st.pos[1]) };
+  }
 
   drawBody(g, b) {
     const B = BODIES[b], p = this.toScreen(this.pos(b)), R = this.radius(b) * this.cam.s;
@@ -277,7 +374,7 @@ class SpaceView {
     g.strokeStyle = 'rgba(148,162,189,0.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y - 4); g.stroke();
     this.label(g, `${k >= 1 ? k.toLocaleString('en-US') : +k.toPrecision(1)} ${unit[1]}`, x + w + 8, y + 2, false, false, 'left');
   }
-  scaleUnit(want) { return want < 0.05 * PHYS.AU ? [1000, 'km'] : want < 0.3 * PHYS.LY ? [PHYS.AU, 'AU'] : [PHYS.LY, 'light-years']; }
+  scaleUnit(want) { return want < 0.05 * PHYS.AU ? [1000, 'km'] : want < 0.1 * PHYS.PC ? [PHYS.AU, 'AU'] : [PHYS.PC, 'pc']; }
 
   // ---------------- mouse ----------------
   hitAt(x, y) {

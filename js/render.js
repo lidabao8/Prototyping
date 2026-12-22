@@ -8,7 +8,8 @@ const ST_COLOR = { run: INK.good, noinput: INK.warn, blocked: INK.blue, nopower:
 const MIN_Z = 2.2, MAX_Z = 64, DETAIL = 16, CH = 32;
 
 class MapView {
-  constructor(canvas) {
+  constructor(canvas, app) {
+    this.app = app;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.dpr = 1; this.cw = 800; this.ch = 600;
@@ -224,8 +225,57 @@ class MapView {
       g.fillStyle = `rgba(200,220,255,${p})`; g.fillRect((x + this.cw) % this.cw, (y + this.ch) % this.ch, p * 3.4, p * 3.4);
     }
     const m = this.map, z = this.cam.z, p = this.toScreen(0, 0);
-    if (m.backdrop) m.backdrop(g, this);
+    if (m.def.kind === 'sun') this.drawSunBack(g);
     g.strokeStyle = 'rgba(143,199,255,0.18)'; g.lineWidth = 1; g.strokeRect(p.x, p.y, m.w * z, m.h * z);
+  }
+
+  // ---------------- around the Sun ----------------
+  drawSunBack(g) {
+    const m = this.map, z = this.cam.z, c = this.toScreen(m.w / 2, m.h / 2), R = m.def.disc * z, st = this.sim.star;
+    // the planets' plane, where jets are not allowed
+    const L = m.w * z, a = STAR.BAND * Math.PI / 180;
+    g.fillStyle = 'rgba(143,199,255,0.05)';
+    for (const q of [1, -1]) { g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(c.x + q * L, c.y - Math.tan(a) * L); g.lineTo(c.x + q * L, c.y + Math.tan(a) * L); g.closePath(); g.fill(); }
+    this.app.spaceView.sunDisc(g, c.x, c.y, R, this.t);
+    // the swarm, seen edge on in many tilted rings
+    const f = st.swarm > 0 ? U.clamp((Math.log10(st.swarm / STAR.FULL) + 6) / 6, 0.04, 1) : 0, n = Math.round(420 * f);
+    for (let i = 0; i < n; i++) {
+      const tilt = (U.hash2(i, 1, 3) - 0.5) * 2.8, r = (1.35 + U.hash2(i, 2, 3) * 0.9) * R, t = U.hash2(i, 3, 3) * 6.283 + this.ts * 0.12 * (1 + U.hash2(i, 4, 3));
+      const x = Math.cos(t) * r, y = Math.sin(t) * r * 0.2;
+      if (Math.sin(t) < 0 && Math.hypot(x, y) < R) continue;
+      g.fillStyle = `rgba(255,240,200,${0.35 + 0.4 * U.hash2(i, 5, 3)})`;
+      g.fillRect(c.x + x * Math.cos(tilt) - y * Math.sin(tilt), c.y + x * Math.sin(tilt) + y * Math.cos(tilt), 1.8, 1.8);
+    }
+    g.font = `400 12px ${FONT}`; g.textAlign = 'center'; g.fillStyle = 'rgba(148,162,189,0.9)';
+    g.fillText('North pole', c.x, c.y - R - 8 - Math.min(20, R * 0.1)); g.fillText('South pole', c.x, c.y + R + 18 + Math.min(20, R * 0.1));
+    if (R > 90) { g.fillText("Planets' plane, keep jets clear", c.x + R + 130, c.y + 4); }
+    for (const e of m.ents.values()) if (e.built && e.d.jet && e.flow > 0) this.drawPlume(g, e, c);
+    this.drawPush(g, c, R);
+  }
+
+  // exhaust: always straight away from the Sun, and for a twin jet also into it
+  drawPlume(g, e, c) {
+    const p = this.toScreen(e.x + e.w / 2, e.y + e.h / 2), z = this.cam.z, a = Math.atan2(p.y - c.y, p.x - c.x);
+    const k = U.clamp(Math.log10(1 + e.flow) / 3, 0.2, 1), D = U.dist(p.x, p.y, c.x, c.y) - this.map.def.disc * z;
+    const beam = (dir, len, w) => {
+      g.save(); g.translate(p.x, p.y); g.rotate(dir);
+      const gr = g.createLinearGradient(0, 0, len, 0), fl = 0.85 + 0.15 * Math.sin(this.ts * 9 + e.id);
+      gr.addColorStop(0, `rgba(255,236,200,${0.85 * fl})`); gr.addColorStop(0.25, `rgba(255,170,90,${0.45 * fl})`); gr.addColorStop(1, 'rgba(255,120,50,0)');
+      g.fillStyle = gr; g.beginPath(); g.moveTo(0, -w * 0.35); g.lineTo(len, -w * 1.5); g.lineTo(len, w * 1.5); g.lineTo(0, w * 0.35); g.closePath(); g.fill();
+      g.restore();
+    };
+    beam(a, (24 + 70 * k) * z, 1.5 * z * k);
+    if (e.type === 'twinjet') beam(a + Math.PI, Math.max(4, D), 1.0 * z * k);
+  }
+
+  drawPush(g, c, R) {
+    const st = this.sim.star, F = st.push, f = Math.hypot(F[0], F[1]);
+    if (f < 1) return;
+    const a = Math.atan2(-F[1], F[0]), len = R * U.clamp(0.35 + (Math.log10(f / PHYS.MSUN) + 16) * 0.09, 0.3, 0.95);
+    g.save(); g.translate(c.x, c.y); g.rotate(a);
+    g.strokeStyle = '#3a1503'; g.fillStyle = '#3a1503'; g.lineWidth = Math.max(3, R * 0.05); g.beginPath(); g.moveTo(-len * 0.4, 0); g.lineTo(len * 0.8, 0); g.stroke();
+    g.beginPath(); g.moveTo(len, 0); g.lineTo(len * 0.72, -R * 0.1); g.lineTo(len * 0.72, R * 0.1); g.closePath(); g.fill();
+    g.restore();
   }
 
   drawGrid(g) {
@@ -381,7 +431,10 @@ class MapView {
         if (need) { g.fillStyle = 'rgba(140,200,255,0.8)'; g.fillRect(e.x + 0.2, e.y + e.h - 0.34, (e.w - 0.4) * have / need, 0.14); }
         continue;
       }
-      g.drawImage(c, e.x - c.pad, e.y - c.pad, e.w + c.pad * 2, e.h + c.pad * 2);
+      if (e.d.jet) {
+        const d = Star.dir(m, e);
+        g.save(); g.translate(e.x + e.w / 2, e.y + e.h / 2); g.rotate(Math.atan2(d[0], d[1])); g.drawImage(c, -e.w / 2 - c.pad, -e.h / 2 - c.pad, e.w + c.pad * 2, e.h + c.pad * 2); g.restore();
+      } else g.drawImage(c, e.x - c.pad, e.y - c.pad, e.w + c.pad * 2, e.h + c.pad * 2);
       if (z >= 9) { g.save(); g.translate(e.x, e.y); e.vt = (e.vt || 0) + this.dtSim * (e.active ? Math.max(0.1, e.speed) : 0); Art.moving(g, e, e.vt); g.restore(); }
       if (z >= 9) this.drawLabel(g, e);
       if (e.upTo) { g.strokeStyle = INK.good; g.lineWidth = 0.08; g.setLineDash([0.3, 0.2]); g.lineDashOffset = -this.t; g.strokeRect(e.x + 0.05, e.y + 0.05, e.w - 0.1, e.h - 0.1); g.setLineDash([]); }
@@ -391,7 +444,7 @@ class MapView {
   // a small product badge, plus stored amounts on stations
   drawLabel(g, e) {
     const u = this.cam.z * this.dpr, y = e.y + e.h - 0.42;
-    if (e.r && e.w > 1) {
+    if (e.r && e.w > 1 && Object.keys(e.r.out).length) {
       const k = Object.keys(e.r.out)[0], r = Math.max(3, Math.round(u * 0.2)), c = Art.itemSprite(k, r), w = c.width / u;
       g.fillStyle = 'rgba(9,13,22,0.85)'; Art.circle(g, e.x + 0.44, y, 0.31); g.fill();
       g.drawImage(c, e.x + 0.44 - w / 2, y - w / 2, w, w);
@@ -558,6 +611,7 @@ class MapView {
     if (e.st === 'noinput' && e.util < 0.25) return 'noinput';
     if (e.st === 'blocked' && e.util < 0.15) return 'blocked';
     if (e.st === 'norecipe') return 'norecipe';
+    if (e.st === 'worn') return 'worn';
     return null;
   }
 

@@ -5,8 +5,9 @@ Sandbox factory builder in plain browser JavaScript. Read `PLAN.md` before start
 ## Status
 - Milestone 1 (factory feel, Moon map): done.
 - Milestone 2 (leaving the surface): done. Earth start, orbits, rockets, mass driver, elevator, tugs, one zoom from floor to solar system, saves.
+- Milestone 3 (whole game, simple version): done. Mercury, Ceres, swarm, the Sun's map, mirror, polar jet, twin-jet engine, burn time, supernova and grades.
 
-Next: milestone 3 in `PLAN.md` section 10. Update this section as milestones land.
+Next: milestone 4 in `PLAN.md` section 10. Update this section as milestones land.
 
 ## Where things are
 | File | Holds |
@@ -19,6 +20,8 @@ Next: milestone 3 in `PLAN.md` section 10. Update this section as milestones lan
 | `js/blueprint.js` | Descriptions of buildings and lines, used by copy, undo and saves |
 | `js/sim.js` | `Sim`: the whole state and the 10-per-second step |
 | `js/save.js` | Versioned saves. A loaded game must continue step for step like the saved one |
+| `js/engine.js` | `Star`: swarm, thrust, the Sun's path, the deadline. Real SI units; `STAR.UNIT` converts factory goods |
+| `js/burn.js` | `Burn`: works out steady state on a copy of the game, then moves the Sun quickly |
 | `js/art.js`, `js/render.js` | All pictures; `MapView` draws a map |
 | `js/space.js` | `SpaceView`: planets, routes, the zoom above a single map |
 | `js/ui.js`, `js/main.js` | Panels; tools, input, frame loop |

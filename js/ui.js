@@ -18,7 +18,7 @@ class Panel {
   }
 }
 
-const CATS = [['extract', 'Extract'], ['process', 'Process'], ['make', 'Make'], ['power', 'Power'], ['transport', 'Transport'], ['support', 'Support']];
+const CATS = [['extract', 'Extract'], ['process', 'Process'], ['make', 'Make'], ['power', 'Power'], ['transport', 'Transport'], ['support', 'Support'], ['solar', 'Swarm'], ['star', 'Engines']];
 
 class UI {
   constructor(app) {
@@ -88,7 +88,7 @@ class UI {
       <span class="date">${p.live('year', this.dateText())}</span>
       <span class="segs"><button class="seg ${a.paused ? 'on' : ''}" data-act="pause" title="Pause (Space)">${a.paused ? 'Paused' : 'Pause'}</button>${sp(1, 'Normal speed')}${sp(2, 'Double speed')}${sp(4, 'Four times speed')}</span>`;
   }
-  dateText() { const y = this.sim.year(), m = Math.floor((y % 1) * 12); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m] + ' ' + Math.floor(y); }
+  dateText() { const y = this.sim.year(), m = Math.floor((y % 1) * 12); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m] + ' ' + (y < 20000 ? Math.floor(y) : Math.floor(y).toLocaleString('en-US')); }
   // jump straight to any map in use
   placeHtml() {
     const a = this.app, here = a.space ? '' : this.map.id;
@@ -96,7 +96,11 @@ class UI {
     return `<button class="btn ${a.space ? 'on' : ''}" data-act="system" title="Zoom out to the solar system (M)">Solar system</button>
       <select data-in="site" aria-label="Go to a site" title="Go to a site (Tab)">${a.space ? '<option value="" selected>Go to a site</option>' : ''}${ids.map(k => `<option value="${k}" ${k === here ? 'selected' : ''}>${WORLDS[k].name}</option>`).join('')}</select>`;
   }
-  counterHtml() { return ''; }
+  // how far the Sun has moved, always in sight
+  counterHtml(p) {
+    const st = this.sim.star, F = this.app.burn && this.app.burn.plan ? this.app.burn.plan.force : st.push, on = Math.hypot(F[0], F[1]) > 1;
+    return `<button class="counter ${on ? 'on' : ''}" data-act="star" title="The Sun, its engines and the deadline">Sun moved <b>${p.live('mv', U.dist_m(st.moved()))}</b>${on ? `<i class="arrow" style="transform:rotate(${Math.round(Math.atan2(F[0], F[1]) * 18 / Math.PI) * 10}deg)"></i>` : ''}</button>`;
+  }
   extraOverlays() { return ''; }
 
   // ---------------- goods in the hub ----------------
@@ -115,7 +119,7 @@ class UI {
 
   // ---------------- right side ----------------
   sideHtml(p) {
-    if (this.app.space) return this.bodyHtml(p, this.app.space.sel);
+    if (this.app.space) return this.app.space.sel === 'sun' ? this.starHtml(p) : this.bodyHtml(p, this.app.space.sel);
     const T = this.app.view.tool;
     if (T && T.kind === 'link' && T.type !== 'train') return this.targetsHtml(p, T);
     const v = this.app.view, ids = [...v.sel].filter(id => this.map.ents.has(id));
@@ -142,13 +146,40 @@ class UI {
     if (!ids.length) return h + `<p class="dim">${b === 'sun' ? 'The star all of this is about.' : 'Nothing to build on here.'}</p>${this.extraBody(p, b)}`;
     for (const id of ids) {
       const w = WORLDS[id], m = s.maps[id], q = s.missions.find(k => k.map === id);
-      h += `<h3>${w.kind === 'surface' ? 'Surface' : w.name}</h3><p class="dim">${w.desc}</p>${id === b ? this.worldFacts(id) : ''}
+      h += `<h3>${w.kind === 'surface' ? 'Surface' : w.kind === 'sun' ? 'Close orbit' : w.name}</h3><p class="dim">${w.desc}</p>${id === b ? this.worldFacts(id) : ''}
         ${m && m.hub ? `<div class="rates"><span class="dim">${p.live('bn' + id, m.ents.size - 1)} buildings${m.queue.length ? `, ${m.queue.length} waiting` : ''}</span></div>` : q ? '<p class="gives">A hub is on its way.</p>' : ''}
         ${this.btn('enter:' + id, m && m.hub ? 'Go there' : w.kind === 'surface' ? 'Look around and land' : 'Build here', 'full')}`;
     }
     return h + this.extraBody(p, b);
   }
-  extraBody() { return ''; }
+  extraBody(p, b) { return b === 'sun' ? '' : ''; }
+
+  // ---------------- the Sun ----------------
+  years(y) { return y >= 1e6 ? (y / 1e6).toFixed(2) + ' million years' : Math.round(y).toLocaleString('en-US') + ' years'; }
+  compass(F) { const a = (Math.atan2(F[0], F[1]) * 180 / Math.PI + 360) % 360; return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(a / 45) % 8]; }
+
+  starHtml(p) {
+    const a = this.app, s = this.sim, st = s.star, b = a.burn, plan = b && b.plan, F = plan ? plan.force : st.push, f = Math.hypot(F[0], F[1]), acc = f / st.mass;
+    const row = (n, v, c) => `<div class="good"><span class="gn">${n}</span><b ${c ? `class="${c}"` : ''}>${v}</b></div>`;
+    let h = `<h2>The Sun</h2>${row('Moved', p.live('s1', U.dist_m(st.moved())))}${row('Drifting at', p.live('s2', st.speed() < 1 ? U.sci(st.speed()) + ' m/s' : st.speed() < 1000 ? st.speed().toFixed(1) + ' m/s' : (st.speed() / 1000).toFixed(2) + ' km/s'))}
+      ${row('Push', p.live('s3', f > 1 ? U.sci(acc, 2) + ' m/s²' : 'none'))}${f > 1 ? row('Towards', this.compass(F)) : ''}`;
+    const sw = plan ? plan.swarm : st.swarm, cov = Math.min(1, sw / STAR.FULL);
+    h += `<h3>Swarm</h3>${row('Collectors', p.live('s4', U.num(sw)))}${row('Sunlight caught', p.live('s5', cov <= 0 ? 'none' : cov < 0.001 ? U.sci(cov * 100) + '%' : (cov * 100).toFixed(cov < 0.1 ? 2 : 0) + '%'))}${p.bar('s6', sw > 0 ? (Math.log10(Math.max(1e-6, cov)) + 6) / 6 : 0, 'var(--sun)')}<p class="dim">The bar counts in powers of ten.</p>`;
+    if (isFinite(st.deadline)) {
+      h += '<h3>The explosion</h3>';
+      if (st.nova) h += `${row('Went off', st.nova.gap.toFixed(1) + ' pc away')}${row('Result', st.nova.grade)}`;
+      else {
+        const fc = a.forecast(), g = fc ? st.gap(fc) : st.gap(), gr = STAR.GRADES.find(q => g < q.to);
+        h += `${row('In', p.live('s7', this.years(st.yearsLeft())))}${row('Distance now', p.live('s8', st.gap().toFixed(2) + ' pc'))}${row(f > 1 ? 'If this push lasts' : 'With no push', p.live('s9', `${g.toFixed(1)} pc, ${gr.name.toLowerCase()}`))}`;
+      }
+    }
+    if (b && !plan) h += `<p>Working out what the factories can keep up for ever.</p>${p.bar('bp', b.progress(), 'var(--sun)')}${this.btn('burnstop', 'Cancel', 'full')}`;
+    else if (plan) h += `<button class="btn burn full" data-act="burnstop">Stop burning</button><p class="dim">${p.live('bs', U.num(STAR.BURN_SPEED * a.speed))} years a second. Nothing can be built meanwhile.</p>${plan.why.map(w => `<p class="warn">${w}</p>`).join('')}`;
+    else if (f > 1) h += `<button class="btn burn full" data-act="burnstart">Start burn time</button><p class="dim">Thousands of years a second, with the factories at their steady rate. Stop whenever you like.</p>`;
+    else h += '<p class="dim">Burn time opens once something is pushing on the Sun. Land a hub in close orbit and build a mirror or an engine.</p>';
+    h += `<div class="acts">${this.btn('stars', 'Look at the stars')}${this.btn('enter:sun', s.maps.sun && s.maps.sun.hub ? 'Go to close orbit' : 'Look at close orbit')}</div>`;
+    return h;
+  }
 
   targetsHtml(p, T) {
     const s = this.sim, a = s.ent(T.from), L = LINKS[T.type];
@@ -258,7 +289,7 @@ class UI {
     if (e.type === 'hub') h += this.keepHtml(p, e);
     if (Transport.isNode(e)) h += this.nodeLinksHtml(p, e);
     if (e.slots) h += `<label class="name">Name <input type="text" data-in="name" maxlength="24" placeholder="${U.esc(e.d.name)} ${e.no}" value="${U.esc(e.name || '')}"></label>`;
-    if (e.type !== 'hub' && d.power > 0 && !e.slots && s.known('overclock')) h += this.clockHtml(p, e);
+    if (e.type !== 'hub' && d.power > 0 && !e.slots && !d.jet && s.known('overclock')) h += this.clockHtml(p, e);
     const max = s.tierMax;
     if (!d.noTier && e.tier < max && !e.upTo && e.type !== 'pylon' && e.type !== 'pylon2') {
       const c = {}, a = s.costOf(e.type, e.tier), b = s.costOf(e.type, e.tier + 1);
@@ -268,11 +299,29 @@ class UI {
     if (e !== this.map.hub) h += `<div class="acts">${d.power ? this.btn('onoff', e.on ? 'Switch off' : 'Switch on') : ''}${this.btn('clone', 'Build another', '', 'Pick up the same building (Q)')}${this.btn('remove', 'Demolish', 'danger', 'Full refund (X)')}</div>`;
     return h;
   }
-  extraEnt() { return ''; }
+  extraEnt(p, e) {
+    const d = e.d, s = this.sim, st = s.star;
+    let h = '';
+    const row = (n, v) => `<div class="good"><span class="gn">${n}</span><b>${v}</b></div>`;
+    if (d.jet) {
+      const v = Star.exhaust(s, e), F = Star.jetForce(e.flow, v) * e.mult, D = Star.dir(e.map, e);
+      h += `<h3>Jet</h3>${row('Throws', p.live('j1', `${U.num(e.flow)} of ${U.num(d.jet.flow * e.rate)} a second`))}${row('That is', p.live('j2', U.sci(e.flow * STAR.UNIT) + ' kg/s'))}${row('Pushes the Sun', this.compass([-D[0], -D[1]]))}${row('With', p.live('j3', U.sci(F / st.mass, 2) + ' m/s²'))}
+        <div class="clock"><label>Exhaust speed <b>${p.live('j4', Math.round(v / 1000).toLocaleString('en-US') + ' km/s')}</b></label><input type="range" data-in="exhaust" min="10" max="100" step="5" value="${Math.round(((e.data && e.data.v) || 1) * 100)}"><span class="dim">Push rises in step with speed, power with its square. Full draw ${p.live('j5', U.si(e.fullDraw * 1000, 'W'))}.</span></div>`;
+    }
+    if (d.mirror) {
+      const foil = e.data ? e.data.foil : 0, cap = d.mirror * TIERS[e.tier].rate, D = Star.dir(e.map, e);
+      h += `<h3>Sail</h3>${row('Foil', p.live('m1', `${U.num(foil)} of ${U.num(cap)}`))}${p.bar('m2', foil / cap, 'var(--sun)')}${row('Pulls the Sun', this.compass(D))}${row('With', p.live('m3', U.sci(Star.mirrorForce(foil) * e.mult / st.mass, 2) + ' m/s²'))}`;
+    }
+    if (d.wear) h += `<h3>Upkeep</h3>${row('Condition', p.live('w1', U.pct(e.cond)))}<p class="dim">Uses ${Object.keys(d.wear).map(k => `${U.num(d.wear[k] * TIERS[e.tier].cost * 60)} ${ITEMS[k].name.toLowerCase()}`).join(', ')} a minute from this hub.${e.lack ? ` <span class="warn">Short of ${ITEMS[e.lack].name.toLowerCase()}.</span>` : ''}</p>`;
+    if (d.beam) h += `<p class="dim">The swarm can feed receivers ${p.live('b1', U.si(st.swarm * STAR.BEAM * 1000, 'W'))} in all. This one gets ${p.live('b2', U.pct(st.beamShare))} of what it could take.</p>`;
+    if (d.swarm) h += `<p class="dim">The swarm catches ${p.live('b3', U.si(st.coverage() * PHYS.LSUN, 'W'))}. This one gets ${p.live('b4', U.pct(st.starShare))} of what it could take.</p>`;
+    if (e.r && e.r.launch) h += `<p class="dim">${p.live('l1', U.num(st.swarm))} collectors in the swarm. Each lasts ${U.num(STAR.SWARM_LIFE * s.param('swarmLife'))} years.</p>`;
+    return h;
+  }
 
   recipeHtml(k, on, rate) {
     const r = RECIPES[k], q = (o) => Object.keys(o).map(i => `${this.item(i, 16)}${U.num(o[i] / r.t * rate * 60)}`).join(' ');
-    return `<button class="recipe ${on ? 'on' : ''}" data-act="recipe:${k}" title="${U.esc(r.desc || r.name)}"><b>${r.name}</b><span>${Object.keys(r.in).length ? q(r.in) : 'nothing'} <i class="to"></i> ${q(r.out)}</span></button>`;
+    return `<button class="recipe ${on ? 'on' : ''}" data-act="recipe:${k}" title="${U.esc(r.desc || r.name)}"><b>${r.name}</b><span>${Object.keys(r.in).length ? q(r.in) : 'nothing'} <i class="to"></i> ${r.launch ? `${U.num(r.launch / r.t * rate * 60)} collectors` : q(r.out)}</span></button>`;
   }
 
   powerHtml(p, e) {
@@ -413,9 +462,10 @@ class UI {
       if (yv.item) { const r = d.rate * yv.factor * s.param('mining'); t += `<div>${this.item(yv.item, 14)}${U.perMin(r)}</div>${this.feeds(yv.item, r)}`; }
     } else if (d.def && RECIPES[d.def]) {
       const r = RECIPES[d.def], k = Object.keys(r.out)[0];
-      t += `<div>${Object.keys(r.in).map(i => this.item(i, 14) + U.num(r.in[i] / r.t * 60)).join(' ')} <i class="to"></i> ${this.item(k, 14)}${U.perMin(r.out[k] / r.t)}</div>${this.feeds(k, r.out[k] / r.t)}`;
+      t += `<div>${Object.keys(r.in).map(i => this.item(i, 14) + U.num(r.in[i] / r.t * 60)).join(' ')} <i class="to"></i> ${k ? `${this.item(k, 14)}${U.perMin(r.out[k] / r.t)}` : `${U.perMin(r.launch / r.t)} collectors`}</div>${k ? this.feeds(k, r.out[k] / r.t) : ''}`;
     } else if (d.sun) t += `<div>${U.si(-d.power * m.def.sun * 1000, 'W')} in this sunlight</div>`;
-    else if (d.power < 0) t += `<div>${U.si(-d.power * 1000, 'W')}</div>`;
+    else if (d.power < 0) t += `<div>Up to ${U.si(-d.power * 1000, 'W')}</div>`;
+    if (d.jet || d.mirror) { const e = { x, y, w, h }, D = Star.dir(m, e), k = d.mirror ? 1 : -1; t += `<div>Pushes the Sun ${this.compass([D[0] * k, D[1] * k])}</div>`; }
     if (d.power > 0 && !Network.poweredAt(m, x, y, w, h)) t += '<div class="bad">No pylon in reach</div>';
     const c = s.costOf(type, 1), miss = Object.keys(c).filter(k => m.stock[k] < c[k]);
     if (miss.length && !s.opts.creative) t += `<div class="dim">Will wait for ${miss.map(k => ITEMS[k].name.toLowerCase()).join(', ')}</div>`;
@@ -523,12 +573,20 @@ class UI {
     if (!this.app.debug) return '';
     return `<h3>Testing</h3><div class="acts">${this.btn('dbg:tech', 'Know everything')}${this.btn('dbg:fill', 'Fill this hub')}${this.btn('dbg:free', this.sim.opts.creative ? 'Building costs goods' : 'Build for free')}${this.btn('dbg:skip', 'Run 10 minutes')}${this.extraDebug()}</div>`;
   }
-  extraDebug() { return ''; }
+  extraDebug() { return `${this.btn('dbg:swarm', 'Swarm ×10')}${this.btn('dbg:nova', 'Skip to the deadline')}`; }
 
   showTitle(saved) {
     this.open('title', `<h1>The Long Burn</h1>
       <p class="lead">Two white dwarfs, four parsecs away, will merge and explode in two million years. Nothing on Earth would survive it at that range. So move the Sun.</p>
       <div class="acts">${saved ? this.btn('close', 'Continue', 'main') : ''}${this.btn('newgame', 'New game', saved ? '' : 'main')}${this.btn('import', 'Open a file')}</div>${this.helpHtml()}`);
+  }
+
+  showResult() {
+    const n = this.sim.star.nova;
+    this.open('result', `<p class="dim">The year ${n.year.toLocaleString('en-US')}</p><h1 class="${n.win ? 'gives' : 'warn'}">${n.grade}</h1><p class="lead">${STAR.GRADES.find(g => g.name === n.grade).text}</p>
+      <div class="facts"><div><b>${n.gap.toFixed(1)} pc</b><span>from the explosion</span></div><div><b>${U.dist_m(n.moved)}</b><span>the Sun has moved</span></div><div><b>${U.num(this.sim.star.launched)}</b><span>collectors launched</span></div><div><b>${U.num(this.sim.index.size)}</b><span>buildings standing</span></div></div>
+      <p class="dim">${n.win ? (n.gap < 50 ? 'Past 50 parsecs nothing at all would have reached you. That takes a stronger engine, or several.' : 'There is no better result than this.') : 'The factories are still there, and so is the Sun. A longer burn or a stronger push would do it.'}</p>
+      <div class="acts">${this.btn('close', 'Keep playing', 'main')}${this.btn('newgame', 'New game')}</div>`);
   }
 
   // ---------------- input ----------------

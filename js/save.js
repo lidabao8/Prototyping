@@ -8,7 +8,7 @@ const SAVE_VERSION = 1;
 const Save = {
   // plain fields copied both ways
   ENT: ['clock', 'recipe', 'chosen', 'built', 'paid', 'inb', 'outb', 'prog', 'active', 'draw', 'out', 'speed', 'util', 'st', 'why', 'rr', 'rrItem', 'mult', 'cooling', 'on', 'data',
-    'upTo', 'upPaid', 'transit', 'coming', 'away', 'waits', 'no', 'name', 'busy', 'cond'],
+    'upTo', 'upPaid', 'transit', 'coming', 'away', 'waits', 'no', 'name', 'busy', 'cond', 'fed', 'flow', 'lack'],
   LINK: ['id', 'type', 'a', 'b', 'ma', 'mb', 'path', 'len', 'time', 'fuel', 'extra', 'n', 'prio', 'built', 'paid', 'moved', 'why', 'veh', 'pk', 'rate', 'seen'],
   SIM: ['tickNo', 'time', 'nextId', 'techs', 'research', 'queue', 'leftovers', 'total', 'used', 'acc', 'rates', 'count', 'done', 'flights', 'missions'],
 
@@ -28,9 +28,10 @@ const Save = {
         if (e.slots) q.slots = e.slots;
         for (const k of this.ENT) {
           const v = e[k];
+          if ((k === 'cond' || k === 'fed') && v < 1) { q[k] = v; continue; }
           if (v === undefined || v === null || v === 0 || v === '' || v === false) continue;
           if (typeof v === 'object' && !Object.keys(v).length) continue;
-          if ((k === 'clock' || k === 'mult' || k === 'cooling') && v === 1) continue;
+          if ((k === 'clock' || k === 'mult' || k === 'cooling' || k === 'cond' || k === 'fed') && v === 1) continue;
           if ((k === 'built' || k === 'on') && v === true) continue;
           q[k] = v;
         }
@@ -81,10 +82,11 @@ const Save = {
     return p;
   },
 
-  unpack(o) {
+  unpack(o, like) {
     if (!o || !o.v || !o.maps) throw new Error('This is not a Long Burn save');
     if (o.v > SAVE_VERSION) throw new Error('This save is from a newer version of the game');
     const sim = new Sim(Object.assign({}, o.opts, { bare: true }));
+    if (like) sim.like = like;
     delete sim.opts.bare;
     sim.rng.s = o.rng;
     for (const k of this.SIM) if (o[k] !== undefined) sim[k] = o[k];
@@ -101,7 +103,7 @@ const Save = {
         const [bw, bh] = m.size(q.t, q.rot || 0);
         const e = { id: q.id, type: q.t, d, map: m, x: q.x, y: q.y, w: bw, h: bh, rot: q.rot || 0, tier: q.tier || 1,
           clock: 1, recipe: null, built: true, paid: {}, bt: 0, inb: {}, outb: {}, prog: 0, active: false, draw: 0, out: 0, speed: 0, util: 0, st: '', why: '',
-          ins: [], outs: [], rr: 0, rrItem: 0, mult: 1, cooling: 1, net: null, on: true };
+          ins: [], outs: [], rr: 0, rrItem: 0, mult: 1, cooling: 1, cond: 1, fed: 1, flow: 0, lack: '', net: null, on: true };
         if (d.slots) e.slots = [];
         if (d.slots || q.t === 'hub') { e.transit = {}; e.coming = {}; e.away = 0; e.waits = {}; }
         for (const k of this.ENT) if (q[k] !== undefined) e[k] = q[k];

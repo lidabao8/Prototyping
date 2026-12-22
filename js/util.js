@@ -89,7 +89,7 @@ const U = {
   num(n) {
     if (!isFinite(n)) return '0';
     const a = Math.abs(n);
-    if (a < 1000) return String(a < 10 && a % 1 > 0.05 && a % 1 < 0.95 ? n.toFixed(1) : Math.round(n));
+    if (a < 999.5) return String(a < 10 && a % 1 > 0.05 && a % 1 < 0.95 ? n.toFixed(1) : Math.round(n));
     const u = ['k', 'M', 'B', 'T', 'Q'];
     let i = -1, v = n;
     while (Math.abs(v) >= 999.5 && i < u.length - 1) { v /= 1000; i++; }

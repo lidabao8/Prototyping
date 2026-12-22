@@ -4,12 +4,13 @@ const App = {
   sim: null, view: null, ui: null,
   speed: 1, paused: false, last: 0, acc: 0,
   keys: {}, undoStack: [], redoStack: [], clip: null,
-  space: null, fade: null, saveIn: 30, debug: /[?&]debug/.test(location.search),
+  space: null, fade: null, burn: null, novaT: undefined, saveIn: 30, debug: /[?&]debug/.test(location.search),
 
   init() {
     this.canvas = $('#canvas');
-    this.view = new MapView(this.canvas);
+    this.view = new MapView(this.canvas, this);
     this.ui = new UI(this);
+    this.spaceView = new SpaceView(this);
     window.addEventListener('resize', () => this.view.resize());
     this.view.resize();
     this.bindInput();
@@ -18,7 +19,6 @@ const App = {
   },
 
   boot() {
-    this.spaceView = new SpaceView(this);
     const t = Save.stored();
     let sim = null;
     if (t) try { sim = Save.parse(t); } catch (e) { console.error(e); this.ui.toast('The saved game could not be read, so this is a new one', 'bad'); }
@@ -31,7 +31,7 @@ const App = {
     this.sim = sim;
     this.view.sim = sim;
     this.view.base.clear(); this.view.detail.clear(); this.view.cams = {}; this.view.map = null;
-    this.space = null; this.fade = null;
+    this.space = null; this.fade = null; this.burn = null; this.novaT = undefined;
     this.view.setMap(sim.mapList.find(m => m.hub) || sim.mapList[0]);
     this.undoStack = []; this.redoStack = [];
     this.acc = 0;
@@ -60,6 +60,8 @@ const App = {
         if (performance.now() - t0 > 24) { this.acc = Math.min(this.acc, TICK); break; }
       }
     }
+    if (this.burn) this.runBurn(dt);
+    if (this.novaT !== undefined) this.runNova(dt);
     this.view.dtSim = run ? dt * this.speed : 0;
     this.view.ts += this.view.dtSim;
     this.moveCamera(dt);
@@ -69,11 +71,54 @@ const App = {
     this.updateTip();
     this.ui.frame(dt);
   },
-  running() { return !this.paused && !(this.ui.screen === 'title'); },
+  running() { return !this.paused && !this.burn && this.novaT === undefined && this.ui.screen !== 'title'; },
   drawView(dt) {
     const a = this.running() ? U.clamp(this.acc / TICK, 0, 1) : 0;
     if (this.space) this.space.draw(dt, a); else this.view.draw(dt, a);
     this.drawFade(dt);
+  },
+
+  // ---------------- burn time ----------------
+  forecast() {
+    const st = this.sim.star, b = this.burn && this.burn.plan, F = b ? b.force : st.push;
+    if (st.nova || !isFinite(st.deadline)) return null;
+    return Math.hypot(F[0], F[1]) > 1 ? st.forecast(F, (b ? b.flow : st.flow) * STAR.UNIT) : st.forecast([0, 0], 0);
+  },
+  startBurn() {
+    if (this.burn) return;
+    if (!this.space) this.toSpace('sun');
+    this.burn = new Burn(this.sim);
+    this.paused = false;
+    this.ui.timer = 0;
+  },
+  stopBurn(quiet) {
+    const b = this.burn;
+    if (!b) return;
+    this.burn = null;
+    b.stop();
+    if (b.used && !quiet) this.ui.toast(`Back to build time. The Sun has moved ${U.dist_m(this.sim.star.moved())}`);
+    this.ui.timer = 0;
+  },
+  runBurn(dt) {
+    const b = this.burn;
+    if (!b.plan) {
+      if (!b.work(16)) return;
+      if (b.plan.after < 1) { this.burn = null; this.fail(b.plan.why[0] || 'No engine can keep running on what the factories make'); return; }
+      b.used = true; SFX.play('ignite'); this.space.showStars();
+      return;
+    }
+    if (this.paused || this.ui.screen) return;
+    SFX.play('rumble');
+    if (b.step(STAR.BURN_SPEED * this.speed * dt)) this.stopBurn(true);
+    for (const m of MILESTONES) if (!this.sim.done[m.id] && m.test(this.sim)) { this.sim.done[m.id] = Math.floor(this.sim.year()); this.sim.emit('milestone', { id: m.id }); }
+  },
+
+  // the explosion: watch it, then read what it did
+  runNova(dt) {
+    const was = this.novaT;
+    this.novaT += dt;
+    if (was < 1.2 && this.novaT >= 1.2) SFX.play('nova');
+    if (this.novaT > 7) { this.novaT = undefined; this.ui.showResult(); Save.store(this.sim); }
   },
 
   // ---------------- moving between scales ----------------
@@ -108,6 +153,8 @@ const App = {
 
   // open a map: from space, or straight from another map
   enter(id) {
+    if (this.novaT !== undefined) return;
+    if (this.burn) this.stopBurn();
     const m = this.sim.addMap(id);
     if (!this.space && m === this.map) return;
     this.startFade(!!this.space);
@@ -127,7 +174,7 @@ const App = {
   },
 
   autosave(dt) {
-    if (this.ui.screen === 'title') return;
+    if (this.ui.screen === 'title' || (this.burn && !this.burn.plan)) return;
     this.saveIn -= dt;
     if (this.saveIn > 0) return;
     this.saveIn = 30;
@@ -146,11 +193,12 @@ const App = {
     if (e.type === 'built' && here) { this.view.addFx('built', e.x, e.y); SFX.play('built'); } else if (e.type === 'line' && here) SFX.play('line');
     else if (e.type === 'removed' && here) this.view.addFx('gone', e.x, e.y);
     else if (e.type === 'link') SFX.play('link');
-    else if (e.type === 'depart') { if (here && !this.space) this.view.addFx('launch', e.x, e.y, { T: 1.6 }); if (here) SFX.play('launch'); } else if (e.type === 'landed') {
+    else if (e.type === 'nova') { this.stopBurn(true); this.ui.close(); if (!this.space) this.toSpace('sun'); this.novaT = 0; this.space.showStars(); this.setTool(null); } else if (e.type === 'depart') { if (here && !this.space) this.view.addFx('launch', e.x, e.y, { T: 1.6 }); if (here) SFX.play('launch'); } else if (e.type === 'landed') {
       this.ui.toast(`The hub has landed: ${WORLDS[e.map].name}`, 'big'); SFX.play('tech');
       if (here && !this.space) { this.view.addFx('built', e.x, e.y); if (this.view.tool && this.view.tool.kind === 'land') this.setTool(null); this.view.cam.x = e.x; this.view.cam.y = e.y; this.view.cam.z = Math.max(16, this.view.cam.z); }
     }
-    else if (e.type === 'tech') { this.ui.toast(`${TECHS[e.key].name} is ready${TECHS[e.key].gives ? '. ' + TECHS[e.key].gives : ''}`, 'good'); SFX.play('tech'); } else if (e.type === 'milestone') { this.ui.toast('Done: ' + MILESTONES.find(m => m.id === e.id).name.toLowerCase(), 'good'); SFX.play('idea'); }
+    else if (e.type === 'tech') { this.ui.toast(`${TECHS[e.key].name} is ready${TECHS[e.key].gives ? '. ' + TECHS[e.key].gives : ''}`, 'good'); SFX.play('tech'); } else if (e.type === 'milestone') {
+      const n = MILESTONES.find(m => m.id === e.id).name; this.ui.toast('Done: ' + n[0].toLowerCase() + n.slice(1), 'good'); SFX.play('idea'); }
   },
 
   moveCamera(dt) {
@@ -638,11 +686,14 @@ const App = {
     if (x === 'tech') for (const k of Object.keys(TECHS)) if (!s.techs[k]) s.learn(k);
     if (x === 'fill') for (const k of ITEM_KEYS) this.map.stock[k] = s.hubCap(this.map);
     if (x === 'free') s.opts.creative = !s.opts.creative;
+    if (x === 'swarm') { s.star.swarm = Math.max(10, s.star.swarm * 10); s.star.launched += 10; }
+    if (x === 'nova') s.time = s.star.deadline / YEARS_PER_SEC - 5;
     if (x === 'skip') for (let i = 0; i < 6000; i++) s.tick();
     this.ui.close();
   },
   input(k, v) {
     const e = this.map.ents.get([...this.view.sel][0]);
+    if (k === 'exhaust' && e) { (e.data || (e.data = {})).v = v / 100; this.sim.refresh(e); this.ui.timer = 0; }
     if (k === 'clock' && e) { this.sim.setClock(e, v / 100); this.ui.timer = 0; }
   },
 
@@ -695,6 +746,10 @@ const App = {
       case 'dbg': this.debugAct(x); break;
       case 'system': if (this.space) this.space.look('sun'); else this.toSpace('sun'); break;
       case 'enter': this.enter(x); break;
+      case 'star': if (this.space) { this.space.look('sun'); } else this.toSpace('sun'); break;
+      case 'stars': if (this.space) this.space.showStars(); break;
+      case 'burnstart': this.startBurn(); break;
+      case 'burnstop': this.stopBurn(); break;
       case 'linkto': { const t = v.tool; if (t && t.kind === 'link') this.finishLinkTool(t, s.ent(+x)); break; }
       case 'keep': { const k = m.keep[x] || 0, d = +y * (k >= 1000 ? 500 : 100); m.keep[x] = Math.max(0, k + d); if (!m.keep[x]) delete m.keep[x]; ui.picker = null; break; }
       default: this.moreActions(a, x, y, ev);

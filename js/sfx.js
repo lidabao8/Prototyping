@@ -3,7 +3,7 @@
 // Synthesised sound, no audio files.
 const SFX = {
   ctx: null, master: null, noiseBuf: null, muted: false, last: {},
-  gaps: { place: 0.05, built: 0.07, line: 0.07, remove: 0.06, bad: 0.15, click: 0.03, launch: 2.5 },
+  gaps: { place: 0.05, built: 0.07, line: 0.07, remove: 0.06, bad: 0.15, click: 0.03, launch: 2.5, rumble: 0.9 },
 
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -56,6 +56,9 @@ const SFX = {
       case 'tech': this.tone('sine', 523, 523, 0.3, 0.1); this.tone('sine', 659, 659, 0.3, 0.1, 0.1); this.tone('sine', 784, 784, 0.5, 0.1, 0.2); break;
       case 'idea': this.tone('sine', 784, 784, 0.2, 0.08); this.tone('sine', 1047, 1047, 0.4, 0.08, 0.12); break;
       case 'launch': this.noise(1.4, 0.3, 420); this.noise(0.9, 0.12, 1600, 'bandpass', 0.05); this.tone('sawtooth', 60, 110, 1.2, 0.06); break;
+      case 'ignite': this.noise(3, 0.5, 220); this.tone('sawtooth', 28, 70, 2.6, 0.16); this.tone('sine', 40, 90, 3, 0.25); this.noise(1.6, 0.14, 1400, 'bandpass', 0.6); break;
+      case 'rumble': this.noise(1.3, 0.16, 130); this.tone('sine', 46, 44, 1.2, 0.09); break;
+      case 'nova': this.noise(6, 0.7, 300); this.tone('sine', 90, 22, 5, 0.4); this.tone('triangle', 1200, 60, 2.2, 0.08); break;
       case 'link': this.tone('sine', 220, 440, 0.4, 0.1); this.noise(0.3, 0.08, 1500, 'bandpass'); break;
     }
   },

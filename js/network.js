@@ -64,6 +64,11 @@ const Network = {
     poles.forEach((p, i) => { const n = netOf(i); n.poles.push(p); p.poleNet = n; });
     for (const [e, j] of own) { e.net = netOf(j); e.net.ents.push(e); }
     map.nets = [...nets.values()];
+    map.beams = list.filter(e => e.d.beam || e.d.swarm);
+    // a minute of replacement goods, which the hub asks other sites for by itself
+    map.wear = {};
+    for (const e of list) if (e.d.wear) for (const k of Object.keys(e.d.wear)) map.wear[k] = (map.wear[k] || 0) + e.d.wear[k] * TIERS[e.tier].cost * e.mult * 60;
+    map.engines = list.filter(e => e.d.jet || e.d.mirror);
     this.heatSetup(sim, map);
   },
 
@@ -84,18 +89,20 @@ const Network = {
   tick(sim, map) {
     if (map.dirtyNets) this.rebuild(sim, map);
     for (const n of map.nets) {
-      let supply = 0, demand = 0;
+      let supply = 0, demand = 0, big = 0;
       for (const e of n.ents) {
         const m = e.mult;
         if (e.d.power < 0 || e.d.gen) {
           e.out = sim.generation(e);
           supply += e.out * m;
         }
-        if (e.d.power > 0) demand += e.draw * m;
+        if (e.d.stellar) { if (e.d.power > 0) big += e.draw * m; } else if (e.d.power > 0) demand += e.draw * m;
       }
-      n.supply = supply; n.demand = demand;
+      // engines at the Sun come after everything small on the same network
+      n.supply = supply; n.demand = demand + big;
       n.sat = demand > supply ? supply / demand : 1;
-      n.used = supply > 0 ? Math.min(1, demand / supply) : 0;
+      n.satBig = big > 0 ? Math.min(1, Math.max(0, supply - demand) / big) : supply > 0 ? 1 : 0;
+      n.used = supply > 0 ? Math.min(1, n.demand / supply) : 0;
     }
   },
 

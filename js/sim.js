@@ -25,6 +25,7 @@ class Sim {
     this.events = [];
     for (const k of Object.keys(TECHS)) if (TECHS[k].free || this.opts.creative) this.techs[k] = true;
     this.applyTechs();
+    this.star = new Star(this);
     if (!opts.bare) this.setup();
   }
 
@@ -36,7 +37,7 @@ class Sim {
 
   addMap(id) {
     if (this.maps[id]) return this.maps[id];
-    const m = new GameMap(id, WORLDS[id], this.opts.seed, this.opts.richness);
+    const m = new GameMap(id, WORLDS[id], this.opts.seed, this.opts.richness, this.like && this.like.maps[id]);
     m.sim = this;
     this.maps[id] = m;
     this.mapList.push(m);
@@ -167,7 +168,7 @@ class Sim {
       id: opt.id || this.nextId++, type, d, map, x, y, w, h, rot: rot || 0,
       tier: Math.min(opt.tier || 1, d.noTier ? 1 : 3), clock: opt.clock || 1, recipe: null, built: false, paid: {}, bt: 0,
       inb: {}, outb: {}, prog: 0, active: false, draw: 0, out: 0, speed: 0, util: 0, st: 'wait', why: '',
-      ins: [], outs: [], rr: 0, rrItem: 0, mult: 1, cooling: 1, net: null, on: opt.on !== false,
+      ins: [], outs: [], rr: 0, rrItem: 0, mult: 1, cond: 1, fed: 1, flow: 0, lack: '', cooling: 1, net: null, on: opt.on !== false,
     };
     if (e.id >= this.nextId) this.nextId = e.id + 1;
     if (d.slots) { e.slots = opt.slots ? opt.slots.map(s => ({ item: s.item, mode: s.mode, n: 0 })) : []; }
@@ -205,7 +206,10 @@ class Sim {
     const r = e.recipe && RECIPES[e.recipe];
     e.r = r || null;
     e.fullDraw = Math.max(0, d.power) * T.power * Math.pow(e.clock, CLOCK_EXP) * (r ? r.power : 1) * this.param('power');
+    if (d.stellar) e.fullDraw = Math.max(0, d.power) * e.rate;
+    if (d.jet) { const v = Star.exhaust(this, e); e.fullDraw = Star.jetPower(d.jet.flow * e.rate, v) / 1000; }
     e.capIn = {}; e.capOut = {};
+    if (d.burns) for (const k of d.burns) e.capIn[k] = Math.max(20, Math.ceil(d.jet.flow * e.rate * 4));
     if (r) {
       const per = e.rate / r.t;
       for (const k of Object.keys(r.in)) e.capIn[k] = Math.max(r.in[k] * 2, Math.ceil(per * r.in[k] * 3));
@@ -308,6 +312,7 @@ class Sim {
     if (e.d.lab) return this.research ? maskOf(Object.keys(TECHS[this.research.key].cost)) & SOLID_MASK : SOLID_MASK;
     if (e.d.fuel) return maskOf(Object.keys(e.d.fuel));
     if (e.d.takes) return maskOf(Object.keys(e.d.takes));
+    if (e.d.burns) return maskOf(e.d.burns);
     return e.r ? maskOf(Object.keys(e.r.in)) : 0;
   }
 
@@ -392,7 +397,7 @@ class Sim {
     return m & SOLID_MASK ? 'belt' : 'pipe';
   }
 
-  isMaker(e) { return !!(e.r || e.d.takes || e.d.fuel || e.d.lab); }
+  isMaker(e) { return !!(e.r || e.d.burns || e.d.takes || e.d.fuel || e.d.lab); }
 
   // a recipe of e that uses any of these goods, if it has not been set by hand
   recipeUsing(e, mask) {
@@ -700,6 +705,10 @@ class Sim {
     if (!e.on) return 0;
     let p = -d.power * T;
     if (d.sun) p *= e.map.def.sun;
+    if (d.param) p *= this.param(d.param);
+    if (d.beam) p *= this.star.beamShare;
+    if (d.swarm) p *= this.star.starShare;
+    if (d.wear) p *= e.cond;
     if (d.fuel) {
       const u = e.net ? e.net.used : 0;
       for (const k of Object.keys(d.fuel)) {
@@ -716,10 +725,13 @@ class Sim {
     const d = e.d;
     e.draw = 0;
     if (!e.on) { e.st = 'off'; e.speed = 0; return; }
-    const sat = e.net ? e.net.sat : 0;
+    const sat = e.net ? (d.stellar ? e.net.satBig : e.net.sat) : 0;
     const speed = d.power > 0 ? sat * e.cooling : 1;
     e.speed = speed;
-    if (e.d.extract) this.runMine(e, speed);
+    if (d.wear) this.service(e);
+    if (d.jet) { this.runJet(e, speed); return; }
+    if (d.mirror) { this.runMirror(e); return; }
+    if (e.d.extract) this.runMine(e, d.wear ? speed * e.cond : speed);
     else if (e.r) this.runRecipe(e, speed);
     else if (d.lab) this.runLab(e, speed);
     else if (e.slots || e.type === 'hub') { e.draw = d.power > 1000 && this.tickNo - (e.busy || -99) > 20 ? e.fullDraw * IDLE_POWER : e.fullDraw; e.active = true; e.st = speed < 0.1 && d.power > 0 ? 'nopower' : 'run'; }
@@ -736,7 +748,7 @@ class Sim {
     const have = e.outb[k] || 0, cap = e.capOut[k];
     if (have >= cap) { e.active = false; e.st = 'blocked'; e.why = k; return; }
     e.active = true; e.st = 'run'; e.why = '';
-    e.prog += e.d.rate * e.factor * e.rate * speed * this.param('mining') * TICK;
+    e.prog += e.d.rate * e.factor * e.rate * speed * (e.d.stellar ? 1 : this.param('mining')) * TICK;
     const n = Math.min(Math.floor(e.prog), Math.ceil(cap - have));
     if (n > 0) { e.prog -= n; if (e.prog > 1) e.prog = 1; e.outb[k] = have + n; this.tally(k, n * e.mult, 0); }
   }
@@ -745,7 +757,11 @@ class Sim {
     const r = e.r;
     let n = Infinity;
     for (const k in r.in) { const a = Math.floor((e.inb[k] || 0) / r.in[k]); if (a < n) { n = a; if (!a) { e.active = false; e.st = 'noinput'; e.why = k; return; } } }
-    for (const k in r.out) {
+    // a separator lets surplus gas go, as long as something it makes still has room
+    let room = r.vent ? 0 : 1;
+    if (r.vent) for (const k in r.out) if (e.capOut[k] - (e.outb[k] || 0) >= r.out[k]) room = 1; else e.why = k;
+    if (!room) { e.active = false; e.st = 'blocked'; return; }
+    if (!r.vent) for (const k in r.out) {
       const a = Math.floor((e.capOut[k] - (e.outb[k] || 0)) / r.out[k]);
       if (a < n) { n = a; if (a <= 0) { e.active = false; e.st = 'blocked'; e.why = k; return; } }
     }
@@ -755,12 +771,52 @@ class Sim {
     if (c <= 0) return;
     e.prog -= c; if (e.prog > 1) e.prog = 1;
     for (const k in r.in) { e.inb[k] -= r.in[k] * c; this.tally(k, 0, r.in[k] * c * e.mult); }
-    for (const k in r.out) { e.outb[k] = (e.outb[k] || 0) + r.out[k] * c; this.tally(k, r.out[k] * c * e.mult, 0); }
+    if (r.launch) { const n = r.launch * c * e.mult; this.star.swarm += n; this.star.launched += n; }
+    for (const k in r.out) {
+      let q = r.out[k] * c;
+      if (r.vent) q = Math.min(q, Math.max(0, e.capOut[k] - (e.outb[k] || 0)));
+      e.outb[k] = (e.outb[k] || 0) + q; this.tally(k, q * e.mult, 0);
+    }
+  }
+
+  // engines wear out unless the hub at the Sun has replacement goods
+  service(e) {
+    const st = e.map.stock, m = TIERS[e.tier].cost * TICK * e.mult;
+    let got = 1, short = '';
+    for (const k in e.d.wear) { const n = e.d.wear[k] * m; if (st[k] < n) { got = 0; short = k; } }
+    if (got) for (const k in e.d.wear) { const n = e.d.wear[k] * m; st[k] -= n; this.tally(k, 0, n); }
+    e.fed += (got - e.fed) * 0.02;
+    e.lack = short;
+    e.cond += (got - e.cond) * TICK * YEARS_PER_SEC / STAR.WEAR_TIME;
+  }
+
+  runJet(e, speed) {
+    const want = e.d.jet.flow * e.rate;
+    let have = 0;
+    for (const k of e.d.burns) have += e.inb[k] || 0;
+    const could = Math.min(want, have / TICK), flow = could * speed * e.cond;
+    e.draw = could > 0 ? e.fullDraw * could / want : 0;
+    e.active = could > 0;
+    let q = flow * TICK;
+    for (const k of e.d.burns) { const t = Math.min(q, e.inb[k] || 0); if (t > 0) { e.inb[k] -= t; q -= t; this.tally(k, 0, t * e.mult); } }
+    e.flow += (flow - e.flow) * 0.2;
+    e.st = could <= 0 ? 'noinput' : speed < 0.02 ? 'nopower' : e.cond < 0.9 && e.lack ? 'worn' : 'run';
+    e.why = e.st === 'noinput' ? 'plasma' : e.st === 'worn' ? e.lack : e.st === 'nopower' && !e.net ? 'net' : '';
+    e.util += (flow / want - e.util) * 0.03;
+  }
+
+  runMirror(e) {
+    const D = e.data || (e.data = { foil: 0 }), cap = e.d.mirror * TIERS[e.tier].rate, m = e.d.takes.foil * e.rate * TICK;
+    D.foil -= D.foil * TICK * YEARS_PER_SEC / STAR.FOIL_LIFE;
+    const q = Math.min(m, e.inb.foil || 0, Math.max(0, cap - D.foil));
+    if (q > 0) { e.inb.foil -= q; D.foil += q; this.tally('foil', 0, q * e.mult); }
+    e.active = q > 0; e.st = D.foil >= cap * 0.99 ? 'run' : q > 0 ? 'run' : 'noinput'; e.why = e.st === 'noinput' ? 'foil' : '';
+    e.util += ((D.foil / cap) - e.util) * 0.03;
   }
 
   runLab(e, speed) {
     const R = this.research;
-    if (!R) { e.active = false; e.st = 'idle'; e.why = ''; return; }
+    if (!R || this.frozen) { e.active = false; e.st = 'idle'; e.why = ''; return; }
     const cost = TECHS[R.key].cost;
     e.prog += e.rate * e.d.lab * speed * this.param('labs') * TICK * e.mult;
     let n = Math.floor(e.prog);
@@ -807,6 +863,7 @@ class Sim {
 
   construct(map) {
     map.missing = {};
+    if (this.frozen) return;
     if (!map.queue.length) { map.buildBank = 0; return; }
     if (!map.hub || !map.hub.built) return;
     map.buildBank = Math.min(3, map.buildBank + BUILD_SPEED * this.param('build') * TICK);
@@ -947,6 +1004,7 @@ class Sim {
   tick() {
     this.tickNo++;
     this.time += TICK;
+    this.star.before();
     for (const m of this.mapList) Network.tick(this, m);
     for (const m of this.mapList) {
       if (m.dirtyBelts) Belts.rebuild(this, m);
@@ -955,6 +1013,7 @@ class Sim {
       Belts.tick(this, m);
     }
     Transport.tick(this);
+    this.star.tick();
     if (this.missions.length) this.fly();
     for (const m of this.mapList) { this.construct(m); this.trickle(m); }
     if (this.tickNo % 5 === 0) for (const m of this.mapList) Network.heatTick(this, m);

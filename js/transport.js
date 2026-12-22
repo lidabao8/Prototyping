@@ -39,7 +39,7 @@ const Transport = {
     const coming = e.coming[item] || 0;
     if (e.type === 'hub') {
       // a hub asks outright for what it was told to keep and what its plans still lack
-      const m = e.map, st = m.stock[item], ask = Math.max(m.keep[item] || 0, m.missing && m.missing[item] ? st + m.missing[item] : 0);
+      const m = e.map, st = m.stock[item], ask = Math.max(m.keep[item] || 0, m.wear && m.wear[item] ? Math.ceil(m.wear[item]) + 20 : 0, m.missing && m.missing[item] ? st + m.missing[item] : 0);
       return [Math.max(0, Math.ceil(ask - st - coming)), Math.max(0, sim.hubCap(m) - st - coming)];
     }
     const s = this.slot(e, item);

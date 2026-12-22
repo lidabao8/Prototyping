@@ -6,16 +6,17 @@
 const T_OPEN = 0, T_ROUGH = 1, T_LIQUID = 2;
 
 class GameMap {
-  constructor(id, def, seed, richness) {
+  constructor(id, def, seed, richness, like) {
     this.id = id;
     this.def = def;
     this.w = this.h = def.size;
     this.seed = (seed ^ Math.imul(def.seed, 7919)) >>> 0;
     this.richness = richness || 1;
     const n = this.w * this.h;
-    this.terrain = new Uint8Array(n);
-    this.dep = new Uint8Array(n);     // item index + 1
-    this.rich = new Uint8Array(n);    // tenths
+    // a copy used for forecasts shares the ground of the original
+    this.terrain = like ? like.terrain : new Uint8Array(n);
+    this.dep = like ? like.dep : new Uint8Array(n);     // item index + 1
+    this.rich = like ? like.rich : new Uint8Array(n);   // tenths
     this.occ = new Int32Array(n);     // building id
     this.lines = new Uint8Array(n);   // belts and pipes crossing the tile
     this.craters = [];
@@ -34,7 +35,7 @@ class GameMap {
     this.order = [];
     this.buildBank = 0;
     this.version = 0;                 // bumped on every visible change
-    this.generate();
+    if (!like) this.generate();
   }
 
   inb(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h; }
@@ -95,7 +96,7 @@ class GameMap {
         const i = this.ix(x, y);
         if (this.terrain[i] === T_LIQUID) continue;
         this.dep[i] = it;
-        this.rich[i] = Math.round(10 * U.clamp(rich * this.richness * (this.def.poor || 1) * (1.35 - 0.7 * d), 0.3, 20));
+        this.rich[i] = Math.round(10 * U.clamp(rich * this.richness * (this.def.rich || this.def.poor || 1) * (1.35 - 0.7 * d), 0.3, 20));
       }
     }
   }
@@ -119,9 +120,10 @@ class GameMap {
       if (this.terrain[k] === T_LIQUID) return 'Water';
       if (this.occ[k]) return 'Something is already here';
       if (this.lines[k] && !ignoreLines) return 'A line is in the way';
-      if (this.inSun && this.inSun(i, j)) return 'Too close to the Sun';
+      if (this.def.disc && U.dist(i + 0.5, j + 0.5, this.w / 2, this.h / 2) < this.def.disc + 2) return 'Too close to the Sun';
     }
     if (d.extract && !this.yieldAt(type, x, y, rot).item) return this.def.space ? 'Nothing to dig in space' : d.extract[0] === 'ice' ? 'Needs ice' : 'Needs a deposit';
+    if (d.jet && Star.inPlane(this, x + w / 2, y + h / 2)) return 'This jet would hit the planets';
     if (d.unique && this.countOf(type) >= 1) return 'Only one per map';
     return null;
   }
@@ -131,7 +133,7 @@ class GameMap {
   // what an extractor would dig here, and how fast compared with its base rate
   yieldAt(type, x, y, rot) {
     const d = MACHINES[type], [w, h] = this.size(type, rot);
-    if (d.anywhere) return { item: d.extract[0], factor: d.anywhere(this, x, y) };
+    if (d.anywhere) return { item: d.extract[0], factor: typeof d.anywhere === 'function' ? d.anywhere(this, x, y) : 1 };
     const sum = {};
     for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) {
       if (!this.inb(i, j)) continue;
@@ -161,10 +163,12 @@ class GameMap {
   route(from, to, opt) {
     opt = opt || {};
     const w = this.w, h = this.h, diag = !!opt.diag, extra = opt.blockRect;
+    const disc = this.def.disc ? (this.def.disc + 1) * (this.def.disc + 1) : 0;
     const free = (x, y) => {
       if (x < 0 || y < 0 || x >= w || y >= h) return false;
       const i = y * w + x;
       if (this.terrain[i] || this.occ[i]) return false;
+      if (disc && (x + 0.5 - w / 2) * (x + 0.5 - w / 2) + (y + 0.5 - h / 2) * (y + 0.5 - h / 2) < disc) return false;
       return !(extra && x >= extra.x && y >= extra.y && x < extra.x + extra.w && y < extra.y + extra.h);
     };
     const goals = new Set();
