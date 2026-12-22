@@ -4,7 +4,11 @@
 
 A 3D space flight game for the browser. Pilot a salvage ship through the rubble of a broken moon, collect energy, and go down through six sectors toward the planet. After the last sector, the run is endless.
 
-### Run it
+**Play it:** https://lidabao8.github.io/Prototyping/roche-limit/
+
+That page is a copy in the `roche-limit` folder of the `longburn` branch, because the repository has one Pages site. After a change here, copy `index.html`, `style.css`, `src/` and `vendor/` to that folder.
+
+### Run it on your computer
 
 The game uses JavaScript modules, so it needs a web server. There is no build step.
 
