@@ -31,7 +31,7 @@ class MapView {
   setMap(map) {
     if (this.map) this.cams[this.map.id] = JSON.parse(JSON.stringify(this.cam)); this.map = map; this.goal = null; const c = this.cams[map.id];
     if (c) this.cam = JSON.parse(JSON.stringify(c)); else { const u = map.grid.unit(map.landing.x + 0.5, map.landing.y + 0.5); this.cam = { u, f: MapView.north(u), d: 34, p: 0.72 }; }
-    this.site = null; this.sel.clear(); this.selSeg = null; this.selLink = null; this.fx.length = 0; if (this.stage.worlds.get(map.def.body)) this.stage.worlds.get(map.def.body).puffs.clear();
+    this.site = null; this.stage.hurry = true; this.sel.clear(); this.selSeg = null; this.selLink = null; this.fx.length = 0; if (this.stage.worlds.get(map.def.body)) this.stage.worlds.get(map.def.body).puffs.clear();
   }
   static north(u) { const n = Math.abs(u[1]) > 0.999 ? [0, 0, -1] : [0, 1, 0]; return U3.norm(U3.sub(n, U3.mul(u, U3.dot(n, u)))); }
 

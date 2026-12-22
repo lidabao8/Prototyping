@@ -40,6 +40,7 @@ const MAT = {
   ceramic: [[0.90, 0.89, 0.86], 0.0, 0.28, PAT.glass],
   stone:  [[1, 1, 1], 0, 0.92, PAT.stone],
   leaf:   [[0.38, 0.50, 0.26], 0, 0.85, PAT.leaf],
+  card:   [[1, 1, 1], 0, 0.72, PAT.card],
   bark:   [[0.40, 0.32, 0.25], 0, 0.95, PAT.concrete],
   ice:    [[0.80, 0.93, 1.0], 0.0, 0.12, PAT.glass],
   gem:    [[0.62, 0.42, 0.92], 0.25, 0.16, PAT.glass],
@@ -119,6 +120,13 @@ class Kit {
     return i;
   }
   tri(a, b, c) { this.I.push(a, b, c); }
+  // a picture of leaves on a flat card, seen from both sides. o is its middle,
+  // a and b half its width and height, n the way the light should take it
+  card(o, a, b, n, cell, ao, shade) {
+    this.leafy = true; const cx = cell & 1, cy = cell >> 1, T = this.T; n = U3.norm(n);
+    for (const s of [1, -1]) { const q = []; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const k = this.v(o[0] + a[0] * i + b[0] * j, o[1] + a[1] * i + b[1] * j, o[2] + a[2] * i + b[2] * j, ...n, 0); q.push(k); this.C[k * 4] = (cx + 0.5 + i * 0.492) / 2; this.C[k * 4 + 1] = (cy + 0.5 + j * 0.492) / 2; this.C[k * 4 + 2] = shade === undefined ? 1 : shade; this.C[k * 4 + 3] = ao; } if (s > 0) this.I.push(q[0], q[1], q[2], q[0], q[2], q[3]); else this.I.push(q[0], q[2], q[1], q[0], q[3], q[2]); }
+    return this;
+  }
   // a flat four sided patch, a b c d counter-clockwise from outside, cut into cells
   quad(a, b, c, d, wear, nu, nv) {
     const n = U3.norm(U3.cross(U3.sub(b, a), U3.sub(d, a)).map((v, i) => v + U3.cross(U3.sub(d, c), U3.sub(b, c))[i]));
@@ -445,7 +453,7 @@ class Kit {
   size() { const P = this.P; let r = 0, y = 0, x = 0, z = 0; for (let i = 0; i < P.length; i += 3) { r = Math.max(r, Math.hypot(P[i], P[i + 1], P[i + 2])); y = Math.max(y, P[i + 1]); x = Math.max(x, Math.abs(P[i])); z = Math.max(z, Math.abs(P[i + 2])); } return { r, y, x, z }; }
 
   geometry() {
-    this.shade();
+    if (!this.leafy) this.shade();
     const n = this.P.length / 3, g = new THREE.BufferGeometry(), u8 = (a, f) => { const d = new Uint8Array(n * 4); for (let i = 0; i < n * 4; i++) d[i] = Math.max(0, Math.min(255, Math.round(f(a[i], i & 3)))); return new THREE.BufferAttribute(d, 4, true); };
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.P), 3));
     const N = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 4 + k] = Math.round(this.N[i * 3 + k] * 127);

@@ -150,6 +150,24 @@ const Tex = {
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let k = 0; k < 4; k++) d[(y * N + x) * 4 + k] = U.clamp(0.5 + L[k].fbm(x / N, y / N, 4 + k * 2, 5, 0.56) * 0.95, 0, 1) * 255;
       return this.make(d, N, N);
     },
+    // leaves, needles and grass on nothing: four pictures in one, a quarter each
+    leaves() {
+      const N = 512, H = 256, d = new Uint8Array(N * N * 4), r = U.rng(77);
+      const put = (cx, cy, x, y, c, a) => { x = Math.round(x); y = Math.round(y); if (x < 2 || y < 2 || x >= H - 2 || y >= H - 2) return; const i = ((cy * H + y) * N + cx * H + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = a; };
+      const leaf = (cx, cy, x, y, a, l, w, c) => { const co = Math.cos(a), s = Math.sin(a), m = l + 2; for (let v = -m; v <= m; v++) for (let u = -m; u <= m; u++) { const p = (u * co + v * s) / l, q = (-u * s + v * co) / w; if (p < 0 || p > 1) continue; const e = Math.sin(Math.pow(p, 0.8) * Math.PI); if (Math.abs(q) > e) continue; const k = (0.82 + 0.3 * p) * (Math.abs(q) < 0.10 ? 1.22 : q > 0 ? 1.0 : 0.86); put(cx, cy, x + u, y + v, c.map((z) => Math.min(255, z * k)), 255); } };
+      const blade = (cx, cy, x, y, a, l, w, c, bend) => { for (let i = 0; i <= l; i++) { const p = i / l, q = a + bend * p, W = w * (1 - p * 0.92); for (let k = -W; k <= W; k += 0.5) put(cx, cy, x + Math.sin(q) * i + k, y + Math.cos(q) * i, c.map((z) => Math.min(255, z * (0.55 + 0.6 * p))), 255); } };
+      // a spray of broad leaves
+      for (let i = 0; i < 150; i++) { const a = r() * TAU, q = Math.sqrt(1 - i / 150) * 92, g = 0.75 + r() * 0.5; leaf(0, 0, 128 + Math.cos(a) * q, 128 + Math.sin(a) * q, a + (r() - 0.5) * 1.8, 24 + r() * 12, 8 + r() * 4, [92 * g, 128 * g, 48 * g]); }
+      // a fir branch, stem at the left
+      for (let i = 0; i < 250; i++) put(1, 0, 4 + i, 128 + (i & 1), [92, 70, 48], 255); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const x0 = 18 + i * 25, L = 108 * (1 - i / 10.5) + 14; for (let j = 0; j < L; j += 2.1) { const x = x0 + j * 0.62, y = 128 + s * j * 0.80, g = 0.7 + r() * 0.5; for (const k of [-1, 1]) leaf(1, 0, x, y, Math.atan2(s * 0.8, 0.62) + k * 0.75, 17, 1.7, [56 * g, 96 * g, 56 * g]); } } for (let i = 0; i < 235; i += 2) { const g = 0.7 + r() * 0.5; for (const k of [-1, 1]) leaf(1, 0, 8 + i, 128, k * 0.8, 17, 1.7, [56 * g, 96 * g, 56 * g]); }
+      // a tuft of grass, foot at the bottom
+      for (let i = 0; i < 74; i++) { const x = 128 + (r() - 0.5) * 150, g = 0.75 + r() * 0.5; blade(0, 1, x, 3, (x - 128) / 330 + (r() - 0.5) * 0.35, 90 + r() * 140, 2.6 + r() * 1.4, [118 * g, 132 * g, 58 * g], (r() - 0.5) * 1.1); }
+      // low herbs, some in flower
+      for (let i = 0; i < 26; i++) { const x = 128 + (r() - 0.5) * 170, a = (x - 128) / 200, l = 50 + r() * 90; blade(1, 1, x, 3, a, l, 1.6, [96, 118, 56], 0); for (let k = 0; k < 7; k++) { const q = l * (0.25 + 0.1 * k); leaf(1, 1, x + Math.sin(a) * q, 3 + Math.cos(a) * q, 1.57 - a + (k & 1 ? 0.9 : -0.9), 24, 6, [84, 124, 50].map((z) => z * (0.8 + r() * 0.4))); } if (i % 3 === 0) for (let k = 0; k < 6; k++) leaf(1, 1, x + Math.sin(a) * l, 3 + Math.cos(a) * l, k * TAU / 6, 11, 5, i % 2 ? [236, 226, 196] : [222, 178, 78]); }
+      // color runs out past the edges, so far leaves do not turn dark
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4; if (d[i + 3]) continue; const q = y < H ? (x < H ? [88, 122, 46] : [52, 88, 52]) : [104, 122, 54]; d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; }
+      return this.make(d, N, N, { wrap: THREE.ClampToEdgeWrapping });
+    },
     // a soft round dot
     dot() {
       const N = 64, d = new Uint8Array(N * N * 4);

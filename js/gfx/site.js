@@ -13,7 +13,7 @@ const M16 = new Float32Array(16);
 class Site {
   constructor(view, map, world) {
     this.app = view; this.map = map; this.world = world; this.grid = map.grid; this.ground = map.land; this.R = map.R; this.space = !!map.def.space; this.group = new THREE.Group(); this.crowds = new Crowds(this.group); this.lines = new Lines(this); this.group.add(this.lines.group);
-    this.plumes = new Plumes(this.group); this.copies = new Map(); this.cells = new Map(); this.vt = new WeakMap(); this.rockets = []; this.cables = new Map();
+    this.plumes = new Plumes(this.group); this.copies = new Map(); this.cells = new Map(); this.vt = new WeakMap(); this.rockets = []; this.cables = new Map(); this.pools = new Pools(this.group);
   }
   get sim() { return this.app.sim; }
   // ground height, the sea counting as ground
@@ -51,7 +51,7 @@ class Site {
     for (const f of m.fields) { const L = f.ents.map((i) => m.ents.get(i)).filter(Boolean); f.cells.forEach((c, i) => { for (const e of L) this.ent(e, this.copyFrame(e, c), i < f.n, i >= f.n); }); }
     this.junctions(); this.goods(); this.trains(); this.drones(); this.traffic(); if (!this.space && !m.def.gas) this.scatter();
     for (const pv of this.extra || []) this.ghost(pv);
-    this.plumes.end(); this.crowds.flush();
+    this.plumes.end(); this.pools.flush(); this.crowds.flush();
   }
 
   ent(e, M, real, plan) {
@@ -61,6 +61,7 @@ class Site {
     if (e._out !== (e.r || e.dig || '')) { e._out = e.r || e.dig || ''; const k = e.r ? Object.keys(e.r.out)[0] : e.dig, c = k ? ItemColor[ITEM_IX[k]] : SITE_GRAY; e._c = [c.r, c.g, c.b]; } let c = e._c; if (e.slots && e.slots.length) { const q = ItemColor[ITEM_IX[e.slots[0].item]]; c = [q.r, q.g, q.b]; }
     if (e._s === undefined) e._s = (e.id * 0.618) % 1; let st = LIGHT_OF[e.st] || 0; if (e.st === 'noinput' && e.util > 0.25) st = 0; if (e.st === 'blocked' && e.util > 0.15) st = 0; if (e.d.link || e.type === 'hub') st = e.d.link && e.poleNet && e.poleNet.sat < 0.98 ? 3 : 0;
     this.crowds.of(e.type, lod).add(M, e.vt, e._r, e.d.radiate ? e._h : 0.55 + 0.45 * e._r, e._s, c[0], c[1], c[2], st);
+    if (V.night > 0.05 && d < 170 && !this.space) { const p = POOL[e.type] || (e.type === 'hub' || e.r || e.slots || e.d.lab ? POOL.any : null); if (p) this.pools.add(M, r * p[1], p[0], V.night * p[2] * (e.type === 'hub' ? 1 : 0.35 + 0.65 * e._r)); }
     if (d < 95 * V.detail && V.dtSim > 0 && e._r > 0.05) this.breathe(e, M, d); if (e.flow > 0 || (e.type === 'intake' && e._r > 0.05)) this.jet(e, M); if (e.type === 'elevator') this.cable(e, M);
   }
   breathe(e, M, d) {
@@ -154,21 +155,24 @@ class Site {
     for (let j = row0 - span; j <= row0 + span; j++) {
       if (j < 0 || j * S >= g.h) continue; const y = Math.min(g.h - 1, j * S + S / 2), sin = Math.sin((y + 0.5) * Math.PI / g.h), n = Math.max(1, Math.round(g.n * sin / S)), i0 = Math.floor(cx / g.cols[Math.min(g.h - 1, Math.floor(cy))] * n), w = Math.min(Math.floor(n / 2), span);
       for (let i = i0 - w; i <= i0 + w; i++) {
-        const k = j * 4096 + ((i % n) + n) % n; let c = this.cells.get(k); if (!c) { const l = (((i % n) + n) % n + 0.5) / n * TAU, t = (j * S + S / 2) * Math.PI / g.h, u = [Math.sin(t) * Math.sin(l), Math.cos(t), Math.sin(t) * Math.cos(l)]; if (g.dist(u, at) > reach + 6) continue; if (made > 5) continue; made++; c = this.sow(k, j * S, S, l, TAU / n, u); this.cells.set(k, c); }
+        const k = j * 4096 + ((i % n) + n) % n; let c = this.cells.get(k); if (!c) { const l = (((i % n) + n) % n + 0.5) / n * TAU, t = (j * S + S / 2) * Math.PI / g.h, u = [Math.sin(t) * Math.sin(l), Math.cos(t), Math.sin(t) * Math.cos(l)]; if (g.dist(u, at) > reach + 6) continue; if (made > 5 && !this.world.stage.hurry) continue; made++; c = this.sow(k, j * S, S, l, TAU / n, u); this.cells.set(k, c); }
         const r = this.R, d = this.see(c.u[0] * r, c.u[1] * r, c.u[2] * r, S * 0.8); if (d < 0 || d > reach * 2.6) continue;
-        for (const q of c.L) { if (this.map.occ[q.i] || this.map.lines[q.i]) continue; const M = q.M, D = Math.hypot(M[12] - V.eye[0], M[13] - V.eye[1], M[14] - V.eye[2]); if (D > q.s * 125 * V.near) continue; this.crowds.of(q.n, D < 16 * V.detail * q.s + 6 ? 0 : D < 42 * V.detail * q.s + 14 ? 1 : 2).add(M, V.t, 0, 0, q.r, q.c[0], q.c[1], q.c[2], 0); }
+        for (const q of c.L) { if (this.map.occ[q.i] || this.map.lines[q.i]) continue; const M = q.M, D = Math.hypot(M[12] - V.eye[0], M[13] - V.eye[1], M[14] - V.eye[2]); if (D > (q.g ? 34 * V.near : q.s * 125 * V.near)) continue; this.crowds.of(q.n, D < 16 * V.detail * q.s + 6 ? 0 : D < 42 * V.detail * q.s + 14 ? 1 : 2).add(M, V.t, 0, 0, q.r, q.c[0], q.c[1], q.c[2], 0); }
       }
     }
     if (this.cells.size > 900) { let k = 0; for (const key of this.cells.keys()) { this.cells.delete(key); if (++k > 300) break; } }
   }
   sow(key, y0, S, lon, dl, uc) {
-    const m = this.map, g = this.grid, r = U.rng((key ^ m.seed) >>> 0 || 1), L = [], b = m.def.body, land = m.land, look = LOOK[b], base = [look.rock, look.mid].map(lin), P = this.world.bio; const put = (n, u, s, col, i, sink) => { const h = land.height(u); if (m.def.sea && h < 0.12 && n !== 'n_rock2') return; const M = new Float32Array(16); this.stand(u, this.R + h - (sink || 0.04), r() * 6.28, s, M); L.push({ n, M, s, c: col, i, r: r() }); };
+    const m = this.map, g = this.grid, r = U.rng((key ^ m.seed) >>> 0 || 1), L = [], b = m.def.body, land = m.land, look = LOOK[b], base = [look.rock, look.mid].map(lin), P = this.world.bio; const put = (n, u, s, col, i, sink) => { const h = land.height(u); if (m.def.sea && h < 0.12 && n !== 'n_rock2') return; const M = new Float32Array(16); this.stand(u, this.R + h - (sink || 0.04), r() * 6.28, s, M); L.push({ n, M, s, c: col, i, r: r(), g: n === 'n_grass' || n === 'n_herb' }); };
     const many = b === 'earth' ? 34 : 15;
     for (let q = 0; q < many; q++) {
       const y = y0 + r() * S, l = lon + (r() - 0.5) * dl; if (y < 1 || y >= g.h - 1) continue; const t = y * Math.PI / g.h, u = [Math.sin(t) * Math.sin(l), Math.cos(t), Math.sin(t) * Math.cos(l)], [x, yy] = g.locate(u), i = g.ix(Math.floor(x), Math.floor(yy)), T = m.terrain[i], k = r(), v = 0.75 + r() * 0.5; if (T === T_LIQUID) continue; const c = base[r() < 0.6 ? 0 : 1], tint = [c.r * 1.7 * v, c.g * 1.7 * v, c.b * 1.7 * v];
       if (m.dep[i]) { if (k < 0.55) { const it = ITEM_KEYS[m.dep[i] - 1]; put('n_' + it, u, 0.55 + r() * 0.55, tint, i, 0.02); } continue; }
       if (b === 'earth' && T !== T_ROUGH) { const f = P.fbm(u[0] * 7.5, u[1] * 7.5, u[2] * 7.5, 3) + 0.10, cold = Math.abs(u[1]) > 0.62; if (Math.abs(u[1]) < 0.86 && k < U.clamp(f * 3.2, 0.02, 0.85)) { put(cold || r() < 0.35 ? 'n_pine' : 'n_tree', u, 0.95 + r() * 0.8, [1, 1, 1], i, 0.05); continue; } if (k > 0.86) { put('n_bush', u, 0.6 + r() * 0.6, [1, 1, 1], i, 0.05); continue; } if (k < 0.90 && q > 8) continue; }
       if (T === T_ROUGH ? k < 0.5 : k < (b === 'earth' ? 0.10 : 0.30)) { const big = Math.pow(r(), 3); put(['n_rock0', 'n_rock1', 'n_rock2'][Math.floor(r() * 3)], u, 0.30 + big * (T === T_ROUGH ? 1.9 : 1.1), tint, i, 0.06); }
+    }
+    if (b === 'earth') for (let q = 0; q < 90; q++) { // grass, only drawn close by
+      const y = y0 + r() * S, l = lon + (r() - 0.5) * dl; if (y < 1 || y >= g.h - 1) continue; const t = y * Math.PI / g.h, u = [Math.sin(t) * Math.sin(l), Math.cos(t), Math.sin(t) * Math.cos(l)]; if (Math.abs(u[1]) > 0.78) continue; const [x, yy] = g.locate(u), i = g.ix(Math.floor(x), Math.floor(yy)); if (m.terrain[i] || m.dep[i]) continue; const f = P.fbm(u[0] * 19, u[1] * 19, u[2] * 19, 2); if (f < -0.12 + r() * 0.3) continue; const v = 0.8 + r() * 0.4; put(r() < 0.10 ? 'n_herb' : 'n_grass', u, 0.7 + r() * 0.7, [v * 0.55, v * 0.60, v * 0.55], i, 0.02);
     }
     return { u: uc, L };
   }
@@ -177,6 +181,18 @@ class Site {
   ghost(p) { const M = this.place(this.map, p.type, p.x, p.y, p.rot || 0), md = Models.get(p.type), c = p.bad ? [1.0, 0.22, 0.16] : [0.35, 1.0, 0.62]; const d = this.see(M[12], M[13], M[14], md.size.r); if (d < 0) return; for (let i = 0; i < 3; i++) M[12 + i] += M[4 + i] * 0.02; this.crowds.of(p.type, this.lod(d, md.size.r), true).add(M, this.V.t, 0.6, 0, 0, c[0], c[1], c[2], 0); }
 
   dispose() { this.lines.dispose(); this.crowds.dispose(); for (const c of this.cables.values()) c.mesh.geometry.dispose(); }
+}
+// light that falls on the ground round a building at night: color, reach, strength
+const POOL = { any: [[1.0, 0.80, 0.55], 1.9, 1.7], smelter: [[1.0, 0.50, 0.18], 2.3, 3.4], lab: [[0.55, 0.78, 1.0], 1.9, 2.4], fission: [[0.45, 0.80, 1.0], 1.9, 2.4], fusion: [[0.70, 0.62, 1.0], 1.9, 3], pad: [[1.0, 0.86, 0.66], 1.7, 2.6], mine: [[1.0, 0.84, 0.60], 1.9, 1.6] };
+class Pools {
+  constructor(group) {
+    this.cap = 512; this.n = 0; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.geo = g; this.A = {}; for (const [k, w] of [['iX', 4], ['iZ', 3], ['iU', 3], ['iK', 3]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * w), w).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); this.A[k] = a; }
+    // brightens what is already there, so the ground keeps its own color
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, vertexShader: 'attribute vec4 iX; attribute vec3 iZ, iU, iK; varying vec2 q; varying vec3 c; void main() { q = position.xz; c = iK; vec3 p = iX.xyz + (iZ * position.z + cross(iU, iZ) * position.x) * iX.w; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }', fragmentShader: 'varying vec2 q; varying vec3 c; void main() { float r = length(q); if (r > 1.0) discard; float a = pow(1.0 - r, 1.6); gl_FragColor = vec4(c * a, 0.0); }' }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; group.add(this.mesh);
+  }
+  add(M, r, c, k) { if (this.n >= this.cap) return; const i = this.n++, A = this.A, l = Math.hypot(M[8], M[9], M[10]); A.iX.array.set([M[12] + M[4] * 0.35, M[13] + M[5] * 0.35, M[14] + M[6] * 0.35, r], i * 4); A.iZ.array.set([M[8] / l, M[9] / l, M[10] / l], i * 3); A.iU.array.set([M[4], M[5], M[6]], i * 3); A.iK.array.set([c[0] * k, c[1] * k, c[2] * k], i * 3); }
+  flush() { this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0; for (const k in this.A) this.A[k].needsUpdate = true; this.n = 0; }
 }
 const V_SIZE = (r) => Math.max(0.35, r);
 const SITE_GRAY = new THREE.Color(0.55, 0.58, 0.62);

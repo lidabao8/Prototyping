@@ -11,8 +11,8 @@ const Models = {
     let m = this.kits.get(name);
     if (!m) {
       const k = new Kit(0, this.seed(name)); MODELS[name](k); const s = k.size();
-      m = { name, parts: k.parts, geo: [k.geometry(), null, null], size: s, space: !!k.space, mat: Mat.hull(k.parts) };
-      m.depth = Mat.hullDepth(m.mat); m.ghost = Mat.ghost(m.mat); this.kits.set(name, m);
+      m = { name, parts: k.parts, geo: [k.geometry(), null, null], size: s, space: !!k.space, mat: Mat.hull(k.parts, k.leafy) };
+      m.depth = Mat.hullDepth(m.mat, k.leafy); m.ghost = Mat.ghost(m.mat); this.kits.set(name, m);
     }
     return m;
   },

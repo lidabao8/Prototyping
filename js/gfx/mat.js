@@ -4,7 +4,7 @@
 // a few additions of our own: light that stops at the edge of the planet's shadow,
 // and hull shading that gives painted metal its seams, wear, dirt and lamps.
 
-const PAT = { paint: 0, metal: 1, rubber: 2, concrete: 3, solar: 4, hazard: 5, grille: 6, windows: 7, foil: 8, tint: 9, glow: 10, glass: 11, heat: 12, fluid: 13, stone: 14, leaf: 15 };
+const PAT = { paint: 0, metal: 1, rubber: 2, concrete: 3, solar: 4, hazard: 5, grille: 6, windows: 7, foil: 8, tint: 9, glow: 10, glass: 11, heat: 12, fluid: 13, stone: 14, leaf: 15, card: 16 };
 // what makes a lamp shine: always, while running, the state of the building, its product, only at night
 const LAMP = { always: 0, run: 1, state: 2, tint: 3, night: 4 };
 
@@ -14,14 +14,14 @@ const Mat = {
     uSun: { value: new THREE.Vector3(0, 0, 1) }, uPR: { value: 100 }, uAir: { value: 0 }, uDusk: { value: new THREE.Color(1, 0.45, 0.18) },
     uTime: { value: 0 }, uDust: { value: new THREE.Color(0.35, 0.33, 0.3) }, uDustAmt: { value: 0.5 }, uNightMin: { value: 0 },
     uHaze: { value: new THREE.Color(0, 0, 0) }, uHazeK: { value: 0 }, uEye: { value: new THREE.Vector3() }, uCenter: { value: 0 },
-    uEnvRot: { value: new THREE.Matrix3() }, tHull: { value: null }, tSoil: { value: null }, tNoise: { value: null }, tRock: { value: null }, tSand: { value: null }, tGrass: { value: null },
+    uEnvRot: { value: new THREE.Matrix3() }, tHull: { value: null }, tSoil: { value: null }, tNoise: { value: null }, tRock: { value: null }, tSand: { value: null }, tLeaf: { value: null }, tGrass: { value: null },
   },
 
   ready() {
     if (this.done) return;
     this.done = true;
     this.u.tHull.value = Tex.get('hull'); this.u.tSoil.value = Tex.get('soil'); this.u.tNoise.value = Tex.get('noise');
-    this.u.tRock.value = Tex.get('rock'); this.u.tSand.value = Tex.get('sand'); this.u.tGrass.value = Tex.get('grass');
+    this.u.tRock.value = Tex.get('rock'); this.u.tSand.value = Tex.get('sand'); this.u.tGrass.value = Tex.get('grass'); this.u.tLeaf.value = Tex.get('leaves');
   },
 
   COMMON: `
@@ -118,17 +118,20 @@ const Mat = {
     const vec3 STATE[6] = vec3[6](vec3(0.16, 1.0, 0.45), vec3(1.0, 0.62, 0.1), vec3(0.2, 0.55, 1.0), vec3(1.0, 0.1, 0.06), vec3(0.55, 0.65, 0.8), vec3(0.1, 0.12, 0.15));
     float lbRough, lbMetal; vec3 lbGlow; vec2 lbN, lbUv; float lbNk;`,
 
-  hull(parts) {
+  // plants bend in the wind
+  SWAY: `{ float h = max(0.0, transformed.y), w = uTime * 1.25 + iA.w * 40.0; transformed.xz += vec2(sin(w + transformed.y * 1.6), cos(w * 0.83 + transformed.x * 2.0)) * 0.022 * h * uAir + vec2(sin(w * 3.7 + transformed.x * 9.0 + transformed.z * 7.0)) * 0.006 * h * uAir; }`,
+
+  hull(parts, leafy) {
     this.ready();
     const uPiv = [], uAx = [], uAn = [];
     for (let i = 0; i < 12; i++) { const p = parts[i]; uPiv.push(new THREE.Vector3(...(p ? p.pivot : [0, 0, 0]))); uAx.push(new THREE.Vector3(...(p ? p.axis : [0, 1, 0])).normalize()); uAn.push(new THREE.Vector4(...(p ? [p.kind, p.rate, p.amp, p.phase] : [0, 0, 0, 0]))); }
     const own = { uPiv: { value: uPiv }, uAx: { value: uAx }, uAn: { value: uAn }, uSunV: this.u.uSun };
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1 });
     this.patch(m, {
-      key: 'hull', uniforms: own,
-      vHead: this.ANIM, vNormal: 'objectNormal = movePart(objectNormal, true);', vPos: 'transformed = movePart(transformed, false);',
+      key: leafy ? 'leafy' : 'hull', uniforms: own,
+      vHead: this.ANIM + (leafy ? 'uniform float uTime, uAir;' : ''), vNormal: 'objectNormal = movePart(objectNormal, true);', vPos: 'transformed = movePart(transformed, false);' + (leafy ? this.SWAY : ''),
       vEnd: 'vObj = position; vObN = normal; vCol = aCol; vMat = aMat; vEx = aEx; vA = iA; vB = iB;',
-      fHead: this.HULL + '\n#define faceDirectionLB (gl_FrontFacing ? 1.0 : -1.0)\n',
+      fHead: this.HULL + (leafy ? '\nuniform sampler2D tLeaf;' : '') + '\n#define faceDirectionLB (gl_FrontFacing ? 1.0 : -1.0)\n',
       fColor: `
         int pat = int(vMat.z * 255.0 + 0.5), lamp = int(vEx.y * 255.0 + 0.5);
         vec3 base = vCol.rgb * vCol.rgb; float ao = vCol.a, wear = vEx.w;
@@ -176,6 +179,7 @@ const Mat = {
         else if (pat == 13) { float s = texture2D(tNoise, uv * vec2(0.5, 0.25) - vec2(uTime * 0.05, uTime * 0.11)).b; base = vB.rgb * (0.4 + 0.5 * s); lbGlow = vB.rgb * (0.1 + 0.9 * run) * (0.5 + s) * vEx.z * 6.0; lbRough = 0.12; }
         else if (pat == 14) { vec4 rk = texture2D(tRock, uv * 0.22); base = vB.rgb * vCol.rgb * (0.45 + 0.9 * rk.r); lbN = rk.gb * 2.0 - 1.0; lbUv = uv * 0.22; lbNk = 1.1; }
         else if (pat == 15) { base = mix(base, base * vec3(1.35, 1.1, 0.6), fract(vA.w * 7.3) * 0.7) * (0.6 + 0.6 * nx.r) * (0.75 + 0.5 * sx.a); }
+        ${leafy ? `else if (pat == 16) { vec4 q = texture2D(tLeaf, vCol.rg); if (q.a < 0.42) discard; base = q.rgb * q.rgb * vCol.b * 0.72 * mix(vec3(0.80, 1.0, 0.80), vec3(1.25, 1.0, 0.55), fract(vA.w * 7.3) * 0.8) * vB.rgb; vec3 v = normalize(vWP - uEye); lbGlow = base * sunThrough(vWP) * vec3(1.2, 1.2, 0.6) * (0.10 + 0.9 * pow(max(0.0, dot(v, uSun)), 3.0)) * smoothstep(-0.05, 0.25, sunHigh(vWP)) * ao; }` : ''}
         // dust gathers low down and on top
         float low = 1.0 - smoothstep(0.0, 0.85, vObj.y), flatUp = max(0.0, vObN.y);
         float dust = uDustAmt * clamp((low * 0.75 + flatUp * 0.30) * smoothstep(0.35, 0.75, sx.a * 0.6 + nx.g * 0.55), 0.0, 1.0);
@@ -192,13 +196,14 @@ const Mat = {
   },
 
   // the same movements for the shadow pass
-  hullDepth(m) {
+  hullDepth(m, leafy) {
     const d = new THREE.MeshDepthMaterial();
     d.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, m.own);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + this.ANIM).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = movePart(transformed, false);');
+      Object.assign(s.uniforms, m.own, leafy ? { tLeaf: this.u.tLeaf, uTime: this.u.uTime, uAir: this.u.uAir } : {});
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + this.ANIM + (leafy ? 'uniform float uTime, uAir;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = movePart(transformed, false);' + (leafy ? this.SWAY + 'vCol = aCol; vMat = aMat;' : ''));
+      if (leafy) s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform sampler2D tLeaf; varying vec4 vCol, vMat;\nvoid main() { if (vMat.z * 255.0 > 15.5 && texture2D(tLeaf, vCol.rg).a < 0.42) discard;');
     };
-    d.customProgramCacheKey = () => 'hullDepth';
+    d.customProgramCacheKey = () => leafy ? 'leafyDepth' : 'hullDepth';
     return d;
   },
 

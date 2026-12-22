@@ -7,7 +7,8 @@
 // a smooth line over the ground: points, directions and distance from the start
 class Curve {
   // P: unit vectors; bend: how much of each corner is rounded; h: height above ground
-  constructor(view, P, h, bend, step) {
+  // over: places where the line has to climb over others, as [unit vector, height]
+  constructor(view, P, h, bend, step, over) {
     const U_ = [], k = bend === undefined ? 0.5 : bend; const mix = (a, b, t) => U3.norm([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
     U_.push(P[0]);
     for (let i = 1; i < P.length - 1; i++) {
@@ -19,7 +20,8 @@ class Curve {
     const V = [U_[0]]; for (let i = 1; i < U_.length; i++) { const l = Math.hypot(...U3.sub(U_[i], V[V.length - 1])) * view.R; if (l < 0.02) continue; const n = step ? Math.ceil(l / step) : 1; const a = V[V.length - 1]; for (let j = 1; j <= n; j++) V.push(n === 1 ? U_[i] : mix(a, U_[i], j / n)); }
     if (V.length < 2) V.push(U3.norm(U3.add(V[0], [1e-4, 0, 0])));
     const N = this.n = V.length; this.P = new Float32Array(N * 3); this.F = new Float32Array(N * 3); this.S = new Float32Array(N * 3); this.N = new Float32Array(N * 3); this.cum = new Float32Array(N);
-    for (let i = 0; i < N; i++) { const r = view.R + view.heightOver(V[i]) + h; for (let j = 0; j < 3; j++) this.P[i * 3 + j] = V[i][j] * r; }
+    this.up = new Float32Array(N); if (over) for (let i = 0; i < N; i++) for (const [u, l] of over) { const d = view.R * Math.hypot(u[0] - V[i][0], u[1] - V[i][1], u[2] - V[i][2]); if (d < 2.1) this.up[i] = Math.max(this.up[i], l * (1 - U.smooth((d - 0.55) / 1.5))); }
+    for (let i = 0; i < N; i++) { const r = view.R + view.heightOver(V[i]) + h + this.up[i]; for (let j = 0; j < 3; j++) this.P[i * 3 + j] = V[i][j] * r; }
     for (let i = 0; i < N; i++) {
       const a = Math.max(0, i - 1) * 3, b = Math.min(N - 1, i + 1) * 3, f = U3.norm([this.P[b] - this.P[a], this.P[b + 1] - this.P[a + 1], this.P[b + 2] - this.P[a + 2]]), s = U3.norm(U3.cross(f, V[i])), u = U3.cross(s, f);
       this.F.set(f, i * 3); this.S.set(s, i * 3); this.N.set(u, i * 3); if (i) this.cum[i] = this.cum[i - 1] + Math.hypot(this.P[i * 3] - this.P[i * 3 - 3], this.P[i * 3 + 1] - this.P[i * 3 - 2], this.P[i * 3 + 2] - this.P[i * 3 - 1]);
@@ -41,7 +43,7 @@ class Strip {
   // one long face between two edges running along a curve. a, b: [side, up]
   face(c, a, b, col, pat, slot, metal, rough, v0, v1) {
     const base = this.P.length / 3, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, P = c.P, S = c.S, N = c.N;
-    for (let i = 0; i < c.n; i++) { const k = i * 3; for (const [q, v] of [[a, v0 || 0], [b, v1 === undefined ? 1 : v1]]) { this.P.push(P[k] + S[k] * q[0] + N[k] * q[1], P[k + 1] + S[k + 1] * q[0] + N[k + 1] * q[1], P[k + 2] + S[k + 2] * q[0] + N[k + 2] * q[1]); this.N.push(S[k] * nx + N[k] * ny, S[k + 1] * nx + N[k + 1] * ny, S[k + 2] * nx + N[k + 2] * ny); this.C.push(col[0], col[1], col[2], pat); this.U.push(c.cum[i], v, slot, metal + rough * 0.01); } }
+    for (let i = 0; i < c.n; i++) { const k = i * 3, up = c.up ? c.up[i] : 0, foot = up > 0.24 ? 0.03 : -0.5 - up; for (const [q0, v] of [[a, v0 || 0], [b, v1 === undefined ? 1 : v1]]) { const q = q0[1] <= -0.5 ? [q0[0], foot] : q0; this.P.push(P[k] + S[k] * q[0] + N[k] * q[1], P[k + 1] + S[k + 1] * q[0] + N[k + 1] * q[1], P[k + 2] + S[k + 2] * q[0] + N[k + 2] * q[1]); this.N.push(S[k] * nx + N[k] * ny, S[k + 1] * nx + N[k + 1] * ny, S[k + 2] * nx + N[k + 2] * ny); this.C.push(col[0], col[1], col[2], pat); this.U.push(c.cum[i], v, slot, metal + rough * 0.01); } }
     for (let i = 0; i + 1 < c.n; i++) { const g = base + i * 2; this.I.push(g, g + 1, g + 3, g, g + 3, g + 2); }
   }
   tube(c, y, r, n, col, pat, slot, metal, rough) {
@@ -107,8 +109,10 @@ class Lines {
   // work out which patches changed and rebuild those
   refresh(m) {
     if (this.version === m.version && this.mapOf === m) return; this.version = m.version; this.mapOf = m; const want = new Map(), alive = new Set(), list = [];
+    const X = this.crossings(m);
     const put = (key, s, dx, dy, sig) => {
-      let c = this.curves.get(key); if (!c || c.sig !== sig) { const P = this.points(m, s, dx, dy); if (!P) return; c = { sig, key, curve: new Curve(this.view, P, 0, s.kind === 'pipe' ? 0.4 : 0.5, 1.2), s, slot: this.slot(s) }; const k = Math.floor(P.length / 2); c.u = P[k]; c.bucket = [P[k][0], P[k][1], P[k][2]].map((v) => Math.floor(v * this.view.R / 26)).join(); this.curves.set(key, c); c.fresh = true; }
+      const over = X.get(s.id) && X.get(s.id).map(([x, y, l]) => [m.grid.unitIn(x + dx + 0.5, y + dy + 0.5, y + dy), l]); if (over) sig += X.get(s.id).join(';');
+      let c = this.curves.get(key); if (!c || c.sig !== sig) { const P = this.points(m, s, dx, dy); if (!P) return; c = { sig, key, curve: new Curve(this.view, P, 0, s.kind === 'pipe' ? 0.4 : 0.5, over ? 0.35 : 1.2, over), s, slot: this.slot(s) }; const k = Math.floor(P.length / 2); c.u = P[k]; c.bucket = [P[k][0], P[k][1], P[k][2]].map((v) => Math.floor(v * this.view.R / 26)).join(); this.curves.set(key, c); c.fresh = true; }
       c.s = s; alive.add(key); if (!want.has(c.bucket)) want.set(c.bucket, []); want.get(c.bucket).push(c); list.push(c);
     };
     const sig = (s) => { const p = s.path; return s.kind + s.tier + (s.built ? 1 : 0) + (s.from ? s.from.m || 'j' : '') + '>' + (s.to ? s.to.m || 'j' : '') + p.length + ':' + (p.length ? p[0].join() + ';' + p[p.length - 1].join() + ';' + p[p.length >> 1].join() : ''); };
@@ -121,6 +125,13 @@ class Lines {
     for (const [b, L] of want) { const key = L.map((c) => c.key + c.sig).join('|'), o = this.buckets.get(b); if (o && o.key === key) { o.list = L; continue; } if (o) this.toss(o); this.buckets.set(b, { key, list: L, mesh: this.build(L) }); }
     this.list = list;
   }
+  // tiles where lines cross without joining: the later one goes over as a bridge
+  crossings(m) {
+    const T = new Map(), J = new Set(), out = new Map(), g = m.grid; for (const j of m.juncs.values()) J.add(g.ix(g.wrap(j.x, j.y), j.y));
+    for (const s of m.segs.values()) for (const p of s.path) { const i = g.ix(g.wrap(p[0], p[1]), p[1]); if (m.lines[i] < 2 || J.has(i)) continue; let L = T.get(i); if (!L) T.set(i, L = []); if (!L.includes(s)) L.push(s); }
+    for (const [, L] of T) { if (L.length < 2) continue; L.sort((a, b) => (b.kind === 'pipe') - (a.kind === 'pipe') || a.id - b.id); let h = 0; for (let i = 1; i < L.length; i++) { h += L[i - 1].kind === 'pipe' ? 0.66 : 0.58; const s = L[i], p = s.path.find((q) => L[0].path.some((w) => w[0] === q[0] && w[1] === q[1])) || s.path[0]; if (!out.has(s.id)) out.set(s.id, []); out.get(s.id).push([p[0], p[1], h]); } }
+    return out;
+  }
   toss(o) { if (o.mesh) { this.group.remove(o.mesh); o.mesh.geometry.dispose(); } }
 
   build(L) {
@@ -132,6 +143,7 @@ class Lines {
         if (s.tier === 3) { for (const a of [-1, 1]) S.face(q, [a * 0.30 - 0.015, 0.09], [a * 0.30 + 0.015, 0.09], edge[3], 4, i, 0, 0.4); }
       } else {
         const W = 0.36, D = 0.29, y = 0.15, t = 0.205; S.face(q, [-W, -0.5], [-W, t], dark, 0, i, 0, 0.55); S.face(q, [-W, t], [-D, t], st, 0, i, 1, 0.4); S.face(q, [-D, t], [-D, y], dark, 0, i, 0, 0.6); S.face(q, [-D, y], [D, y], [0.2, 0.2, 0.2], 1, i, 0, 0.7, 0, 1); S.face(q, [D, y], [D, t], dark, 0, i, 0, 0.6); S.face(q, [D, t], [W, t], st, 0, i, 1, 0.4); S.face(q, [W, t], [W, -0.5], dark, 0, i, 0, 0.55);
+        if (q.up.some((v) => v > 0)) S.face(q, [W, 0.03], [-W, 0.03], dark, 0, i, 0, 0.6);
         for (const a of [-1, 1]) S.face(q, a < 0 ? [-W - 0.004, 0.115] : [W + 0.004, 0.15], a < 0 ? [-W - 0.004, 0.15] : [W + 0.004, 0.115], edge[s.tier], 4, i, 0, 0.4);
       }
     }
