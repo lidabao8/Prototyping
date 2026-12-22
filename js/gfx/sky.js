@@ -105,7 +105,7 @@ const Air = {
         float n3(vec3 p) { vec3 a = abs(normalize(vP)); a = pow(a, vec3(6.0)); a /= a.x + a.y + a.z; return texture2D(tNoise, p.zy).r * a.x + texture2D(tNoise, p.xz).r * a.y + texture2D(tNoise, p.xy).r * a.z; }
         float dens(vec3 u) { vec3 q = u + vec3(uTime * 0.0006, 0.0, uTime * 0.0004); float w = n3(q * 0.9), a = n3(q * 0.42 + w * 0.09), b = n3(q * 1.7 + w * 0.16), c = n3(q * 5.1 - w * 0.2); return a * 0.55 + b * 0.32 + c * 0.17; }
         void main() { vec3 u = normalize(vP); float d = dens(u), a = smoothstep(0.52, 0.68, d + 0.05 * sin(u.y * 9.0)), l = dens(u + uSunL * 0.012), sh = clamp(1.0 - (l - d) * 5.0, 0.35, 1.25), s = dot(u, uSunL), day = smoothstep(-0.12, 0.25, s);
-          vec3 c = mix(vec3(1.0, 0.52, 0.28), vec3(1.0), smoothstep(0.0, 0.35, s)) * day * sh * 1.9 + vec3(0.010, 0.014, 0.024); gl_FragColor = vec4(c, a * 0.88 * mix(smoothstep(48.0, 130.0, distance(vP, uEyeC)), 1.0, uFade)); }` }));
+          vec3 c = mix(vec3(1.0, 0.52, 0.28), vec3(1.0), smoothstep(0.0, 0.35, s)) * day * sh * 1.9 + vec3(0.010, 0.014, 0.024); gl_FragColor = vec4(c, a * 0.88 * mix(smoothstep(60.0, 150.0, distance(vP, uEyeC) - max(0.0, length(uEyeC) - uR) * 1.1), 1.0, uFade)); }` }));
     m.frustumCulled = false; m.renderOrder = 5; return m;
   },
   ring(R) {

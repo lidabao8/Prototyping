@@ -70,7 +70,7 @@ const Mat = {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (o.fGlow || ''))
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + (o.fAO || ''))
         .replace('#include <opaque_fragment>', (o.fOut || '') + '\noutgoingLight = throughAir(outgoingLight, vWP);\n#include <opaque_fragment>')
-        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= sunThrough(vWP);'));
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= sunThrough(vWP) * smoothstep(-0.03, 0.07, dot(nonPerturbedNormal, directLight.direction));'));
       s.fragmentShader = f;
       s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', 'uniform mat3 uEnvRot;\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/envMapRotation \*/g, 'uEnvRot *'));
       if (o.after) o.after(s);

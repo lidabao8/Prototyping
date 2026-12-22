@@ -100,7 +100,7 @@ const Tex = {
     sand() {
       const N = 512, n = this.noise(23), M = new Float32Array(N * N);
       const H = this.field(N, (x, y) => {
-        const i = Math.round(y * N) * N + Math.round(x * N), w = n.fbm(x, y, 3, 4) * 0.11, r = Math.sin((x * 3 + y * 17 + w * 9) * 6.2832);
+        const i = Math.round(y * N) * N + Math.round(x * N), w = n.fbm(x, y, 3, 5) * 0.34, r = Math.sin((x * 3 + y * 17 + w * 9) * 6.2832) * U.clamp(0.5 + n.fbm(x + 0.6, y + 0.2, 4, 3) * 2.2, 0, 1);
         M[i] = 0.5 + n.fbm(x + 0.3, y, 4, 6, 0.62) * 0.8;
         return 0.5 + (r > 0 ? Math.pow(r, 1.6) : r * 0.6) * 0.075 + n.fbm(x, y, 8, 6, 0.6) * 0.16;
       });
