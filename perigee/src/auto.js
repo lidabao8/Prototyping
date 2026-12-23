@@ -106,7 +106,7 @@ const gapTo = (p, b) => Math.hypot(Math.max(b.min.x - p.x, 0, p.x - b.max.x), Ma
 export const gap = (S, p, skip) => { let m = 1e9; for (const b of S.boxes) if (!b.off && !(skip && b.eq === skip)) m = Math.min(m, gapTo(p, b)); return m; };
 const side = (p, b) => Math.max(b.min.x - p.x, p.x - b.max.x, b.min.y - p.y, p.y - b.max.y, b.min.z - p.z, p.z - b.max.z); // the same distance, measured as a box
 const hits = (a, b, q, r) => { let t0 = 0, t1 = 1; for (const k of AX) { const d = b[k] - a[k], lo = q.min[k] - r - a[k], hi = q.max[k] + r - a[k]; if (Math.abs(d) < 1e-6) { if (lo > 0 || hi < 0) return false; continue; } const u = lo / d, v = hi / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); if (t0 > t1) return false; } return true; }, AX = ['x', 'y', 'z'];
-const siteR = s => SITES[s.type].r + 1.8;
+const siteR = s => s.r + 1.8;
 // Is the straight line from a to b free? An end that is already close to a wall gets a smaller margin there.
 export function clear(a, b) {
   const S = G.st, s = G.world.site; for (const q of S.boxes) { if (q.off || !hits(a, b, q, CLR)) continue; const m = Math.min(side(a, q), side(b, q)); if (m >= CLR || hits(a, b, q, Math.max(.25, m - .03))) return false; }

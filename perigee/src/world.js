@@ -43,7 +43,7 @@ export class World {
     if (type === 'sat') { const b = satBody(M.ext); s.g.add(b); s.box = V3(1.4, 1.4, 2.2); for (const d of [0, 1]) { if (d === 1 && R() < .5) continue; const w = buildEquip('solar'), p = w.userData.p; w.position.copy(faceN[d]).multiplyScalar(1.3); w.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(faceX(d), faceY(d), faceN[d])); let y = 0, z = .92; const cut = d ? 8 : 5 + (R() * 3 | 0); p.leaves.forEach((o, i) => { const a = (i % 2 ? -1 : 1) * (.05 + (i > cut - 3 ? .4 : 0)); o.position.set(0, y, z); o.rotation.x = a; o.visible = i < cut; y -= Math.sin(a) * .9; z += Math.cos(a) * .9; }); p.boom.scale.z = 4; p.rot.rotation.z = .5; s.g.add(w); } const dh = buildEquip('dish'); dh.position.set(0, 0, 2.5); s.g.add(dh);
       [['lithium', 1], ['lithium', 0], ['chip', 2], ['chip', 3], ['chip', 1], ['titanium', 2], ['titanium', 3], ['titanium', 0]].forEach(([k, d], i) => { const p = faceN[d].clone().multiplyScalar(1.3).add(V3(0, 0, (i % 3 - 1) * 1.35)).addScaledVector(faceX(d), i % 2 ? .4 : -.4); node(k, p, faceN[d].clone(), k === 'titanium' ? 2 : 1, wreckNode(M.ext, k), .8); }); }
     World.make[type]?.(this, s, node);
-    const e = this.extent(); s.g.position.set(e.x + (s.half ?? s.r) + 9, (R() - .5) * 6, near ? -70 : -150); s.g.rotation.set(0, 0, 0); G.scene.add(s.g); this.site = s; s.age = 0; return s;
+    const e = this.extent(); s.g.position.set(e.x + (s.half ? Math.max(s.half + 9, s.r + 7) : s.r + 9), (R() - .5) * 6, near ? -70 : -150); s.g.rotation.set(0, 0, 0); G.scene.add(s.g); this.site = s; s.age = 0; return s;
   }
   dropSite() { const s = this.site; if (!s) return; s.gone?.(); this.g.scene.remove(s.g); this.site = null; this.nextSite = 200 + R() * 120; }
   updSite(dt) {
