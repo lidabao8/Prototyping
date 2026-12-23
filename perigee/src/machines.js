@@ -24,4 +24,7 @@ export const MACH = {};
 //   lights(g, cam)          lights inside: [[x, y, z, [r, g, b], strength]]. Six are drawn, the nearest first.
 //   mark(g)                 markers in the view: { key: [Vector3, text] }
 //   sleep(g, seconds)       the player slept, so this much time passed. The station already ran.
+// A system can take the mouse and the keys: set g.grab = { x: 0, y: 0, esc: fn }. Each frame it gets the mouse motion in x and y (radians), and the player and the tools get nothing.
+//   Read g.m.down, g.m.click, and g.edge.KeyE in update(). esc runs when the player presses Escape. Set g.grab = null to give the controls back.
+// A system can take the camera: set g.cine = { pos, look, fov, up }. up is optional.
 export const SYS = [];

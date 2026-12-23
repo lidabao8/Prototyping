@@ -80,7 +80,7 @@ export const BUILDS = {
   galley:   { kind: 'rack', g: 'Food', n: 'Galley', d: 'Cooks hot meals.', cost: { scrap: 4, wire: 3, polymer: 2 }, load: .8 },
   bunk:     { kind: 'rack', g: 'Food', n: 'Bunk', d: 'Sleep to pass time and heal.', cost: { foil: 4, polymer: 3 } },
 
-  research: { kind: 'rack', g: 'Work', n: 'Research bench', d: 'Take an item apart to learn what it can make.', cost: { scrap: 4, wire: 3, polymer: 2 }, load: .2 },
+  research: { kind: 'rack', g: 'Work', n: 'Research bench', d: 'Study materials, decode samples, and run research projects.', cost: { scrap: 4, wire: 3, polymer: 2 }, load: .3 },
   furnace:  { kind: 'rack', g: 'Work', n: 'Induction furnace', d: 'Smelts scrap and ore. It makes a lot of heat.', cost: { scrap: 7, wire: 5, foil: 3 }, load: 2.4 },
   locker:   { kind: 'rack', g: 'Work', n: 'Locker', d: 'Stores items. You keep them if you die.', cost: { scrap: 4, polymer: 2 } },
   net:      { kind: 'ext', g: 'Work', n: 'Capture net', d: 'Catches debris that drifts into it. Face it into the stream.', cost: { polymer: 6, wire: 4, scrap: 4 }, reach: 1 },
@@ -117,20 +117,23 @@ export const PROJECTS = {
   light:      { n: 'Grow lights', d: 'Crops grow 40% faster.', data: 25, cost: { glass: 1 }, t: 45, study: ['glass'], mod: { crop: 1.4 }, x: 0, y: 2 },
   logistics:  { n: 'Duct logistics', d: 'Opens the cargo router.', data: 25, cost: { chip: 1 }, t: 60, study: ['chip'], x: 0, y: 3 },
   optics:     { n: 'Optics', d: 'Opens the telescope.', data: 20, cost: { glass: 1 }, t: 60, study: ['glass', 'chip'], x: 0, y: 4 },
-  suppress:   { n: 'Fire suppression', d: 'Opens automatic fire suppression.', data: 25, cost: { alloy: 1 }, t: 45, study: ['alloy', 'chip'], x: 1, y: 0 },
+  suppress:   { n: 'Fire suppression', d: 'Opens automatic fire suppression.', data: 25, cost: { alloy: 1 }, t: 45, study: ['alloy', 'chip'], x: 2, y: 2 },
   tether:     { n: 'Electrodynamic tether', d: 'Opens the tether.', data: 60, cost: { wire: 6 }, t: 75, study: ['steel'], needs: ['cells'], x: 1, y: 1 },
   agronomy:   { n: 'Garden robotics', d: 'Opens the garden arm.', data: 50, cost: { alloy: 2 }, t: 75, needs: ['light', 'logistics'], x: 1, y: 2 },
   drones:     { n: 'Drones', d: 'Opens the drone dock.', data: 60, cost: { chip: 1, lithium: 1 }, t: 90, needs: ['logistics'], x: 1, y: 3 },
   dosimetry:  { n: 'Storm forecast', d: 'Warns of solar storms two minutes earlier. Opens the storm shelter.', data: 45, cost: { glass: 1 }, t: 60, needs: ['optics'], x: 1, y: 4 },
-  composite:  { n: 'Composites', d: 'Opens composite panels in the furnace.', data: 40, cost: { polymer: 4, glass: 1 }, t: 60, study: ['glass'], needs: ['heatpipe'], x: 2, y: 0 },
+  composite:  { n: 'Composites', d: 'Opens composite panels in the furnace.', data: 40, cost: { polymer: 4, glass: 1 }, t: 60, study: ['glass'], needs: ['heatpipe'], x: 1, y: 0 },
   super:      { n: 'Superalloy', d: 'Opens superalloy in the furnace.', data: 50, cost: { titanium: 1, steel: 1 }, t: 75, study: ['titanium', 'steel'], needs: ['heatpipe'], x: 2, y: 1 },
-  cryo:       { n: 'Cryogenics', d: 'Opens the propellant plant and the cryogenic tank.', data: 60, cost: { steel: 2 }, t: 90, study: ['steel', 'titanium'], needs: ['composite'], x: 2, y: 2 },
+  cryo:       { n: 'Cryogenics', d: 'Opens the propellant plant and the cryogenic tank.', data: 60, cost: { steel: 2 }, t: 90, study: ['steel', 'titanium'], needs: ['composite'], x: 2, y: 0 },
   repair:     { n: 'Repair drones', d: 'Opens the repair drone dock.', data: 90, cost: { chip: 1, titanium: 1 }, t: 100, needs: ['drones'], x: 2, y: 3 },
   survey:     { n: 'Deep survey', d: 'Finds the nuclear tug that was lost here. It appears in the navigation console.', data: 80, cost: { chip: 1 }, t: 90, needs: ['optics'], x: 2, y: 4 },
-  keeping:    { n: 'Station keeping', d: 'The navigation console can hold your altitude by itself.', data: 70, cost: { chip: 1 }, t: 75, needs: ['cryo'], x: 3, y: 2 },
+  keeping:    { n: 'Station keeping', d: 'The navigation console can hold your altitude by itself.', data: 70, cost: { chip: 1 }, t: 75, needs: ['cryo'], x: 3, y: 0 },
   nuclear:    { n: 'Nuclear thermal rocket', d: 'Opens the engine that can leave.', data: 150, cost: { fuelrod: 1, super: 1 }, t: 150, needs: ['super', 'composite', 'survey'], x: 3, y: 1 },
   trajectory: { n: 'Escape trajectory', d: 'Opens the guidance computer.', data: 120, cost: { chip: 1 }, t: 120, needs: ['survey', 'dosimetry'], x: 3, y: 4 },
 };
+// Work at the research bench and the telescope. Times are in seconds, rates are in data per minute.
+// first: data for the first study of a material. extra: what each bench after the first adds to a project. more: what each telescope after the first adds. low: a telescope that faces the planet. hold: seconds to record a star.
+export const LAB = { t: { recorder: 20, core: 8 }, study: 4, first: 10, extra: .6, dark: 6, sun: 2, more: .5, low: .3, sight: 15, hold: 2.5 };
 // The escape. Three burns at perigee, where the station is fastest and each kilogram of propellant adds the most energy.
 export const DEPART = { burns: 3, kg: 120, sec: 48, alt: 600, water: 50, meals: 10, sights: 3 };
 // Difficulty: how often things go wrong, and how fast supplies run down.
