@@ -40,6 +40,7 @@ export class Hull {
         continue;
       }
       this.put('frame', base);
+      Hull.fit?.(this, c, base); // events.js: a fan and a breaker box in each module
       for (let d = 0; d < 6; d++) {
         if (c.torn?.[d]) continue; const m = M(d), h = hash(c.x, c.y, c.z, d), hole = this.open(c, d), out = c.type === 'airlock' && c.out === d;
         if (hole || out) {
@@ -99,6 +100,7 @@ export class Station extends Hull {
   reserved(x, y, z) { const k = key(x, y, z); for (const e of this.eqs) if (e.kind === 'ext') { const D = DIRS[e.dir]; for (let i = 1; i <= BUILDS[e.type].reach; i++) if (key(e.cell.x + D[0] * i, e.cell.y + D[1] * i, e.cell.z + D[2] * i) === k) return 'Equipment is in the way'; } for (const c of this.cells.values()) if (c.type === 'airlock') { const D = DIRS[c.out]; if (key(c.x + D[0], c.y + D[1], c.z + D[2]) === k) return 'That would block the airlock'; } return ''; }
   get n() { let n = 0; for (const c of this.cells.values()) if (pressurized(c)) n++; return n; }
   has(t) { return this.eqs.filter(e => e.type === t && e.hp > 0).length; }
+  share(t) { let n = 0; for (const e of this.eqs) if (e.type === t && e.hp > 0) n += e.cap ?? 1; return n; } // like has(), but a unit with a fault counts for less. e.cap: its share of the rated output, e.duty: its extra use of power (events.js, wear.js)
   canCell(c, d, type) { if (!c) return 'Aim at the station'; const D = DIRS[d], x = c.x + D[0], y = c.y + D[1], z = c.z + D[2]; if (this.cell(x, y, z)) return 'There is no room'; if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 9) return 'Too far from the core'; if (c.win?.[d]) return 'A window is here'; if (c.shield?.[d]) return 'A debris shield is here'; if (this.eqs.some(e => e.cell === c && e.dir === d)) return 'Clear the equipment from this wall first'; const r = this.reserved(x, y, z); if (r) return r;
     if (type !== 'truss') for (let i = 0; i < 6; i++) { const n = this.cell(x + DIRS[i][0], y + DIRS[i][1], z + DIRS[i][2]); if (n && pressurized(n)) { if (n.win?.[i ^ 1] || n.shield?.[i ^ 1]) return 'It would cover a window or shield'; if (this.eqs.some(e => e.cell === n && e.dir === (i ^ 1))) return 'It would cover equipment next door'; } }
     if (type === 'airlock') { if (!pressurized(c)) return 'Attach it to a module'; if (this.cell(x + D[0], y + D[1], z + D[2])) return 'The outer hatch needs open space'; } return ''; }
@@ -136,19 +138,19 @@ export class Station extends Hull {
   cycle(c) { const s = c.st; if (s.ph) return false; s.to = s.p > .5 ? 0 : 1; s.ph = 1; s.t = 0; this.sfx('hatch', this.center(c)); return true; }
 
   get pressure() { return this.air.o2 + this.air.co2 + this.air.n2; }
-  get waterCap() { return 20 + 40 * this.has('tank'); } get propCap() { return 60 + 60 * this.has('tank') + 160 * this.has('bigtank'); } get batCap() { return 10 * this.has('battery') * this.mod.bat; }
+  get waterCap() { return 20 + 40 * this.has('tank'); } get propCap() { return 60 + 60 * this.has('tank') + 160 * this.has('bigtank'); } get batCap() { return 10 * this.share('battery') * this.mod.bat; }
   tick(dt, breathing) { // dt in seconds
     const m = dt / 60, n = this.n, S = this.stat, A = this.air; this.time += dt; let gen = 0;
-    for (const e of this.eqs) { e.want = false; if (e.hp <= 0 || !e.on) continue; if (e.type === 'solar') { const k = this.sunV.dot(e.fwd); e.out = 3 * Math.sqrt(Math.max(0, 1 - k * k)) * this.sunI * e.dep * (this.sunK || 1); gen += e.out; } if (e.type === 'rtg') gen += e.out = 1.8; const X = MACH[e.type]; if (X?.gen) gen += X.gen(this, e) || 0;
+    for (const e of this.eqs) { e.want = false; if (e.hp <= 0 || !e.on) continue; if (e.type === 'solar') { const k = this.sunV.dot(e.fwd); e.out = 3 * Math.sqrt(Math.max(0, 1 - k * k)) * this.sunI * e.dep * (e.cap ?? 1) * (this.sunK || 1); gen += e.out; } if (e.type === 'rtg') gen += e.out = 1.8; const X = MACH[e.type]; if (X?.gen) gen += X.gen(this, e) || 0;
       const s = e.st; e.want = { scrubber: A.co2 > .12, o2gen: A.o2 < 21.2 && this.water > .02, heater: this.T < 19 || (e.run && this.T < 20.5), water: s.ice > 0 && this.water < this.waterCap - .01, recycler: this.water < this.waterCap, sabatier: A.co2 > .3 && this.water < this.waterCap, hydro: s.p?.seed && s.p.t < 1 && this.water > .01, furnace: s.n > 0, galley: s.n > 0, nav: true, dish: true, laser: true }[e.type] || X?.want?.(this, e) || false; }
     const lights = .08 * n; let av = gen + (this.bat > .001 ? 99 : 0), used = 0; const lit = av >= lights; if (lit) { av -= lights; used += lights; } this.dark = !lit;
     let inside = lit ? lights : 0, short = false; const L = this.eqs.filter(e => e.want).sort((a, b) => prio(a) - prio(b));
-    for (const e of this.eqs) if (!e.want) e.run = 0; for (const e of L) { const q = MACH[e.type]?.load?.(this, e) ?? BUILDS[e.type].load ?? 0; e.kw = q; if (av >= q) { av -= q; used += q; e.run = 1; if (e.kind === 'rack') inside += q; } else { e.run = 0; short = true; } }
+    for (const e of this.eqs) if (!e.want) e.run = 0; for (const e of L) { const q = (MACH[e.type]?.load?.(this, e) ?? BUILDS[e.type].load ?? 0) * (e.duty || 1); e.kw = q; if (av >= q) { av -= q; used += q; e.run = 1; if (e.kind === 'rack') inside += q; } else { e.run = 0; short = true; } }
     const cap = this.batCap; this.bat = cl(this.bat + (gen - used) * m, 0, cap); S.gen = gen; S.used = used; S.short = short || this.dark;
     // air
     if (breathing) { A.o2 -= .5 * m / n * breathing; A.co2 += .25 * m / n * breathing; }
     let rad = 0; for (const e of this.eqs) {
-      if (e.type === 'radiator' && e.hp > 0) { e.out = 2.2 * this.mod.rad * ((this.T + 273) / 294) ** 4 * cl((this.T - 20.2) / 2, 0, 1) * e.dep; rad += e.out; } if (!e.run) continue; const s = e.st; MACH[e.type]?.run?.(this, e, dt, m);
+      if (e.type === 'radiator' && e.hp > 0) { e.out = 2.2 * this.mod.rad * ((this.T + 273) / 294) ** 4 * cl((this.T - 20.2) / 2, 0, 1) * e.dep * (e.cap ?? 1); rad += e.out; } if (!e.run) continue; const s = e.st; MACH[e.type]?.run?.(this, e, dt, m);
       if (e.type === 'scrubber') A.co2 -= Math.min(A.co2, .9 * m / n * cl(A.co2 / .45, 0, 1)); if (e.type === 'o2gen') { A.o2 += 1.5 * m / n; this.water -= .25 * m; }
       if (e.type === 'water') { s.t += m / .28; if (s.t >= 1) { s.t = 0; s.ice--; } this.water = Math.min(this.waterCap, this.water + 2 * m / .28); } if (e.type === 'recycler') this.water += .07 * m; if (e.type === 'sabatier') { A.co2 = Math.max(0, A.co2 - .5 * m / n); this.water += .06 * m; }
       if (e.type === 'hydro') { s.p.t = Math.min(1, s.p.t + dt / CROPS[s.p.seed].t * this.mod.crop * cl(1 - Math.abs(this.T - 21) / 16, .1, 1)); this.water -= .03 * m; A.o2 += .07 * m / n; A.co2 = Math.max(0, A.co2 - .06 * m / n); }
@@ -158,7 +160,7 @@ export class Station extends Hull {
     let lk = 0; for (const l of this.leaks) lk += l.s; S.leak = lk; if (lk) { const f = Math.exp(-.09 * lk * m / n); A.o2 *= f; A.n2 *= f; A.co2 *= f; } A.o2 = Math.max(0, A.o2);
     // heat
     const wins = [...this.cells.values()].reduce((a, c) => a + (c.win ? DIRS.reduce((q, _, d) => q + (c.win[d] ? Math.max(0, this.sunV.dot(faceN[d])) : 0), 0) : 0), 0);
-    S.sun = (.22 * n + .3 * wins) * this.sunI; S.loss = .30 * n * this.W.cold * ((this.T + 273) / 294) ** 4; S.elec = inside + .3 * this.has('rtg') * .5 + (this.heat || 0); this.heat = 0; S.body = .12; S.rad = rad; S.radCap = 2.2 * this.mod.rad * this.has('radiator'); const net = S.sun + S.elec + S.body - S.loss - rad; S.net = net; this.T = cl(this.T + net * m / (.5 * n), -80, 70);
+    S.sun = (.22 * n + .3 * wins) * this.sunI; S.loss = .30 * n * this.W.cold * ((this.T + 273) / 294) ** 4; S.elec = inside + .3 * this.has('rtg') * .5 + (this.heat || 0); this.heat = 0; S.body = .12; S.rad = rad; S.radCap = 2.2 * this.mod.rad * this.share('radiator'); const net = S.sun + S.elec + S.body - S.loss - rad; S.net = net; this.T = cl(this.T + net * m / (.5 * n), -80, 70);
     // orbit
     S.drag = .75 * Math.exp(-(this.alt - 420) / 75) * this.W.drag * (1 + .05 * this.has('solar')) * (this.dragK || 1); if (this.alt < 600) this.alt -= S.drag * m * this.use;
     for (const e of this.eqs) { e.age += dt; if (e.dep < 1) e.dep = Math.min(1, e.dep + dt / 3.2); }
@@ -190,7 +192,7 @@ export class Station extends Hull {
       case 'locker': { e.o = damp(e.o || 0, e.open ? 1 : 0, 6, dt); p.d1.rotation.y = -e.o * 1.9; p.d2.rotation.y = e.o * 1.9; break; }
       case 'battery': p.bars.forEach((o, i) => { o.visible = this.bat / Math.max(this.batCap, .01) * 6 > i + .05; }); break;
       case 'furnace': { const h = e.h = damp(e.h || 0, r, 1.2, dt); p.mm.color.setRGB(.02 + h * 4.2, .02 + h * 2.6, .02 + h * 2); const w = .75 + Math.sin(t * 5) * .03 * h; p.melt.scale.set(w + Math.sin(t * 7.3) * .04 * h, w + Math.cos(t * 6.1) * .04 * h, .8); p.melt.visible = s.n > 0 || h > .05; break; }
-      case 'solar': { const d = 1 - (1 - e.dep) ** 3, a = (1 - d) * 1.52 + .015; let y = 0, z = .92; p.leaves.forEach((o, i) => { const u = i % 2 ? -1 : 1; o.position.set(0, y, z); o.rotation.x = u * a * (i % 2 ? 1 : 1); y += -Math.sin(u * a) * .9; z += Math.cos(a) * .9; }); p.boom.scale.z = Math.max(z - .9, .01); const loc = V.a.copy(this.sunV).transformDirection(V.m.copy(e.g.matrix).invert()); const tgt = Math.atan2(loc.y, loc.x) - Math.PI / 2; let df = ((tgt - (e.a || 0)) % Math.PI + Math.PI * 1.5) % Math.PI - Math.PI / 2; if (this.sunI > .02) e.a = (e.a || 0) + cl(df, -dt * .5, dt * .5); p.rot.rotation.z = e.a || 0; break; }
+      case 'solar': { const d = 1 - (1 - e.dep) ** 3, a = (1 - d) * 1.52 + .015; let y = 0, z = .92; p.leaves.forEach((o, i) => { const u = i % 2 ? -1 : 1; o.position.set(0, y, z); o.rotation.x = u * a * (i % 2 ? 1 : 1); y += -Math.sin(u * a) * .9; z += Math.cos(a) * .9; }); p.boom.scale.z = Math.max(z - .9, .01); const loc = V.a.copy(this.sunV).transformDirection(V.m.copy(e.g.matrix).invert()); const tgt = Math.atan2(loc.y, loc.x) - Math.PI / 2; let df = ((tgt - (e.a || 0)) % Math.PI + Math.PI * 1.5) % Math.PI - Math.PI / 2; if (this.sunI > .02 && !s.jam) e.a = (e.a || 0) + cl(df, -dt * .5, dt * .5); p.rot.rotation.z = e.a || 0; break; }
       case 'radiator': { const d = 1 - (1 - e.dep) ** 3, a = (1 - d) * 1.5 + .012; let y = 0, z = .3; p.leaves.forEach((o, i) => { const u = i % 2 ? -1 : 1; o.position.set(0, y, z); o.rotation.x = u * a; y += -Math.sin(u * a) * .92; z += Math.cos(a) * .92; }); break; }
       case 'dish': p.rot.rotation.z = t * .35 * (e.run ? 1 : 0) + (e.a || 0); break;
       case 'laser': { if (s.tgt) { const loc = V.a.copy(s.tgt).sub(e.pos).applyMatrix4(V.m.copy(e.g.matrix).setPosition(0, 0, 0).invert()).normalize(); p.rot.rotation.z = Math.atan2(loc.y, loc.x) + Math.PI / 2; p.gun.rotation.x = Math.acos(cl(loc.z, -1, 1)); } else { p.rot.rotation.z += dt * .2; p.gun.rotation.x = damp(p.gun.rotation.x, .9, 2, dt); } break; }

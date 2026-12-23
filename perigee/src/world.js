@@ -15,7 +15,7 @@ export class World {
     const p = V3(5 + Math.cos(a) * r, Math.sin(a) * r, z); if (Math.abs(z) < 14 && r < 11) p.x += 13; m.position.copy(p); m.rotation.set(R() * 6, R() * 6, R() * 6); const s = k === 'can' ? 1.05 : 1.15; m.scale.setScalar(s); this.g.scene.add(m);
     this.items.push({ k, m, p: m.position, v: V3((R() - .5) * .16, (R() - .5) * .16, 2.1 + R() * 1.1), b: 2.1 + R() * 1.1, ax: V3(R() - .5, R() - .5, R() - .5).normalize(), w: .15 + R() * .7, r: .42 }); }
   drop(it) { this.g.scene.remove(it.m); it.m.traverse(o => o.geometry?.dispose()); const i = this.items.indexOf(it); if (i >= 0) this.items.splice(i, 1); it.gone = 1; }
-  loot(it) { return it.k === 'can' ? pick(CAN_LOOT)[1] : { [it.k]: 1 }; }
+  loot(it) { return it.loot ? { ...it.loot } : it.k === 'can' ? pick(CAN_LOOT)[1] : { [it.k]: 1 }; }
   update(dt, t) {
     const G = this.g, S = G.st, P = G.pl; this.spawnT -= dt; if (this.spawnT <= 0 && this.items.length < 58 && !this.quiet) { this.spawnT = 1.15 + R() * .9; this.spawn(); }
     const nets = S.eqs.filter(e => e.type === 'net' && e.hp > 0 && e.dep > .6);
