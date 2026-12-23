@@ -110,9 +110,9 @@ const lead = g => g.done('dosimetry') ? X.early : X.warn, active = () => Z.storm
 function shade(g, p) { const S = g.st, c = S.cellAt(p); if (!pressurized(c)) return 'out'; let r = 'in'; for (const e of S.eqs) if (e.cell === c && e.hp > 0) { if (e.type === 'shelter') return 'safe'; if (e.type === 'water' && S.water > X.liters) r = 'water'; } return r; }
 const RATE = { out: 100 / X.out, in: 100 / X.in, water: 100 / X.in * X.water, safe: 0 };
 function storm(g, dt, t) {
-  const S = g.st, W = g.world, P = g.pl, L = lead(g); if (!W.quiet || Z.warned) { const hold = !Z.warned && Z.stormT < L + 2 && (W.shower || g.burn || Z.fires.length); if (!hold) Z.stormT -= dt * (Z.stormT > L + 30 ? g.M.ev : 1); }
+  const S = g.st, W = g.world, P = g.pl, L = lead(g); if (!W.quiet || Z.warned) { const hold = !Z.warned && Z.stormT < L + 2 && (W.shower || g.burn || Z.fires.length); if (!hold) Z.stormT -= dt * (Z.stormT > L + 30 ? g.M.ev * S.W.storm.ev : 1); }
   if (!Z.warned && Z.stormT <= L) { Z.warned = 1; Z.last = Z.play; const c = cover(g); g.note(`Solar storm in ${Math.round(Z.stormT)} seconds`, c?.k === 'safe' ? 'Go to the storm shelter. Machines may trip.' : c ? 'Stay near the water processor. The water stops most of the radiation.' : `Go inside. ${X.liters} liters in a water processor protect its module.`, 'bad'); g.snd.play('alarm'); W.showerT = Math.max(W.showerT, (L + X.len + 40) * g.M.ev + 120); }
-  const on = active(), k = g.storm = on ? cl(Math.min(-Z.stormT, Z.stormT + X.len) / 8, 0, 1) : 0; S.sunK = 1 + X.sun * k; S.dragK = 1 + X.drag * k; Z.shade = shade(g, P.p); const r = RATE[Z.shade] * k;
+  const on = active(), k = g.storm = on ? cl(Math.min(-Z.stormT, Z.stormT + X.len) / 8, 0, 1) : 0; const N = S.W.storm; S.sunK = 1 + X.sun * k; S.dragK = 1 + X.drag * N.drag * k; Z.shade = shade(g, P.p); const r = RATE[Z.shade] * k * N.dose;
   if (on) {
     if (!Z.on) { Z.on = 1; Z.trip = 6 + R() * 10; g.shake = Math.max(g.shake, .12); g.snd.play('warn'); }
     if ((Z.trip -= dt) < 0) { Z.trip = (12 + R() * 16) / g.M.ev; const L = S.eqs.filter(e => TRIP.has(e.type) && e.on && e.hp > 0 && !S.eqs.some(q => q.type === 'shelter' && q.cell === e.cell && q.hp > 0)); if (L.length) { const e = L[R() * L.length | 0]; e.on = false; e.st.trip = 1; Z.tripped = 1; g.note(BUILDS[e.type].n + ' tripped', 'Radiation upset it. Switch it on again.', 'info'); g.snd.play('zap'); } }
@@ -143,7 +143,7 @@ SYS.push({
   },
   frame(g, dt, t) {
     if (g.ui?.panel === 'pause') dt = 0; if (!g.playing && g.pl.hp <= 0) { g.dose = Math.min(g.dose, 30); Z.fires.length = 0; }   // after a death the crew member wakes in a safe cabin
-    const U = g.sky.u.uStorm; Z.au = Z.warned && Z.stormT < 14 ? Math.min(1, Z.au + dt / 16) : Math.max(0, Z.au - dt / 130); U.value = Z.au * Z.au * (3 - 2 * Z.au);
+    const U = g.sky.u.uStorm; Z.au = Z.warned && Z.stormT < 14 ? Math.min(1, Z.au + dt / 16) : Math.max(0, Z.au - dt / 130); U.value = g.st.W.aurora ? Z.au * Z.au * (3 - 2 * Z.au) : 0;
     drawFires(g, dt, t); bottle(g, dt); const F_ = g.post.f.uRad, sick = g.playing ? cl((g.dose - X.sick + 6) / 40, 0, 1) * .75 + g.storm * (RATE[Z.shade] || 0) * .10 : 0; F_.value = damp(F_.value, sick, 1.5, dt); sound(g, t);
   },
   near(g) {
@@ -164,7 +164,7 @@ SYS.push({
     if (Z.warned && Z.shade !== 'safe') { const c = cover(g); if (c && c.k !== Z.shade) { const p = g.st.center(c.c), d = p.distanceTo(P); if (d > 2) M.cover = [p, `${c.k === 'safe' ? 'Storm shelter' : 'Water cover'} ${d.toFixed(0)} m`]; } } return M;
   },
   noSleep(g) { return Z.fires.length ? 'There is a fire.' : active() ? 'A solar storm is active.' : Z.stormT < 130 ? 'A solar storm is near.' : ''; },
-  sleep(g, s) { Z.play += s; Z.fireT -= s; Z.stormT = Math.max(Z.stormT - s * g.M.ev, lead(g) + 4); g.dose = Math.max(0, g.dose - 100 / X.decay * s); },
+  sleep(g, s) { Z.play += s; Z.fireT -= s; Z.stormT = Math.max(Z.stormT - s * g.M.ev * g.st.W.storm.ev, lead(g) + 4); g.dose = Math.max(0, g.dose - 100 / X.decay * s); },
   impact(g, c, d, big) { // a hard hit can short a machine behind the wall
     if (!big || Z.play < F.after || Z.fireT > 0 || Z.fires.length || away(g) || !pressurized(c) || R() > .4) return; const L = g.st.eqs.filter(e => e.cell === c && e.run && burns(e)), e = L.find(q => q.dir === d) || L[R() * L.length | 0]; if (!e) return; e.hp = Math.min(e.hp, .7); ignite(g, e, 3.2);
   },
@@ -191,18 +191,18 @@ MACH.shelter = {
   use(g, e, r) { return { s: e.hp <= 0 ? r.s : active() ? 'You are safe here. Stay in this module.' : 'In a solar storm you are safe in this module.' }; },
 };
 // The tether. A wire that crosses the magnetic field of the planet makes a voltage. A current one way brakes the station and gives power. Current the other way pushes it.
-const rank = (S, e) => { let first = true; for (const q of S.eqs) { if (q === e) break; if (q.type === 'tether' && q.hp > 0 && q.on && q.st.m) first = false; } return (first ? 1 : T.second) * (S.W.giant ? T.giant : 1); };
+const rank = (S, e) => { let first = true; for (const q of S.eqs) { if (q === e) break; if (q.type === 'tether' && q.hp > 0 && q.on && q.st.m) first = false; } return first ? 1 : T.second; }, tw = (S, k) => S.W.tether[k] || 0;
 const dep = e => sm(e.st.b, .7, 1), signed = v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)} km per minute`;
 const wireG = new THREE.BufferGeometry(), wireM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { uL: { value: 1 }, uK: { value: 0 }, uT: { value: 0 } }, vertexShader: 'attribute float a; varying float v; void main(){ v=a; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform float uL,uK,uT; varying float v; void main(){ float f=1.-v; vec3 c=vec3(.62,.60,.56)*(.05+.75*uL)*f*f+vec3(.30,.34,1.5)*uK*exp(-v*7.)*(.8+.2*sin(v*160.-uT*9.)); gl_FragColor=vec4(c,1.); }' });
 { const n = 64, a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = i / (n - 1); wireG.setAttribute('a', new THREE.BufferAttribute(a, 1)); wireG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); }
 { const ix = []; for (let i = 0; i < 63; i++) ix.push(i, i + 1); wireG.setIndex(ix); }
 const glowM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { uC: { value: new THREE.Color() }, uS: { value: .4 } }, vertexShader: 'uniform float uS; varying vec2 u; void main(){ u=position.xy; vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.); p.xy+=position.xy*uS; gl_Position=projectionMatrix*p; }', fragmentShader: 'uniform vec3 uC; varying vec2 u; void main(){ float f=max(1.-length(u),0.); gl_FragColor=vec4(uC*(f*f*.6+pow(f,9.)*2.5),1.); }' }); // plasma where the current leaves the wire
 MACH.tether = {
-  size: [.8, .8, 1.6], init(e) { e.st = { m: 0, b: 0 }; },
+  size: [.8, .8, 1.6], init(e) { e.st = { m: 0, b: 0 }; }, place: S => S.W.tether.no || '',
   want: (S, e) => { const s = e.st, m = s.m; if (!m || s.b < .98) return false; if (m < 0) { if (S.alt >= T.top) s.full = 1; else if (S.alt < T.top - 6) s.full = 0; return !s.full; } if (S.alt <= T.low) { s.m = 0; s.cut = 1; return false; } return true; },
   load: (S, e) => e.st.m < 0 ? T.use : 0,
-  gen(S, e) { e.out = e.st.m > 0 && S.alt > T.low ? T.gen * rank(S, e) * dep(e) : 0; return e.out; },
-  run(S, e, dt, m) { e.kmr = (e.st.m > 0 ? -T.down : T.up) * rank(S, e) * dep(e); S.alt += e.kmr * m; if (e.st.m < 0) S.alt = Math.min(S.alt, Math.max(T.top, S.alt - e.kmr * m)); },
+  gen(S, e) { e.out = e.st.m > 0 && S.alt > T.low ? T.gen * tw(S, 'gen') * rank(S, e) * dep(e) : 0; return e.out; },
+  run(S, e, dt, m) { e.kmr = (e.st.m > 0 ? -T.down * tw(S, 'down') : T.up * tw(S, 'up')) * rank(S, e) * dep(e); S.alt += e.kmr * m; if (e.st.m < 0) S.alt = Math.min(S.alt, Math.max(T.top, S.alt - e.kmr * m)); },
   anim(S, e, dt, t, r) {
     const s = e.st, p = e.p; s.b = s.m ? Math.min(1, s.b + dt / 9) : Math.max(0, s.b - dt / 9); const k = s.b * s.b * (3 - 2 * s.b), v = k - (e.k ?? k); e.k = k; if (p.reel) p.reel.rotation.x += v * 60; const len = .3 + k * 5.7; if (p.set) p.set(len); else if (p.boom) p.boom.scale.z = len; const tip = V3(0, 0, 2.4 + len);
     if (!e.wire) { const g = new THREE.BufferGeometry(); g.setAttribute('a', wireG.attributes.a); g.setAttribute('position', wireG.attributes.position.clone()); g.setIndex(wireG.index); e.wire = new THREE.LineSegments(g, wireM.clone()); e.wire.frustumCulled = false; e.wire.renderOrder = 930; e.glow = new THREE.Mesh(quad, glowM.clone()); e.glow.renderOrder = 946; e.g.add(e.wire, e.glow); }
@@ -212,7 +212,7 @@ MACH.tether = {
   screen(S, e, d) { const s = e.st, c = d.col; d.big(!s.m ? 'Off' : s.b < .98 ? 'Unreeling' : e.run ? s.m > 0 ? e.out.toFixed(1) + ' kW' : 'Raising' : 'Standby', e.run ? signed(e.kmr) : 'Tether', e.run ? c.ok : c.fg); },
   use(g, e, r) {
     const s = e.st, S = g.st, set = m => () => { s.m = m; s.cut = 0; e.on = true; g.snd.play('switch'); }; if (e.hp <= 0) return { s: r.s }; const k = rank(S, e);
-    const st = s.m && s.b < .98 ? `The wire unreels, ${Math.round(s.b * 100)}%` : s.m > 0 ? `${e.out?.toFixed(1)} kW. The orbit falls ${(T.down * k).toFixed(2)} km per minute.` : s.m < 0 ? s.full ? `The orbit is at ${T.top} km. It needs no more.` : e.run ? `Uses ${T.use} kW. The orbit rises ${(T.up * k).toFixed(2)} km per minute.` : 'Not enough power' : s.cut ? `Stopped at ${T.low} km. The orbit was too low.` : 'Off';
+    const st = s.m && s.b < .98 ? `The wire unreels, ${Math.round(s.b * 100)}%` : s.m > 0 ? `${e.out?.toFixed(1)} kW. The orbit falls ${(T.down * tw(S, 'down') * k).toFixed(2)} km per minute.` : s.m < 0 ? s.full ? `The orbit is at ${T.top} km. It needs no more.` : e.run ? `Uses ${T.use} kW. The orbit rises ${(T.up * tw(S, 'up') * k).toFixed(2)} km per minute.` : 'Not enough power' : s.cut ? `Stopped at ${T.low} km. The orbit was too low.` : 'Off';
     const G = { l: `Make power, lower the orbit`, go: set(1) }, U = { l: 'Use power, raise the orbit', go: set(-1) }, O = { l: 'Turn off', go: set(0) }, [a, b] = !s.m ? [G, U] : s.m > 0 ? [O, U] : [O, G]; return { s: st, e: a.l, go: a.go, f: b.l, go2: b.go };
   },
 };

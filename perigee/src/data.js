@@ -136,9 +136,13 @@ export const PROJECTS = {
 export const LAB = { t: { recorder: 20, core: 8 }, study: 4, first: 10, extra: .6, dark: 6, sun: 2, more: .5, low: .3, sight: 15, hold: 2.5 };
 // The escape. Three burns at perigee, where the station is fastest and each kilogram of propellant adds the most energy.
 export const DEPART = { burns: 3, kg: 120, sec: 48, alt: 600, water: 50, meals: 10, sights: 3, push: .9, heat: 6, dose: .9 }; // push: m/s2 toward the back. heat: kW into the cabin. dose: radiation at the tug, per second
-// The planets in real units: gravity mu in km3/s2, radius R in km, apo: the first apogee of the escape, in planet radii.
+// The planets in real units: gravity mu in km3/s2, radius R in km, apo: the first apogee of the escape, in planet radii. kg: propellant for one burn. water, meals: what the trip needs.
 // The giant has the density of Saturn and 0.4 of its radius. Its first apogee lies in the gap of its rings, and so the station crosses them there without a hit.
-export const BODY = { earth: { mu: 398600.4418, R: 6371, apo: 2.1 }, giant: { mu: 2.4e6, R: 24000, apo: 2.02 } };
+// The ice moon goes around that giant just outside the rings. orbit: its distance in radii of the giant. low: the perigee at the giant, inside the rings. tilt: angle between the way down and the rings, in degrees.
+export const BODY = {
+  earth: { mu: 398600.4418, R: 6371, apo: 2.1 }, giant: { mu: 2.4e6, R: 24000, apo: 2.02 }, mars: { mu: 42828, R: 3389.5, apo: 2.3, kg: 80 },
+  ice: { mu: 1650, R: 1350, parent: 'giant', orbit: 2.8, low: 1.15, tilt: 8, water: 60, meals: 14 },
+};
 // Difficulty: how often things go wrong, and how fast supplies run down.
 export const MODES = {
   calm:   { n: 'Calm', d: 'Few accidents. Time to build.', ev: .5, use: .75 },
@@ -155,7 +159,7 @@ export const HAZ = {
   // out, in: seconds to a dose of 100. water: share of the dose beside a processor when the tank holds the liters. decay: seconds from 100 to 0.
   storm: { first: 2100, every: [1320, 2040], warn: 90, early: 210, len: 100, out: 55, in: 160, water: .25, liters: 15, sick: 60, decay: 480, sun: .25, drag: 1.5 },
   // gen, use: kW. down, up: km per minute. top, low: altitudes where it stops. second: share of each extra tether.
-  tether: { gen: 2.6, use: 2.4, down: .35, up: .8, top: 620, low: 320, giant: 1.2, second: .5 },
+  tether: { gen: 2.6, use: 2.4, down: .35, up: .8, top: 620, low: 320, second: .5 },
 };
 // Automation. cap: items a locker takes from the ducts. step: seconds for one item in a duct. water, seat: ice kept in a processor and a plant. spare: ice kept back for drinking water.
 // drone and fixer: v is top speed in m/s, a is thrust in m/s², range is how far they fly, rest is the shortest time between two launches in seconds, max is what a dock holds.
@@ -232,7 +236,27 @@ export const pick = (table, r = Math.random()) => {
   for (const t of table) if ((r -= t[0]) <= 0) return t; return table[0];
 };
 
+// The four orbits. All rules and pictures read these, so no other file needs to know which world it is.
+// n, the: its name, and its name in a sentence. common, rare, hard: for the page where you choose. level: how hard, 1 to 4.
+// sun: sunlight for power and heat. light: brightness of the Sun in the view. cold: heat lost through the hull. drag, air: loss of altitude at 420 km, and the height in km over which it falls to a third. pull: the name of that loss.
+// drift: share of each kind of debris, times its weight in DRIFT, and own: kinds that only drift here. sites: how often each kind of wreck comes. rock: what a boulder holds.
+// storm: solar storms. ev: how often, dose, drag. aurora: colors, or 0. tether: gen, down, up as shares, or no: why it can not work.
+// start: equipment that a new station has more. fall: what ends the game below 250 km. high: the help text for the goal at 600 km.
+// sky: sun: its direction among the stars. alt: drawn altitude in planet radii. spin, at: turns of the planet in one orbit, and its angle at the start. ph: place on the orbit at the start. warm: green and blue that sunlight loses at the horizon. glow: light from the planet.
 export const WORLDS = {
-  giant: { n: 'Ringed giant', d: 'Low orbit under the rings. Ring ice falls past the station, so water is common. The cold is stronger here.', ice: 1.9, cold: 1.15, drag: .85, giant: 1 },
-  earth: { n: 'Earth', d: 'A broken satellite belt. There is more metal and less ice, and the air drags the station down faster.', ice: .8, cold: 1, drag: 1.25 },
+  giant: { n: 'Ringed giant', the: 'the giant', d: 'Low orbit under the rings. Ring ice falls past the station.', common: 'Ice', rare: 'Nothing', hard: 'The cold is a little stronger. A good first station.', level: 1,
+    sun: 1, light: 1, cold: 1.15, drag: .85, air: 75, pull: 'Drag', drift: { ice: 1.9, scrap: .8 }, own: [], sites: { module: 4, sat: 3, rock: 4 }, storm: { ev: 1, dose: 1, drag: 1 }, aurora: 'giant', tether: { gen: 1.2, down: 1.2, up: 1.2 }, start: [],
+    fall: 'The station fell into the atmosphere', sky: { sun: [1, .36, .18], alt: .105, spin: .064, at: 1.9, ph: -1.12, warm: [.45, .78], glow: 1 } },
+  earth: { n: 'Earth', the: 'Earth', d: 'A belt of broken satellites above the clouds.', common: 'Metal', rare: 'Ice', hard: 'The air pulls the station down faster.', level: 2,
+    sun: 1, light: 1, cold: 1, drag: 1.25, air: 75, pull: 'Drag', drift: { ice: .8, scrap: 1.23 }, own: [], sites: { module: 4, sat: 3, rock: 4 }, storm: { ev: 1, dose: 1, drag: 1 }, aurora: 'earth', tether: { gen: 1, down: 1, up: 1 }, start: [],
+    fall: 'The station fell into the atmosphere', sky: { sun: [1, .36, .18], alt: .105, spin: .064, at: 1.9, ph: -1.12, warm: [.45, .78], glow: 1 } },
+  mars: { n: 'Mars', the: 'Mars', d: 'Old orbiters and heat shields above red deserts.', common: 'Metal, heat shields', rare: 'Ice, sunlight', hard: 'Solar wings give 43% of their power. Dust storms warm the air below, and then it pulls three times harder.', level: 3,
+    sun: .43, light: .80, cold: 1.1, drag: .75, air: 62, pull: 'Drag', drift: { ice: .42, scrap: 1.2, wire: 1.1, can: .9 }, own: [[9, 'shell'], [4, 'probe']], sites: { module: 3, sat: 5, rock: 3 }, storm: { ev: 1, dose: 1.25, drag: 1 }, aurora: 0, tether: { no: 'Mars has no magnetic field for it' }, start: [['solar', 0, 0, 2, 1], ['battery', 0, 0, 0, 4, 2]],
+    rock: ['iron', 'iron', 'iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'core', 'core', 'core'],
+    fall: 'The station fell into the air of Mars', high: 'Above 600 km even a dust storm can not pull the station down.', sky: { sun: [1, .30, .24], alt: .135, spin: .0805, at: 1.35, ph: -1.0, warm: [.30, .42], glow: .8 } },
+  ice: { n: 'Ice moon', the: 'the ice moon', d: 'A small white moon beside the giant. Its geysers reach higher than the station.', common: 'Ice', rare: 'Metal, sunlight, heat', hard: 'Solar wings give 28% of their power, and the hull loses heat fast. The giant hides the Sun for six minutes in each round. The way out is long.', level: 4,
+    sun: .28, light: .66, cold: 1.55, drag: .55, air: 150, pull: 'Pull of the giant', drift: { ice: 2.6, scrap: .62, wire: .85, foil: .9, can: 1.15 }, own: [[7, 'berg']], sites: { module: 4, sat: 3, rock: 4 }, storm: { ev: .6, dose: .7, drag: 0 }, aurora: 0, tether: { gen: .85, down: .3, up: .6 }, start: [['rtg', 0, 0, 2, 3]],
+    rock: ['iron', 'iron', 'iron', 'silica', 'silica', 'ice', 'ice', 'ice', 'ice', 'ice', 'ice', 'core', 'core', 'core'],
+    fall: 'The orbit failed and the station fell to the ice', high: 'At 600 km the pulls of the giant cancel in each round. The orbit holds itself.', month: 3183, eclipse: 1500, sky: { sun: [.60, .07, -.79], alt: .33, spin: .1885, at: 0, ph: -1.12, warm: [0, 0], glow: 1.25 } },
 };
+for (const k in WORLDS) { WORLDS[k].ice = WORLDS[k].drift.ice; WORLDS[k].giant = k === 'giant' ? 1 : 0; } // short names

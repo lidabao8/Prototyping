@@ -11,11 +11,11 @@ export class World {
   constructor(game) { this.g = game; this.items = []; this.site = null; this.nextSite = 250; this.spawnT = 0; this.leakT = 420; this.showerT = 900; this.shower = null; this.quiet = false; this.contacts = []; this.contactT = 0; this.pool = {}; this.seedN = R() * 1000; for (let i = 0; i < 34; i++) this.spawn(-80 + i * 4.2); }
   extent() { let x = 4, y = 4; for (const c of this.g.st.cells.values()) { x = Math.max(x, c.x * CELL + 2.2); y = Math.max(y, Math.abs(c.y) * CELL + 2.2); } for (const e of this.g.st.eqs) if (e.kind === 'ext' && DIRS[e.dir][0] > 0) x = Math.max(x, e.cell.x * CELL + 2.2 + BUILDS[e.type].reach * CELL); return { x, y }; }
   spawn(z = -88) {
-    const W = this.g.st.W, t = DRIFT.map(d => [d[1] === 'ice' ? d[0] * W.ice : d[1] === 'scrap' ? d[0] / Math.sqrt(W.ice) * 1.1 : d[0], d[1]]), k = pick(t)[1], v = (R() * 3) | 0; const m = prop(k, this.g.mats.ext, v), a = R() * 6.28, r = 3 + Math.sqrt(R()) * 17; m.traverse(o => { o.castShadow = o.isMesh && o.castShadow; });
+    const W = this.g.st.W, k = pick(W.table ||= [...DRIFT.map(d => [d[0] * (W.drift[d[1]] ?? 1), d[1]]), ...W.own])[1], v = (R() * 3) | 0; const m = prop(k, this.g.mats.ext, v), a = R() * 6.28, r = 3 + Math.sqrt(R()) * 17; m.traverse(o => { o.castShadow = o.isMesh && o.castShadow; });
     const p = V3(5 + Math.cos(a) * r, Math.sin(a) * r, z); if (Math.abs(z) < 14 && r < 11) p.x += 13; m.position.copy(p); m.rotation.set(R() * 6, R() * 6, R() * 6); const s = k === 'can' ? 1.05 : 1.15; m.scale.setScalar(s); this.g.scene.add(m);
     this.items.push({ k, m, p: m.position, v: V3((R() - .5) * .16, (R() - .5) * .16, 2.1 + R() * 1.1), b: 2.1 + R() * 1.1, ax: V3(R() - .5, R() - .5, R() - .5).normalize(), w: .15 + R() * .7, r: .42 }); }
   drop(it) { this.g.scene.remove(it.m); it.m.traverse(o => o.geometry?.dispose()); const i = this.items.indexOf(it); if (i >= 0) this.items.splice(i, 1); it.gone = 1; }
-  loot(it) { return it.k === 'can' ? pick(CAN_LOOT)[1] : { [it.k]: 1 }; }
+  loot(it) { return it.k === 'can' ? pick(CAN_LOOT)[1] : World.loot[it.k]?.() || { [it.k]: 1 }; }
   update(dt, t) {
     const G = this.g, S = G.st, P = G.pl; this.spawnT -= dt; if (this.spawnT <= 0 && this.items.length < 58 && !this.quiet) { this.spawnT = 1.15 + R() * .9; this.spawn(); }
     const nets = S.eqs.filter(e => e.type === 'net' && e.hp > 0 && e.dep > .6);
@@ -34,7 +34,7 @@ export class World {
   // --- wrecks and boulders
   makeSite(type, near = false) {
     const G = this.g, M = G.mats, s = { type, g: new THREE.Group(), nodes: [], crates: [], r: SITES[type].r, hold: false, seed: (this.seedN += 7.3) }; const node = (kind, p, n, y, mesh, r = .6) => { mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(V3(0, 1, 0), n); s.g.add(mesh); s.nodes.push({ kind, p: p.clone().addScaledVector(n, .2), n, r, hp: 1, y, m: mesh }); };
-    if (type === 'rock') { const { mesh, rad } = boulder(M.ext, s.seed, 6.2); s.g.add(mesh); s.rad = rad; const ks = ['iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'ice', 'ice', 'core', 'core', 'core']; ks.forEach((k, i) => { const y = 1 - (i + .5) / ks.length * 2, a = i * 2.4 + s.seed, q = Math.sqrt(1 - y * y), d = V3(Math.cos(a) * q, y, Math.sin(a) * q); node(k, d.clone().multiplyScalar(rad(d) - .12), d, 2 + (R() * 2 | 0), oreNode(M.ext, k, i + 1), .75); }); }
+    if (type === 'rock') { const { mesh, rad } = boulder(M.ext, s.seed, 6.2); s.g.add(mesh); s.rad = rad; const ks = G.st.W.rock || ['iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'ice', 'ice', 'core', 'core', 'core']; ks.forEach((k, i) => { const y = 1 - (i + .5) / ks.length * 2, a = i * 2.4 + s.seed, q = Math.sqrt(1 - y * y), d = V3(Math.cos(a) * q, y, Math.sin(a) * q); node(k, d.clone().multiplyScalar(rad(d) - .12), d, 2 + (R() * 2 | 0), oreNode(M.ext, k, i + 1), .75); }); }
     if (type === 'module') {
       const H = s.hull = new Hull(s.g, M.wreck, M.wreckOut), L = 2 + (R() * 2 | 0); for (let i = 0; i < L; i++) { const c = { x: 0, y: 0, z: i, type: 'module', torn: {} }; if (i === 0) c.torn[5] = 1; if (i === L - 1) { c.torn[R() < .5 ? 0 : 2] = 1; } if (R() < .5) c.torn[1] = 1; H.cells.set(key(0, 0, i), c); } if (R() < .6) H.cells.set(key(0, 1, 0), { x: 0, y: 1, z: 0, type: 'truss' }); H.rebuild(); s.hc = V3(0, 0, -(L - 1) * CELL / 2); H.g.position.copy(s.hc);
       const cs = [...H.cells.values()].filter(c => c.type === 'module'); cs.forEach(c => { for (let i = 0; i < 2; i++) { const m = prop('crate', M.ext); m.position.set((R() - .5) * 2.2, (R() - .5) * 2.2, c.z * CELL + (R() - .5) * 2).add(s.hc); m.rotation.set(R() * 6, R() * 6, R() * 6); s.g.add(m); s.crates.push({ m, p: m.position, ax: V3(R() - .5, R() - .5, R() - .5).normalize() }); }
@@ -47,14 +47,14 @@ export class World {
   }
   dropSite() { const s = this.site; if (!s) return; this.g.scene.remove(s.g); this.site = null; this.nextSite = 200 + R() * 120; }
   updSite(dt) {
-    const s = this.site, G = this.g; if (!s) { if (this.quiet) return; if ((this.nextSite -= dt) < 0) { if (!this.bag?.length) this.bag = this.bag || G.known.iron ? ['module', 'rock', 'sat', 'rock', 'module'].sort(() => R() - .5) : ['module', 'rock', 'sat', 'rock'] /* a new player gets each kind early, and no kind stays away for long */; this.makeSite(this.bag.shift()); G.note(SITES[this.site.type].n + ' approaching', 'It passes the airlock side in about a minute.', 'info'); G.snd.play('warn'); } return; }
+    const s = this.site, G = this.g; if (!s) { if (this.quiet) return; if ((this.nextSite -= dt) < 0) { if (!this.bag?.length) this.bag = this.bag || G.known.iron ? Object.entries(G.st.W.sites).flatMap(([k, n]) => Array(Math.ceil(n / 2)).fill(k)).sort(() => R() - .5) : ['module', 'rock', 'sat', 'rock'] /* a new player gets each kind early, and no kind stays away for long */; this.makeSite(this.bag.shift()); G.note(SITES[this.site.type].n + ' approaching', 'It passes the airlock side in about a minute.', 'info'); G.snd.play('warn'); } return; }
     s.age += dt; const z = s.g.position.z; let v = Math.abs(z) > 26 ? 2.6 : .30; if (s.hold && z > -2) v = 0; if (s.leave) v = 6; s.v = THREE.MathUtils.damp(s.v ?? v, v, .8, dt); s.g.position.z += s.v * dt; if (s.hull) s.hull.off.copy(s.g.position).add(s.hc);
     for (const c of s.crates) { if (!c.open) c.m.rotateOnAxis(c.ax, dt * .1); } if (z > 130) this.dropSite(); }
   pushSite(p, r, v) { const s = this.site; if (!s) return 0; if (s.hull) return s.hull.push(p, r, v); const q = p.clone().sub(s.g.position); if (s.rad) { const L = q.length(); if (L > 14 || L < .01) return 0; const n = q.divideScalar(L), h = s.rad(n) + r; if (L < h) { p.addScaledVector(n, h - L); const k = v.dot(n); if (k < 0) { v.addScaledVector(n, -k * 1.05); return -k; } } return 0; }
     const b = s.box, c = V3(cl(q.x, -b.x, b.x), cl(q.y, -b.y, b.y), cl(q.z, -b.z, b.z)), d = q.clone().sub(c), L = d.length(); if (L < r) { const n = L > 1e-4 ? d.divideScalar(L) : V3(0, 1, 0); p.addScaledVector(n, r - L); const k = v.dot(n); if (k < 0) { v.addScaledVector(n, -k); return -k; } } return 0; }
   raySite(o, d, max) { const s = this.site; if (!s) return null; if (s.hull) { const h = s.hull.ray(o, d, max); return h && { t: h.t, p: h.p, n: h.n }; } const p = o.clone(); for (let t = 0; t < max;) { p.copy(o).addScaledVector(d, t); const q = p.clone().sub(s.g.position), L = q.length(); let h; if (s.rad) { if (L > 16) h = L - 13; else h = (L - s.rad(q.divideScalar(L || 1))) * .5; } else { const b = s.box; h = Math.hypot(Math.max(Math.abs(q.x) - b.x, 0), Math.max(Math.abs(q.y) - b.y, 0), Math.max(Math.abs(q.z) - b.z, 0)); } if (h < .04) return { t, p, n: p.clone().sub(s.g.position).normalize() }; t += Math.max(h, .04); } return null; }
   // --- navigation
-  refresh() { const n = 3 + (this.g.st.has('dish') ? 3 : 0); this.contacts = Array.from({ length: n }, () => { const type = pick([[4, 'module'], [3, 'sat'], [4, 'rock']])[1], r = .25 + R() * .75; return { type, r, a: R() * 6.28, kg: Math.round(8 + r * 22), up: Math.round((R() - .35) * 14) }; }); this.g.st.contacts = this.contacts; this.contactT = 400; }
+  refresh() { const n = 3 + (this.g.st.has('dish') ? 3 : 0); this.contacts = Array.from({ length: n }, () => { const type = pick(Object.entries(this.g.st.W.sites).map(q => [q[1], q[0]]))[1], r = .25 + R() * .75; return { type, r, a: R() * 6.28, kg: Math.round(8 + r * 22), up: Math.round((R() - .35) * 14) }; }); this.g.st.contacts = this.contacts; this.contactT = 400; }
   // --- impacts
   events(dt, t) {
     const G = this.g, S = G.st; if (this.quiet) { this.shower = null; return; } // quiet: the station has left the debris
@@ -77,3 +77,5 @@ export class World {
 }
 // Other modules add kinds of wreck here: World.make.NAME = (world, s, node) => { fill s.g, s.hull or s.rad or s.box, s.nodes, s.crates }
 World.make = {};
+// Kinds of debris that hold more than one item: World.loot.NAME = () => ({ item: count }). worlds.js fills it.
+World.loot = {};
