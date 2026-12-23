@@ -22,6 +22,11 @@ import './research.js';
 import './auto.js';
 import './hazards.js';
 import './finale.js';
+import './places.js';
+import './rooms.js';
+import './events.js';
+import './worlds.js';
+import './shell.js';
 const damp = THREE.MathUtils.damp, cl = THREE.MathUtils.clamp, KEY = 'perigee-save-1';
 const canvas = document.getElementById('view'), bar = document.querySelector('#load b'), step = async f => { if (/[?&]test/.test(location.search)) console.info('boot', f, Math.round(performance.now())); bar.style.width = f * 100 + '%'; await new Promise(r => setTimeout(r, 20)); };
 
