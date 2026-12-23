@@ -11,7 +11,6 @@ uniform vec3 uSun; uniform mat3 uEarth, uStars; uniform sampler2D tDay, tNight, 
 uniform float uT, uAlt, uNoSun, uLow, uGiant; uniform vec3 uPole;
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
-int gN=0; vec2 gDx,gDy; float gW=0.; // size of one pixel at the rings. It hides ringlets that are too thin to draw
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
  return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),
   mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -28,6 +27,7 @@ vec3 stars(vec3 d){
   if(w>.02){ float f=fbm(d*5.), f2=fbm(d*13.+3.); float dust=smoothstep(.42,.66,fbm(d*7.+9.))*exp(-b*b*90.);
     c+=w*(vec3(.95,.86,.78)*pow(f*f2*3.1,2.2)*.085)*(1.-dust*.85); }
   return c; }
+int gN=0; vec2 gDx,gDy; float gW=0.; // gW: size of one pixel at the rings. It hides ringlets that are too thin to draw. gN: more than 0 in extra samples of one pixel, which use the texture size of the first
 // Ring opacity at radius r, in planet radii. Gaps and ringlets are fixed noise in one dimension.
 float ringD(float r){
   if(r<1.24||r>2.36) return 0.;

@@ -9,6 +9,7 @@ import * as stand from './stand.js';
 import { World } from './world.js';
 import { Hull, DIRS, faceN, faceX, faceY, pressurized } from './station.js';
 import { prop, wreckNode } from './props.js';
+import { Hands } from './hands.js';
 import { ALT } from './sky.js';
 import { UI, el, $, mmss } from './ui.js';
 import { planOf, placeAt, speedAt } from './orbit.js';
@@ -145,6 +146,7 @@ MACH.guidance = {
   screen: (st, e, q) => { if (!R) return; const { T, W, H, bar, col } = q, d = F.dep; if (!d) { const c = checks(), n = c.filter(k => k.ok).length; T('Departure', 16, 30, 28, col.fg, 'left', 700); T(`${n} of ${c.length}`, W - 16, 30, 26, n === c.length ? col.ok : col.am, 'right', 700); const h = (H - 76) / c.length; c.forEach((k, i) => { T(k.n.replace(/,.*/, ''), 40, 66 + i * h, 20, col.dim); T(k.v + '', W - 16, 66 + i * h, 20, k.ok ? col.fg : col.am, 'right', 700); q.x.fillStyle = k.ok ? col.ok : '#24414f'; q.x.fillRect(16, 60 + i * h, 12, 12); }); return; }
     const o = R.o, p = place(G.time); if (d.gone) { q.big(num(speedAt(o, p.r), 2), 'km/s, and no way back', col.ok); return; } T(d.burn ? `Burn ${d.burn}` : `Burn ${burnNo()} in`, 16, 34, 28, col.fg, 'left', 700); T(d.burn ? num(S_(d) * 1000) + ' m/s' : mmss(nextBurn()), W - 16, 34, 34, col.am, 'right', 700); const f = d.burn ? d.x - d.burn + 1 : 0; bar(16, 62, W - 32, 10, f, col.am); T(num(speedAt(o, p.r), 2) + ' km/s', W / 2, H * .47, 58, col.bl, 'center', 700); T('speed', W / 2, H * .62, 22, col.dim, 'center'); T(num(p.r - plan().R) + ' km', 16, H - 30, 26, col.fg, 'left', 700); T(num(st.prop) + ' kg', W - 16, H - 30, 26, col.fg, 'right', 700); },
 };
+{ const use = Hands.prototype.eqUse; Hands.prototype.eqUse = function (e) { return e.type === 'nav' && F?.dep ? { s: 'The guidance computer flies the station now' } : use.call(this, e); }; } // no other flights during the departure
 const S_ = d => (d.x - (d.burn - 1)) * plan().dv; // speed gained in this burn, km/s
 
 // The metal glows most near the throat, and more inside than outside. The rim stays dark.
@@ -242,7 +244,7 @@ function updCine(dt) {
   const c = R.cine, S = G.st, P = G.pl, d = F.dep; c.s += dt; const u = c.s - c.cut; if (!c.card && G.ui.panel !== 'cine') { c.s = Math.max(c.s, c.cut + 50); d.x = D.burns; if (d.burn) cutoff(); setOrbit(); c.skip = 1; }
   P.hp = Math.max(P.hp, c.keep.p[0]); KEEP.forEach((k, i) => { if (i) P[k] = c.keep.p[i]; }); Object.assign(S.air, c.keep.air); S.T = c.keep.T; S.water = c.keep.water; S.bat = Math.max(S.bat, c.keep.bat); P.vis = 0; P.pain = 0; P.v.multiplyScalar(.9); G.lampOn = false;
   if (u > 0) { const now = Math.max(G.time - d.tp, 1); if (c.skip) d.tp = G.time - 9000; else if (u < 55) { c.off ??= Math.log(now) - WARP[0][1]; const w = Math.exp(samp(1, u, WARP) + c.off * (1 - sm(u, 0, 8))); if (w > now) d.tp = G.time - w; } R.pk = null; }
-  const a = samp(1, u), l = samp(2, u), up = samp(4, u); c.pos.set(...a).multiplyScalar(c.r).add(c.c); c.look.set(...l).multiplyScalar(c.r).add(c.c); c.up.set(...up).normalize(); c.fov = samp(3, u); const cm = G.cine ||= {}; cm.pos = c.pos; cm.look = c.look; cm.up = c.up; cm.fov = c.fov; cm.exp = samp(5, u); if (d.burn) { const n = Math.sin(c.s * 23) * .0016 + Math.sin(c.s * 31) * .001; c.pos.y += n * c.r; }
+  const a = samp(1, u), l = samp(2, u), up = samp(4, u); c.pos.set(...a).multiplyScalar(c.r).add(c.c); c.look.set(...l).multiplyScalar(c.r).add(c.c); c.up.set(...up).normalize(); c.fov = samp(3, u); const cm = G.cine ||= {}; cm.pos = c.pos; cm.look = c.look; cm.up = c.up; cm.fov = c.fov; G.exp = samp(5, u); if (d.burn) { const n = Math.sin(c.s * 23) * .0016 + Math.sin(c.s * 31) * .001; c.pos.y += n * c.r; }
   if (u > 47 && !c.card) { c.card = 1; finish(); }
   if (c.card && G.ui.panel !== 'end') keepFlying();
 }
