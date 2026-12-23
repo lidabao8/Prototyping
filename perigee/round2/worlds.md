@@ -1,0 +1,13 @@
+You are the "worlds" worker for the game Perigee. First read /root/w/tmp/BRIEF2.md and follow it exactly (it points to other files to read). Your worktree: /root/w/wt2/worlds/perigee.
+
+Problem: only two orbits, a ringed giant and Earth, and they play almost the same.
+Build two new orbits (keys "mars" and "ice") that look spectacular and change how you must build:
+1. Mars: thin orange air, dust storms that hide the surface and heat the high air (more drag for a time), craters, canyons, volcanoes, polar caps, thin blue twilight at the limb, a small dark potato-shaped moon that passes overhead. Sunlight is 43% of Earth's, so power is scarce. Debris: old orbiters, aeroshells. Little ice.
+2. An ice moon with geysers, beside its giant: a small white world with blue fractures and plumes that rise past the station (you fly through and collect ice), the giant huge in the sky with rings edge-on, weak sunlight, long cold, eclipses by the giant. Heat is scarce, ice plentiful, metal rare.
+Choose real or plausible numbers for BODY and the escape in orbit.js and finale.js: the three burns, plan page, plot, and ending cinematic must be correct and beautiful there. An escape from an ice moon leads into orbit around its giant, which you must then also escape: check the physics and handle it honestly in the text.
+Planet surfaces are ray marched in src/sky.js with maps baked on the graphics card (bakeGiant; Earth uses textures). Make the new surfaces procedurally at the same quality: sharp at the limb and below the station, no visible repeats, correct light at the terminator, night side (Mars: faint dust glow; ice moon: light from the giant), right scattering color, the plume as a real volume or well-made particles. No downloads. Short bake, per-frame cost not above the present giant's: measure relative times in the software renderer and report.
+Give each world its own drift table, site weights, drag curve, sunlight factor, heat balance, storm rules, aurora or none, environment light, title view, and icon. Look at how WORLDS, S.W, st.world, giant flags, alt, sunI, dragK are used everywhere, and replace two-way checks (giant or not) with data from WORLDS so that all systems work in all four orbits.
+The "Choose an orbit" sheet shows four orbits well (a small printed drawing each, what is common, what is rare, how hard) at 1280x720 and 820x600, together with the difficulty choice.
+Test: life support balance with a small and a middle station in each world (tools/balance.cjs shows how), escape numbers, saving, and pictures of day, terminator, night, storm, plume, eclipse, burns and ending for both.
+
+Finish with your own critical pass as a player, the tests, and the short final report.

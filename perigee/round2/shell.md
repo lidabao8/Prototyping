@@ -1,0 +1,14 @@
+You are the "shell" worker for the game Perigee. First read /root/w/tmp/BRIEF2.md and follow it exactly (it points to other files to read). Your worktree: /root/w/wt2/shell/perigee.
+
+Problem: around the game itself much is missing: one save only, fixed keys, few settings, no gamepad, no accessibility, no pictures.
+Build:
+1. Save slots: at least six stations plus the last three automatic saves of each. A "Stations" sheet lists each with a small picture from the game, name (read o.name if present, else "Station 1"), orbit, difficulty, orbits flown, modules, date. Continue, duplicate, rename, delete with a second confirm, export to a file, import. Move the old single save (key perigee-save-1, versions 1 and 2) into a slot without loss. Handle a full localStorage with a clear message. A damaged save must never stop the game from starting.
+2. Controls: every key and mouse button can be changed in a sheet, with conflict handling and reset; all prompts, hints, and the key page show the player's own keys (route every hard-coded E, F, Tab, B in player text through one exported function, for example keyName('use')). Hold or toggle choice for faster movement, zoom, welding and reeling. Invert Y. Left-handed use possible.
+3. Gamepad: full play including menus (visible focus that also works with the keyboard), aim curve, gentle aim help for the grapple and items, vibration, prompts that change to gamepad caps when one is in use.
+4. Settings, grouped and explained in short words: graphics (presets plus shadows, ambient occlusion, bloom, film grain, resolution scale, automatic resolution, frame limit), field of view, brightness, head motion, camera shake, volumes (g.set.vol, volFx, volUi, volMusic, volMach; the sound worker reads them), captions for sounds (Sound.captions = {name: text}, hook g.snd.onplay(name, pan); you draw them), text size, high contrast, color choices safe for color blindness for red, yellow and green signals, reduced motion, aim dot style and size.
+5. Photo mode: free camera with roll, field of view, focus distance and depth of field if affordable, exposure, time of orbit, hide the interface, a few honest film looks, save as PNG.
+6. Title screen at the level of a released game in its present look: continue, stations, new station, controls and settings, credits; a slow, good camera path around the player's own last station; keyboard and gamepad navigation. The pause sheet likewise.
+7. Lost pointer lock, hidden tab, resize, a clear message when WebGL 2 is missing or the context is lost, touch devices (say that it needs a mouse or gamepad), a second tab with the same save, fullscreen button.
+Another worker also edits the new station sheet (orbits, name): keep your edits there small. Go through every sheet with keyboard only and gamepad only.
+
+Finish with your own critical pass as a player, the tests, and the short final report.
