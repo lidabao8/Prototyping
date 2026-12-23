@@ -126,8 +126,6 @@ export class Ship {
       for (let i = 0; i < 5; i++) H.push([box(0.05, 0.62, 0.1, s * 2.16, 0, 0.42 + i * 0.22), dark]); // heat exchanger slats
       // Shoulder intakes and conduits in the trench between hull and sponson
       for (const y of [-0.62, 0.62]) H.push([rod([s * 1.52, y, -1.4], [s * 1.52, y, 3.2], 0.06), grey], [rod([s * 1.64, y * 1.02, -0.9], [s * 1.64, y * 1.02, 2.6], 0.035), rust]);
-      // Point-defence turrets: squat drum, twin short barrels
-      for (const [x, y, z, k] of [[0.62, 1.08, -2.35, 1], [0.62, -1.08, -2.35, -1]]) { H.push([cyl(0.2, 0.24, 0.16, s * x, y, z), mid], [xf(crease(new T.SphereGeometry(0.17, 14, 8), 0.6), s * x, y + 0.09 * k, z), grey]); for (const q of [-0.05, 0.05]) H.push([rod([s * x + q, y + 0.13 * k, z - 0.1], [s * x + q, y + 0.17 * k, z - 0.62], 0.022), dark]); }
     }
     // Dorsal spine with the sensor mast, ventral airlock and docking collar
     P.push([prism([[1.0, 0.26, 0.1, 0.05], [1.3, 0.36, 0.26, 0.1], [3.1, 0.36, 0.28, 0.1], [3.6, 0.24, 0.14, 0.06]], 0, 1.32), mid]);
@@ -157,6 +155,14 @@ export class Ship {
     // Lit ports along the crew decks
     const pg = []; for (const [z, y] of [[-5.9, 0.06], [-5.6, 0.06], [-5.3, 0.06], [-4.9, 0.1], [-2.9, 0.3], [-2.65, 0.3], [-2.4, 0.3]]) for (const s of [-1, 1]) pg.push([box(0.03, 0.055, 0.12, s * (sec(z)[1] + 0.012), y, z), 0xffffff]);
     ext.add(new T.Mesh(merge(pg), new T.MeshBasicMaterial({ color: new T.Color(3.2, 2.3, 1.2) })));
+
+    // Point-defense turrets: a drum that turns, and twin barrels that tilt
+    const gm = paint({ roughness: 0.45, metalness: 0.65, envMapIntensity: 2.6 }, 1), base = merge([[cyl(0.3, 0.36, 0.16, 0, 0, 0), mid], [cyl(0.25, 0.27, 0.1, 0, 0.12, 0), dark]]), drum = merge([[xf(crease(new T.SphereGeometry(0.23, 16, 10), 0.6), 0, 0.2, 0), grey], [box(0.09, 0.26, 0.36, 0.2, 0.24, 0.02), mid], [box(0.09, 0.26, 0.36, -0.2, 0.24, 0.02), mid], [box(0.2, 0.12, 0.2, 0, 0.42, 0.1), pale]]);
+    const barrels = merge([[box(0.24, 0.17, 0.42, 0, 0, 0.02), mid], [box(0.14, 0.1, 0.16, 0, 0.12, -0.08), dark], ...[-1, 1].flatMap(q => [[rod([q * 0.07, 0, -0.15], [q * 0.07, 0, -0.98], 0.032), dark], [rod([q * 0.07, 0, -0.2], [q * 0.07, 0, -0.5], 0.05), grey], [rod([q * 0.07, 0, -0.9], [q * 0.07, 0, -1.02], 0.046), mid]])]);
+    this.guns = []; for (const k of [1, -1]) for (const s of [1, -1]) {
+      const pos = new T.Vector3(s * 0.62, 1.1 * k, -2.35), r = new T.Group(), y = new T.Group(), p = new T.Mesh(barrels, gm), b0 = new T.Mesh(base, gm), d0 = new T.Mesh(drum, gm); for (const m of [p, b0, d0]) m.castShadow = m.receiveShadow = true; p.position.y = 0.24; y.add(d0, p); r.add(b0, y); r.position.copy(pos); if (k < 0) r.rotation.z = Math.PI; ext.add(r); const l = new T.Vector3();
+      const piv = pos.clone(); piv.y += 0.24 * k; this.guns.push({ k, pos: piv, point(d) { l.set(d.x * k, d.y * k, d.z); y.rotation.y = Math.atan2(-l.x, -l.z); p.rotation.x = Math.asin(Math.max(-0.2, Math.min(1, l.y))); this.d = d; }, d: new T.Vector3(0, 0, -1), muzzle(q, o) { o.set(-this.d.z, 0, this.d.x).normalize().multiplyScalar(0.07 * q); return o.addScaledVector(this.d, 1.05).add(piv); } });
+    }
 
     // Main engine plume and glow
     this.pu = { uT: { value: 0 }, uP: { value: 1 }, uBoost: { value: 0 }, uLen: { value: 1 } };

@@ -19,7 +19,7 @@ export class Rivals {
       field.line(k.d, a); a.x += k.side + 3.2 * Math.cos(k.t * 0.5 + k.i * 2.1); a.y += 2.8 * Math.sin(k.t * 0.43 + k.i * 1.7); a.add(k.kick);
       if (k.first) { k.p.copy(a); k.first = false; k.v.set(0, 0, -k.sp); }
       if (dt > 0) { b.copy(a).sub(k.p).divideScalar(dt); c.copy(b).sub(k.v); k.v.copy(b); k.p.copy(a); const lx = clamp(c.x / dt / 60, -1, 1); k.roll += (-lx * 1.1 - k.roll) * (1 - Math.exp(-dt * 3)); m.lookAt(O, k.v, UP); q.setFromRotationMatrix(m).multiply(m2.setFromAxisAngle(Z, k.roll)); k.q.slerp(q, 1 - Math.exp(-dt * 5)); }
-      for (const e of field.cells) if (!e.got && Math.abs(e.p.z - k.p.z) < 5 && e.riv !== k.i && e.p.distanceTo(k.p) < 11) { e.riv = k.i; if (((k.take = Math.imul(k.take, 1103515245) + 12345) >>> 16) % 100 < 38) e.got = 1; }
+      for (const e of field.cells) if (!e.got && Math.abs(e.p.z - k.p.z) < 5 && e.riv !== k.i && e.p.distanceTo(k.p) < 11) { e.riv = k.i; if (((k.take = Math.imul(k.take, 1103515245) + 12345) >>> 16) % 100 < 15) e.got = 1; }
       this.show(k, k.p, k.q, true, k.thr, time);
     }
   }

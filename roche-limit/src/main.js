@@ -9,6 +9,7 @@ import { Hazards } from './hazards.js';
 import { Cockpit } from './cockpit.js';
 import { Rivals } from './rivals.js';
 import { Replay } from './replay.js';
+import { Pdc } from './pdc.js';
 import { stats, offers, today, daySeed, dayName, PAINTS } from './jobs.js';
 import { Audio } from './audio.js';
 import { Input, keyName } from './input.js';
@@ -19,7 +20,7 @@ import { noise3 } from './noise.js';
 const V = (x, y, z) => new T.Vector3(x, y, z), { clamp, lerp } = T.MathUtils, ease = (k, dt) => 1 - Math.exp(-k * dt);
 const { s: S, rec } = load();
 const audio = new Audio(), input = new Input($('gl'), () => S);
-let R, scene, cam, sky, post, field, ship, haz, deck, rivals, rep, fx, sun, bounce, hemi, pmrem, envRT;
+let R, scene, cam, sky, post, field, ship, haz, deck, rivals, rep, pdc, fx, sun, bounce, hemi, pmrem, envRT;
 const env = { uSkyT: { value: null }, uRes: { value: new T.Vector2(1, 1) }, uHaze: { value: 0.0008 }, uFar: { value: 1650 }, uDust: { value: new T.Color() }, uSunD: { value: V() } };
 
 // Ship body. q: attitude. w: turn rates about its own axes (x pitch up, y yaw left, z roll left), rad/s.
@@ -40,11 +41,11 @@ const game = {
   fly(i, o = {}) { audio.start(); audio.muffle(false); cut(() => startRun(i, o)); },
   offers: () => offers(rec), paint() { ship.hullM.color.setHex(PAINTS[rec.paint] ?? 0xffffff); },
   replay() { if (rep.ready) startReplay(); }, skip() { if (state === 'replay') endReplay(); },
-  pause() { if (state !== 'play') return; state = 'pause'; input.playing = false; audio.muffle(true); ui.pause(); },
+  pause() { if (state !== 'play') return; state = 'pause'; pdc.level = 0; audio.pdc(0); input.playing = false; audio.muffle(true); ui.pause(); },
   resume() { state = 'play'; input.playing = true; input.tap.clear(); last = 0; audio.muffle(false); ui.screen('play'); hudRefresh(); },
   toMenu() { if (run && !run.over) { record(); bank(); } cut(() => { rep.stop(); rep.clear(); run = null; ui.sel = Math.min(ui.sel ?? 0, rec.sector); resetWorld(ui.sel, true); state = 'menu'; input.playing = false; audio.muffle(false); audio.heat = 0; ui.menu(); }); },
 };
-const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, get haz() { return haz; }, get deck() { return deck; }, get M() { return M; }, get rivals() { return rivals; }, get rep() { return rep; }, rec, get post() { return post; }, get sun() { return sun; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
+const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, get haz() { return haz; }, get deck() { return deck; }, get M() { return M; }, get rivals() { return rivals; }, get rep() { return rep; }, get pdc() { return pdc; }, rec, get post() { return post; }, get sun() { return sun; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
 function cut(f) { $('cut').classList.add('on'); setTimeout(() => { f(); $('cut').classList.remove('on'); }, 290); }
 
 // ---------------------------------------------------------------- set-up
@@ -65,7 +66,8 @@ async function boot() {
   if (!matchMedia('(pointer:fine)').matches && matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch'), input.device = 'touch';
   addEventListener('touchstart', () => { document.body.classList.add('touch'); input.device = 'touch'; }, { once: true, passive: true });
   await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]);
-  rep = new Replay({ P, cam, field, haz, ship, fx, rivals }); game.paint(); applySettings(); ui.sel = rec.sector; resetWorld(rec.sector, true);
+  pdc = new Pdc({ P, scene, field, haz, ship, fx, audio }, HITS); fx.bounce = (o, r, near, dt, e) => pdc.bounce(o, r, near, dt, e);
+  pdc.onKill = k => { run.shot = (run.shot || 0) + 1; gain((40 + 15 * k.r) * mult()); }; rep = new Replay({ P, cam, field, haz, ship, fx, rivals, pdc }); game.paint(); applySettings(); ui.sel = rec.sector; resetWorld(rec.sector, true);
   frame(1 / 60, true); await paint();
   state = 'menu'; ui.menu(); requestAnimationFrame(loop);
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.start(), { capture: true });
@@ -115,14 +117,14 @@ function resetWorld(i, calm, D = DIFFICULTY[rec.diff], seed = (Math.random() * 1
   const d0 = startOf(i) + (calm ? 1200 : 0); rep.stop(); rep.clear(); rivals.reset('off', d0, 1);
   field.reset(d0, D, calm ? 7 + i : seed, calm);
   field.line(d0, P.p); P.v.set(0, 0, -30); P.w.set(0, 0, 0); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0); P.q.identity(); C.cq.identity(); C.pull = C.trauma = 0;
-  menuReset(d0); look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0));
+  menuReset(d0); look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0)); pdc.clear();
   sky.update(cam, planetAng, time, innerHeight); bakeEnv(); C.t = 0; slow = 1;
 }
 
 // ---------------------------------------------------------------- run
 function startRun(i, o = {}) {
   const B = DIFFICULTY[o.daily ? 'Pilot' : rec.diff], up = stats(rec, !!o.daily), D = { ...B, hull: B.hull + up.hull }, seed = o.daily ? daySeed(o.daily) : (Math.random() * 1e9) | 0; resetWorld(i, false, D, seed);
-  run = { o, up, hits: HITS, job: null, from: i, si: i, D, d0: startOf(i), hull: D.hull, energy: 100, lag: 100, score: 0, chain: 0, ct: 0, bestChain: 0, cells: 0, passes: 0, top: 0, t: 0, inv: 4, tide: 6, low: 0, hint: 0, ht: 0, th: CRUISE, thr: 0.8, boost: 0, out: 0, over: false, wasBoost: false, far: startOf(i), rcsUsed: 0 };
+  run = { o, up, hits: HITS, job: null, from: i, si: i, D, d0: startOf(i), hull: D.hull, energy: TANK, lag: TANK, score: 0, chain: 0, ct: 0, bestChain: 0, cells: 0, passes: 0, top: 0, t: 0, inv: 4, tide: 6, low: 0, hint: 0, ht: 0, th: CRUISE, thr: 0.8, boost: 0, out: 0, over: false, wasBoost: false, far: startOf(i), rcsUsed: 0 };
   // Start along the lane, with four seconds in which a hit does no damage
   field.line(startOf(i) + 90, t0).sub(P.p).normalize(); P.q.setFromUnitVectors(t1.set(0, 0, -1), t0); C.cq.copy(P.q); P.v.copy(t0).multiplyScalar(SECTORS[i].speed * 0.7); basis(); C.view = S.view; C.yaw = C.pitch = C.sy = C.sp = 0; C.zoom = C.sz = 1; C.blend = inside() ? 1 : 0; C.fv = ''; state = 'play'; input.playing = true; input.x = input.y = 0; input.tap.clear(); rec.runs++; game.store();
   rivals.reset(o.daily || o.job?.type === 'race' ? 'race' : S.rivals ? 'free' : 'off', startOf(i), seed); if (o.job) jobStart(o.job);
@@ -163,7 +165,8 @@ function rivalStep() {
   if (rivals.joined) { ui.call(`${rivals.joined} is behind you`); rivals.joined = null; } return false;
 }
 const mult = () => 1 + Math.min(7, Math.floor(run.chain / 4));
-function link(n = 1) { run.chain += n; run.ct = 5; run.bestChain = Math.max(run.bestChain, mult()); }
+const TANK = 300, CELL = 30, RICH = 75, CHAIN = 7; // full energy, energy in a normal and in a large cell, seconds that the multiplier lasts
+function link(n = 1) { run.chain += n; run.ct = CHAIN; run.bestChain = Math.max(run.bestChain, mult()); }
 function gain(n) { run.score += n * run.D.score; }
 function shake(k) { C.trauma = Math.min(1, C.trauma + k); }
 
@@ -223,17 +226,17 @@ function step(dt) {
   r.energy = Math.max(0, r.energy - (0.8 + 2.8 * Math.min(1, r.th / CRUISE) + 8.5 * high) * r.D.drain * r.up.drain * dt * inT);
   // No energy: the ship coasts and can still hit things. A cell starts the engines again; after ten seconds the pilot may give up.
   if (r.energy <= 0) { if (!r.empty) { ui.call('Engines out', true); audio.warn(); } r.empty = (r.empty || 0) + dt; } else r.empty = 0;
-  if (r.energy > 0 && r.energy < 22) { r.low -= dt; if (r.low <= 0) { audio.warn(); r.low = 2.4; } } else r.low = 0;
+  if (r.energy > 0 && r.energy < TANK * 0.22) { r.low -= dt; if (r.low <= 0) { audio.warn(); r.low = 2.4; } } else r.low = 0;
   if (-P.p.z > r.far) { gain((-P.p.z - r.far) * 0.5 * mult()); r.far = -P.p.z; }
   if (r.chain) { r.ct -= dt; if (r.ct <= 0) r.chain = 0; }
   // Cells
-  for (const c of field.cells) { if (c.got || Math.abs(c.p.z - P.p.z) > r.up.reach + 5) continue; const L = c.p.distanceTo(P.p); if (L < r.up.reach || c.pull) { c.pull = (c.pull || 0) + dt; c.p.addScaledVector(P.v, dt).lerp(P.p, Math.min(1, dt / Math.max(dt, 0.33 - c.pull))); } /* moves with the ship, so it always arrives */ if (L < 5.6 || c.pull > 0.33) { c.got = 1; r.cells++; link(); gain(50 * c.val * mult()); r.energy = Math.min(100, r.energy + (c.val > 1 ? 11 : 3)); audio.collect(r.chain % 12, c.val > 1); fx.collect(P.p, P.v, c.val > 1 ? 26 : 9); r.glow = 1; } }
+  for (const c of field.cells) { if (c.got || Math.abs(c.p.z - P.p.z) > r.up.reach + 5) continue; const L = c.p.distanceTo(P.p); if (L < r.up.reach || c.pull) { c.pull = (c.pull || 0) + dt; c.p.addScaledVector(P.v, dt).lerp(P.p, Math.min(1, dt / Math.max(dt, 0.33 - c.pull))); } /* moves with the ship, so it always arrives */ if (L < 5.6 || c.pull > 0.33) { c.got = 1; r.cells++; link(c.val > 1 ? 6 : 4); gain((c.val > 1 ? 600 : 250) * mult()); r.energy = Math.min(TANK, r.energy + (c.val > 1 ? RICH : CELL)); audio.collect(r.chain % 12, c.val > 1); fx.collect(P.p, P.v, c.val > 1 ? 26 : 9); r.glow = 1; } }
   // Rocks
   r.inv -= dt; r.scr = (r.scr || 0) - dt; const qs = P.q; let threat = 0;
   for (const k of field.rocks) {
     t0.copy(k.p).sub(P.p); const L = t0.length(); if (L > k.r * 1.35 + 14) continue;
     const s = field.surface(k, P.p) - 1.6; if (s < 40) { k.near = Math.min(k.near, s); threat = Math.max(threat, 1 - s / 14); }
-    if (k.near < 5.5 && !k.done && t0.dot(P.v) < 0) { k.done = 1; const sp = P.v.length(); if (k.hit <= 0 && k.r > 2.2 && sp > 45 && r.inv < 0) { const q = 1 - Math.max(0, k.near) / 5.5; r.passes++; link(); gain((60 + 90 * q) * mult()); if (r.energy > 0) r.energy = Math.min(100, r.energy + 1.5); shake(0.1 + 0.16 * q); audio.pass(clamp(t0.dot(right) / 10, -1, 1), q); input.rumble(0.25 + q * 0.3, 110); ui.call(q > 0.75 ? 'Paint scraper' : 'Close pass'); } }
+    if (k.near < 5.5 && !k.done && t0.dot(P.v) < 0) { k.done = 1; const sp = P.v.length(); if (k.hit <= 0 && k.r > 2.2 && sp > 45 && r.inv < 0) { const q = 1 - Math.max(0, k.near) / 5.5; r.passes++; link(); gain((60 + 90 * q) * mult()); if (r.energy > 0) r.energy = Math.min(TANK, r.energy + 4); shake(0.1 + 0.16 * q); audio.pass(clamp(t0.dot(right) / 10, -1, 1), q); input.rumble(0.25 + q * 0.3, 110); ui.call(q > 0.75 ? 'Paint scraper' : 'Close pass'); } }
     for (const [x, y, z, rad] of r.hits) {
       t1.set(x, y, z).applyQuaternion(qs).add(P.p); const pen = rad - field.surface(k, t1, null); if (pen <= 0) continue;
       const n = t2; field.surface(k, t1, n); P.p.addScaledVector(n, pen + 0.05); const vn = -(P.v.dot(n) - k.v.dot(n)); if (vn <= 0) break;
@@ -246,7 +249,7 @@ function step(dt) {
   jobStep(dt);
   r.threat = lerp(r.threat || 0, threat, ease(3, dt));
   // Gates and sectors
-  const g = field.gates.find(g => !g.done && g.d <= -P.p.z); if (g) { g.done = 1; t0.copy(g.p).sub(P.p).setZ(0); if (t0.length() < 30) { r.hull = Math.min(r.D.hull, r.hull + 1); r.energy = Math.min(100, r.energy + 30); ui.hull(r.hull, r.D.hull); gain(500 * mult()); link(2); audio.gate(); r.shock = { p: g.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.25; ui.call('Relay reached, hull repaired'); } else ui.call('Relay missed', true); }
+  const g = field.gates.find(g => !g.done && g.d <= -P.p.z); if (g) { g.done = 1; t0.copy(g.p).sub(P.p).setZ(0); if (t0.length() < 30) { r.hull = Math.min(r.D.hull, r.hull + 1); r.energy = Math.min(TANK, r.energy + 90); ui.hull(r.hull, r.D.hull); gain(500 * mult()); link(2); audio.gate(); r.shock = { p: g.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.25; ui.call('Relay reached, hull repaired'); } else ui.call('Relay missed', true); }
   if (i !== r.si) { if (i > r.si && rivals.list.some(k => k.on && k.d > d - 900)) { const n = rivals.place(d); if (n === 1) { gain(600 * mult()); setTimeout(() => ui.call('First at the relay'), 900); } else if (r.job?.type !== 'race') setTimeout(() => ui.call(`Number ${n} at the relay`), 900); } r.si = i; rec.sector = Math.max(rec.sector, i); game.store(); look.a = look.b; look.b = i; look.t = 0; look.baked = 0; ui.title(sec.name, sec.note); r.tide = 6; }
   if (beyond && !r.past) { r.past = true; audio.gate(); ui.title('Past the limit', 'No pilot has a chart for this. The field gets denser until you stop.'); }
 }
@@ -288,7 +291,7 @@ function hazards(dt) {
       if (h.arm) { h.arm += dt; r.hazard = true; if (L > 1) h.v.lerp(hv.copy(P.p).sub(h.p).multiplyScalar(20 / L), ease(3, dt)); if (L < 9 || h.arm > 3.2) { h.gone = 1; { const p = h.p.clone(), v = h.v.clone(); fx.explode(p, v); rep.event(() => { fx.explode(p, v); audio.explode(); }); } audio.explode(); shake(clamp(1 - L / 60, 0, 0.7)); if (L < 15) { hv.copy(P.p).sub(h.p).normalize(); P.v.addScaledVector(hv, 26); if (hurt(1, 45, 'A mine broke the last plate. Go around a mine at more than 45 m, or be gone before it closes in.')) return true; } continue; } }
     }
     if (h.k === 'crate' || L > h.R + 14) continue; if (h.k !== 'mine') r.hazard = true;
-    if (haz.arcDist(h, P.p) < 3.6 && r.inv <= 0) { r.energy = Math.max(0, r.energy - 15); if (!S.flashes) r.flash = 0.2; fx.sparks(P.p, nose, P.v, 60, 40, [3, 2.4, 7]); if (hurt(1, 40, 'An arc broke the last plate. The arc flickers before it fires: wait, or fly past a pylon.')) return true; ui.call('Arc hit, energy lost', true); }
+    if (haz.arcDist(h, P.p) < 3.6 && r.inv <= 0) { r.energy = Math.max(0, r.energy - 40); if (!S.flashes) r.flash = 0.2; fx.sparks(P.p, nose, P.v, 60, 40, [3, 2.4, 7]); if (hurt(1, 40, 'An arc broke the last plate. The arc flickers before it fires: wait, or fly past a pylon.')) return true; ui.call('Arc hit, energy lost', true); }
     for (const [x, y, z, rad] of r.hits) {
       hp.set(x, y, z).applyQuaternion(P.q).add(P.p); const pen = rad - haz.surface(h, hp, hn, hv); if (pen <= 0) continue;
       P.p.addScaledVector(hn, pen + 0.05); const vn = hv.dot(hn) - P.v.dot(hn); if (vn <= 0) break; P.v.addScaledVector(hn, vn * 1.35); h.hit = 1;
@@ -301,7 +304,7 @@ function finish(why, vn, txt) {
   const r = run; r.over = true; r.endT = 0; const isBest = record(), pay = bank(), d = -P.p.z, nm = r.past ? 'past the limit' : SECTORS[r.si].at;
   r.overT = field.T; if (r.job) jobEnd(false); if (why === 'hull') { { const p = P.p.clone(), v = P.v.clone().multiplyScalar(0.35), f = () => { fx.explode(p, v); audio.explode(); }; f(); rep.event(f); } if (r.haul) for (const h of haz.list) if (h.held) h.gone = 1; shake(1); ship.root.visible = false; r.shock = { p: P.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.22; slow = 0.16; slowT = 0.55; P.v.multiplyScalar(0.3); input.rumble(1, 700); }
   r.res = { title: why === 'hull' ? `Lost ${nm}` : `Adrift ${nm}`, why: why === 'hull' ? txt || (vn * 3 > 200 ? `The last plate broke in a ${Math.round(vn * 3)} m/s impact. Lower the throttle earlier: a slower ship turns in less space.` : 'The last plate broke. Relay gates repair one plate each if you fly through the middle.') : 'The energy ran out. High throttle burns it fast, and the cells are only in the lane.',
-    score: r.score, isBest, from: r.from, o: r.o, hull: why === 'hull', si: r.si, d, job: r.job && (r.job.state === 'done' ? `Contract complete: ${num(r.job.pay)} credits` : 'Contract failed'), stats: [['Credits', '+' + num(pay + (r.paid || 0))], ['Distance', `${((d - r.d0) * 0.003).toFixed(1)} km`], ['Cells', num(r.cells)], ['Close passes', num(r.passes)], ['Best multiplier', `×${Math.max(1, r.bestChain)}`], ['Top speed', `${num(r.top * 3)} m/s`]] };
+    score: r.score, isBest, from: r.from, o: r.o, hull: why === 'hull', si: r.si, d, job: r.job && (r.job.state === 'done' ? `Contract complete: ${num(r.job.pay)} credits` : 'Contract failed'), stats: [['Credits', '+' + num(pay + (r.paid || 0))], ['Distance', `${((d - r.d0) * 0.003).toFixed(1)} km`], ['Cells', num(r.cells)], ['Close passes', num(r.passes)], ['Rocks shot', num(r.shot || 0)], ['Best multiplier', `×${Math.max(1, r.bestChain)}`], ['Top speed', `${num(r.top * 3)} m/s`]] };
 }
 
 // ---------------------------------------------------------------- camera, HUD, frame
@@ -387,18 +390,18 @@ const HINTS = [
   [say({ touch: () => 'Drag on the left side to turn', pad: () => 'Left stick: pitch and yaw', mouse: () => 'Move the mouse to turn', keys: () => `${kn('up', 'down')} pitch, ${kn('left', 'right')} yaw, ${kn('rollL', 'rollR')} roll` }), () => Math.hypot(input.x, input.y) > 0.4],
   [say({ touch: () => 'The arrow buttons slide the ship', pad: () => 'Right stick: slide. Shoulder buttons: roll', keys: () => 'Arrow keys slide the ship with the RCS jets' }), () => run.man > 0.4],
   [say({ touch: () => 'View changes the camera. Drag on the right side to turn it.', pad: () => 'Y changes the camera. The directional pad turns it.', keys: () => `${kn('view')} changes the camera. Drag with the mouse to turn it.` }), () => C.view !== r0() || Math.abs(C.yaw) > 0.2],
-  [() => `The ${{ Mint: 'green', Yellow: 'yellow', Blue: 'blue', White: 'white' }[S.energyColour]} cells are fuel. Follow the line.`, () => run.cells > 3],
+  [() => `The ${{ Mint: 'green', Yellow: 'yellow', Blue: 'blue', White: 'white' }[S.energyColour]} cells are fuel. Follow the line.`, () => run.cells > 1],
   [say({ touch: () => 'Faster and Slower move the throttle', pad: () => 'A raises the throttle, B lowers it', keys: () => `${kn('boost')} raises the throttle, ${kn('brake')} lowers it` }), () => Math.abs(run.th - CRUISE) > 0.1],
   [() => 'High throttle burns more energy. Without energy the engines stop.', () => false],
 ];
 function hudRefresh() { ui.redraw(); ui.last = {}; }
 const warns = [...document.querySelectorAll('.warn')], vis = (e, on) => { if (e.v !== on) { e.v = on; e.style.visibility = on ? 'visible' : 'hidden'; } };
 function hud(dt) {
-  const r = run, d = -P.p.z, sp = P.v.length(), low = r.energy < 22;
-  ui.t('h-score', num(r.score)); ui.t('h-speed', String(Math.round(sp * 3))); ui.t('h-sas', S.sas === 'Off' ? 'SAS off' : 'SAS'); $('h-sas').classList.toggle('off', S.sas === 'Off'); ui.t('h-enum', String(Math.ceil(r.energy))); ui.t('h-elab', r.empty ? 'No energy' : low ? 'Energy low' : 'Energy');
-  ui.st('h-en', 'transform', `scaleX(${(r.energy / 100).toFixed(3)})`); r.lag = r.lag > r.energy ? Math.max(r.energy, r.lag - dt * 26) : r.energy; ui.st('h-elag', 'transform', `scaleX(${(r.lag / 100).toFixed(3)})`); $('cluster').classList.toggle('low', low);
+  const r = run, d = -P.p.z, sp = P.v.length(), low = r.energy < TANK * 0.22;
+  ui.t('h-score', num(r.score)); ui.t('h-speed', String(Math.round(sp * 3))); ui.t('h-sas', S.sas === 'Off' ? 'SAS off' : 'SAS'); $('h-sas').classList.toggle('off', S.sas === 'Off'); $('h-pdc').classList.toggle('off', !S.pdc); $('h-pdc').classList.toggle('hot', pdc.level > 0.3); ui.t('h-enum', String(Math.ceil(r.energy))); ui.t('h-elab', r.empty ? 'No energy' : low ? 'Energy low' : 'Energy');
+  ui.st('h-en', 'transform', `scaleX(${(r.energy / TANK).toFixed(3)})`); r.lag = r.lag > r.energy ? Math.max(r.energy, r.lag - dt * 78) : r.energy; ui.st('h-elag', 'transform', `scaleX(${(r.lag / TANK).toFixed(3)})`); $('cluster').classList.toggle('low', low);
   ui.st('h-thr', 'transform', `scaleY(${r.th.toFixed(3)})`); ui.t('h-tnum', `Throttle ${Math.round(r.th * 100)}%`);
-  $('h-chain').classList.toggle('on', r.chain > 0); if (r.chain) { $('h-chain').lastElementChild.textContent = `×${mult()}`; $('h-chain').firstElementChild.style.transform = `scaleX(${(r.ct / 5).toFixed(2)})`; }
+  $('h-chain').classList.toggle('on', r.chain > 0); if (r.chain) { $('h-chain').lastElementChild.textContent = `×${mult()}`; $('h-chain').firstElementChild.style.transform = `scaleX(${(r.ct / CHAIN).toFixed(2)})`; }
   ui.st('h-mark', 'left', (clamp(d / TOTAL, 0, 1) * 100).toFixed(1) + '%'); const c = sectorAt(d); ui.t('h-sector', r.out ? `Lane ${num(r.out * 3)} m away, no cells here` : r.away ? 'Wrong way, turn around' : c.beyond ? `Past the limit by ${num((d - TOTAL) * 0.003)} km` : c.sec.name);
   const k = ease(8, dt); lag.x += (P.w.y * 13 - lag.x) * k; lag.y += (P.w.x * 10 - lag.y) * k; if (!S.calm) $('cluster').style.translate = `${lag.x.toFixed(1)}px ${lag.y.toFixed(1)}px`;
   const E0 = $('b-end'), give = r.empty > 10 && !r.over; if (E0.on !== give) { E0.on = give; E0.classList.toggle('on', give); } if (give) { const t = { touch: 'Tap here to end the run', pad: 'Press X to end the run' }[input.device] || 'Press Enter to end the run'; if (E0.textContent !== t) E0.textContent = t; }
@@ -418,7 +421,7 @@ function hud(dt) {
   if (S.hints && rec.runs <= 3 && r.from === 0 && !r.over) { const h = HINTS[r.hint]; r.ht += dt; if (!h || r.ht < 0) ui.hint(''); else if (r.t > 4.3) { if (!r.hs) { r.hs = r.ht; ui.hint(h[0]()); } if ((h[1]() && r.ht - r.hs > 1.6) || r.ht - r.hs > 7) { r.hint++; r.hs = 0; r.ht = -3; ui.hint(''); } } } else if ($('h-hint').classList.contains('on')) ui.hint('');
 }
 
-function startReplay() { state = 'replay'; input.playing = false; audio.muffle(false); rep.start(run.overT ?? field.T); ui.screen('replay'); }
+function startReplay() { state = 'replay'; input.playing = false; dyn = ceil = 1; acc = cnt = good = 0; resize(); /* full resolution */ audio.muffle(false); rep.start(run.overT ?? field.T); ui.screen('replay'); }
 function endReplay() { rep.stop(); state = 'end'; audio.muffle(true); ui.end(run.res); }
 function frame(dt, paused) {
   if (!paused) {
@@ -436,10 +439,11 @@ function frame(dt, paused) {
     cam.getWorldDirection(look3); field.update(g, P.p, cam.position, time, { Low: 0.55, Medium: 0.8, High: 1.1, Ultra: 2 }[gfx().rockDetail] * 1.2, P.v, look3);
     if (run && !film) rivals.update(run.over ? g : g, { d: -P.p.z }, field, run.cruise || 80, time);
     if (run?.haul && !film) for (const h of haz.list) if (h.held) { h.held = Math.min(2, h.held + g * 2); t0.set(0, -3.2, 0).applyQuaternion(P.q).add(P.p); h.p.lerp(t0, h.held >= 2 ? 1 : h.held - 1); h.q.slerp(P.q, h.held - 1); }
+    { const on = !!run && !run.over && !film && state !== 'menu' && S.pdc && run.energy > 0, cost = pdc.update(g, cam.position, { live: on, film, haul: !!run?.haul, from: rep.from, to: rep.t }); if (on) run.energy = Math.max(0, run.energy - cost * run.D.drain * run.up.drain); }
     haz.update(g, P.p, cam.position, time, field.T);
     if (run && !film) rep.record(run.thr, run.boost);
     ship.update(g, time, { thrust: film ? rep.thr : run ? run.thr : M.thr, boost: film ? rep.boost : run ? run.boost : M.boost, dead: film ? !ship.root.visible : !!run?.over, a: P.aL, w: P.aW }, cam); fx.update(g, cam.position, P.v, time); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0);
-    if (deck.root.visible) { ship.engineLight.intensity = 0; const g0 = field.gate; deck.update(dt, { input, thr: run.thr, boost: run.boost, throttle: run.th, retro: run.retro, q: P.q, v: P.v, speed: P.v.length(), slide: run.slide || 0, relay: g0 ? g0.d + P.p.z : null, sas: S.sas, jets: ship.jt.array, level: ship.level, energy: run.energy, energyCol: ENERGY[S.energyColour][1], hull: run.hull, hullMax: run.D.hull, sector: s.beyond ? 'Past the limit' : s.sec.name, tide: !!s.sec.tide && run.tide < 2, hazard: run.hazard }); }
+    if (deck.root.visible) { ship.engineLight.intensity = 0; const g0 = field.gate; deck.update(dt, { input, thr: run.thr, boost: run.boost, throttle: run.th, retro: run.retro, q: P.q, v: P.v, speed: P.v.length(), slide: run.slide || 0, relay: g0 ? g0.d + P.p.z : null, sas: S.sas, jets: ship.jt.array, level: ship.level, energy: run.energy, tank: TANK, energyCol: ENERGY[S.energyColour][1], hull: run.hull, hullMax: run.D.hull, sector: s.beyond ? 'Past the limit' : s.sec.name, tide: !!s.sec.tide && run.tide < 2, hazard: run.hazard }); }
     if (run && !film) hud(dt);
     // Follow light
     const sd = sky.u.uSun.value; t0.copy(P.p).addScaledVector(nose, 62); const tx = 230 / (shOld || 1024); t0.set(Math.round(t0.x / tx) * tx, Math.round(t0.y / tx) * tx, Math.round(t0.z / tx) * tx); sun.target.position.copy(t0); sun.position.copy(t0).addScaledVector(sd, 320);
@@ -447,7 +451,8 @@ function frame(dt, paused) {
     const r = run, u = post.u, sp = P.v.length(); u.time.value = time % 100;
     if (r) { for (const [k, f] of [['dmg', 2.2], ['flash', 3], ['hitFx', 3.2]]) r[k] = Math.max(0, (r[k] || 0) - dt * f); u.dmg.value = r.over || film ? 0 : Math.max(r.dmg * (S.flashes ? 0.4 : 1), r.hull === 1 ? 0.16 + 0.06 * Math.sin(time * 5) : 0); u.flash.value = r.flash; u.caHit.value = S.aberration ? r.hitFx + r.boost * 0.12 : 0;
       if (r.shock) { r.shock.t += dt * slow; proj(r.shock.p, t0); const q = r.shock.t; u.shock.value.set(t0.x / innerWidth, 1 - t0.y / innerHeight, q * 1.5, t0.z < 1 && !S.calm ? Math.max(0, 1 - q / 0.9) : 0); if (q > 1) r.shock = null; } else u.shock.value.w = 0; } else { u.dmg.value = u.flash.value = u.caHit.value = u.shock.value.w = 0; }
-    u.blur.value = r && !S.calm ? S.blur / 100 * clamp((sp - 60) / 130, 0, 1) * 0.22 * (deck.root.visible ? 0 : Math.max(0, 1 - Math.hypot(C.sy, C.sp) * 1.6)) : 0; t0.copy(P.v).normalize().multiplyScalar(500).add(cam.position).project(cam); u.cen.value.set(clamp(t0.x * 0.5 + 0.5, 0, 1), clamp(t0.y * 0.5 + 0.5, 0, 1));
+    u.ca.value = !film && gfx().aberration ? 1 : 0; if (film) u.caHit.value = u.shock.value.w = 0; // the replay is a sharp picture
+    u.blur.value = r && !film && !S.calm ? S.blur / 100 * clamp((sp - 60) / 130, 0, 1) * 0.22 * (deck.root.visible ? 0 : Math.max(0, 1 - Math.hypot(C.sy, C.sp) * 1.6)) : 0; t0.copy(P.v).normalize().multiplyScalar(500).add(cam.position).project(cam); u.cen.value.set(clamp(t0.x * 0.5 + 0.5, 0, 1), clamp(t0.y * 0.5 + 0.5, 0, 1));
     t0.copy(cam.position).addScaledVector(sd, 1000); t1.copy(t0).applyMatrix4(cam.matrixWorldInverse); t0.project(cam); const o = Math.max(Math.abs(t0.x), Math.abs(t0.y)); u.sun.value.set(t0.x * 0.5 + 0.5, t0.y * 0.5 + 0.5, t1.z < 0 ? clamp((1.5 - o) / 0.5, 0, 1) : 0);
     audio.engine(state === 'play' && !(r && r.over), r ? r.thr : 0.4, r ? r.boost : 0, sp, Math.abs(P.w.y)); audio.rcs(state === 'play' && !(r && r.over) ? ship.level : 0); if (r) audio.heat += ((r.over ? 0 : clamp(0.16 + r.si * 0.09 + mult() * 0.05 + (r.threat || 0) * 0.35, 0, 1)) - audio.heat) * ease(0.5, dt);
   }
@@ -463,6 +468,7 @@ function loop(now) {
   const cap = state === 'pause' || state === 'menu' && ui.cur !== 'menu' ? 30 : S.fpsCap === 'None' ? 999 : +S.fpsCap, el = now - last; if (el < 1000 / cap - 2.5) return; last = now; const dt = Math.min(0.05, el / 1000);
   input.poll(dt);
   if (state === 'play' && input.sas) { S.sas = S.sas === 'Off' ? 'Hold' : 'Off'; game.store(); audio.ok(); ui.call(S.sas === 'Off' ? 'SAS off, rotation is free' : 'SAS on'); }
+  if (state === 'play' && input.pdc) { S.pdc = !S.pdc; game.store(); audio.ok(); ui.call(S.pdc ? 'Point defense on' : 'Point defense off'); }
   if (state === 'play' && input.view) { S.view = VIEWS[(VIEWS.indexOf(C.view) + 1) % VIEWS.length]; setView(S.view); game.store(); audio.move(); ui.call(S.view + ' view'); }
   if (state === 'play' && input.quit) giveUp();
   if (state === 'play' && input.center) { C.yaw = C.pitch = 0; C.zoom = 1; }

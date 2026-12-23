@@ -1,9 +1,9 @@
 const KEY = 'roche-limit-v2';
-export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', rollL: 'KeyQ', rollR: 'KeyE', slideU: 'ArrowUp', slideD: 'ArrowDown', slideL: 'ArrowLeft', slideR: 'ArrowRight', slideF: 'KeyH', slideB: 'KeyN', boost: 'ShiftLeft', brake: 'Space', full: 'KeyZ', cut: 'KeyX', sas: 'KeyT', view: 'KeyC', center: 'KeyV', pause: 'KeyP' };
-export const KEY_LABEL = { up: 'Pitch down', down: 'Pitch up', left: 'Yaw left', right: 'Yaw right', rollL: 'Roll left', rollR: 'Roll right', slideU: 'Slide up', slideD: 'Slide down', slideL: 'Slide left', slideR: 'Slide right', slideF: 'Slide forward', slideB: 'Slide back', boost: 'Throttle up', brake: 'Throttle down', full: 'Full throttle', cut: 'Cut throttle', sas: 'SAS on or off', view: 'Change view', center: 'Center camera', pause: 'Pause' };
+export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', rollL: 'KeyQ', rollR: 'KeyE', slideU: 'ArrowUp', slideD: 'ArrowDown', slideL: 'ArrowLeft', slideR: 'ArrowRight', slideF: 'KeyH', slideB: 'KeyN', boost: 'ShiftLeft', brake: 'Space', full: 'KeyZ', cut: 'KeyX', sas: 'KeyT', pdc: 'KeyF', view: 'KeyC', center: 'KeyV', pause: 'KeyP' };
+export const KEY_LABEL = { up: 'Pitch down', down: 'Pitch up', left: 'Yaw left', right: 'Yaw right', rollL: 'Roll left', rollR: 'Roll right', slideU: 'Slide up', slideD: 'Slide down', slideL: 'Slide left', slideR: 'Slide right', slideF: 'Slide forward', slideB: 'Slide back', boost: 'Throttle up', brake: 'Throttle down', full: 'Full throttle', cut: 'Cut throttle', sas: 'SAS on or off', pdc: 'Point defense on or off', view: 'Change view', center: 'Center camera', pause: 'Pause' };
 export const DEFAULTS = {
   quality: 'High', scale: 100, dynres: true, aa: '4x', shadows: 'High', rockDetail: 'High', effects: 'High', bloom: 100, blur: 50, rays: true, flare: true, grain: true, aberration: true, brightness: 100, fps: 'Off', fpsCap: '60', fov: 62, cockFov: 72, view: 'Chase',
-  steer: 'Keyboard', sas: 'Hold', rivals: true, replay: true, sens: 100, invert: false, smoothing: 50, assist: 'Standard', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
+  steer: 'Keyboard', sas: 'Hold', pdc: true, rivals: true, replay: true, sens: 100, invert: false, smoothing: 50, assist: 'Standard', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
   master: 80, music: 60, effectsVol: 80, uiVol: 60, bgMute: true,
   camDist: 'Standard', shake: 100, camMode: 'Locked', markers: true, hudScale: 100, hudOpacity: 100, hints: true,
   textSize: 'Standard', contrast: false, energyColour: 'Mint', flashes: false, calm: false,
@@ -48,6 +48,7 @@ export const TABS = [
     ['resetKeys', 'Reset all keys', 'action', 'Puts every key back to its first setting.'],
   ]],
   ['Game', [
+    ['pdc', 'Point defense', 'bool', 'Four turrets shoot small rocks that come near your path. They need time to find the range, and at high speed they mostly miss.'],
     ['rivals', 'Rival ships', 'bool', 'Other pilots fly the same lane and take some of the energy cells. Races and the daily run always have them.'],
     ['replay', 'Crash replay', 'bool', 'Shows the last ten seconds from outside cameras after you lose the ship. Press any key to skip it.'],
   ]],

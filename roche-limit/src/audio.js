@@ -44,6 +44,13 @@ export class Audio {
   scrape() { this.noise(0.2, { f: 2100, to: 900, type: 'bandpass', q: 2, v: 0.22 }); }
   boost() { this.noise(0.8, { f: 200, to: 2600, type: 'bandpass', v: 0.5, a: 0.08 }); this.tone(60, 0.6, { to: 130, v: 0.35 }); }
   rcs(level) { if (!this.c) return; if (!this.rg) { const n = this.c.createBufferSource(), f = this.c.createBiquadFilter(); n.buffer = this.nb; n.loop = true; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.6; this.rg = this.c.createGain(); this.rg.gain.value = 0; n.connect(f).connect(this.rg).connect(this.effects); n.start(); } this.rg.gain.setTargetAtTime(Math.min(0.42, level * 0.045), this.c.currentTime, 0.025); }
+  // Point defense: a buzz of single shots, not one tone
+  pdc(k) {
+    if (!this.c) return; const c = this.c; if (!this.pg) { if (k < 0.02) return; const n = c.createBufferSource(), f = c.createBiquadFilter(), am = c.createGain(), o = c.createOscillator(), og = c.createGain(), s = c.createOscillator(), sf = c.createBiquadFilter(), sg = c.createGain(); this.pg = c.createGain(); this.pg.gain.value = 0; n.buffer = this.nb; n.loop = true; f.type = 'bandpass'; f.frequency.value = 780; f.Q.value = 0.55; am.gain.value = 0.5; o.type = 'square'; o.frequency.value = 58; og.gain.value = 0.5; o.connect(og).connect(am.gain); s.type = 'sawtooth'; s.frequency.value = 58; sf.type = 'lowpass'; sf.frequency.value = 260; sg.gain.value = 0.55; n.connect(f).connect(am).connect(this.pg); s.connect(sf).connect(sg).connect(this.pg); this.pg.connect(this.effects); n.start(); o.start(); s.start(); }
+    this.pg.gain.setTargetAtTime(k < 0.02 ? 0 : k * 0.34, c.currentTime, 0.012);
+  }
+  crumble(k, pan) { this.noise(0.9 + k * 0.6, { f: 1500, to: 110, v: 0.75 * k, pan }); this.noise(0.16, { f: 3600, to: 900, type: 'bandpass', v: 0.5 * k, pan }); this.tone(85, 0.5, { to: 30, v: 0.5 * k }); for (let i = 0; i < 5; i++) this.noise(0.05, { f: 1800 + Math.random() * 2400, type: 'bandpass', q: 4, v: 0.18 * k, delay: 0.12 + Math.random() * 0.6, pan }); }
+  tick(k) { this.noise(0.05, { f: 1500 + Math.random() * 2600, type: 'bandpass', q: 6, v: 0.12 + 0.3 * k }); }
   explode() { this.noise(2.8, { f: 3000, to: 50, v: 1.3 }); this.tone(90, 1.8, { to: 22, v: 1 }); this.noise(1.2, { f: 5200, to: 600, type: 'bandpass', v: 0.4, delay: 0.05 }); }
   gate() { [0, 7, 12, 19].forEach((n, i) => this.tone(220 * 2 ** (n / 12), 1.8, { v: 0.13, delay: i * 0.09, type: 'triangle' })); this.noise(1.2, { f: 400, to: 4000, type: 'bandpass', v: 0.3, a: 0.3 }); }
   warn() { this.tone(520, 0.13, { v: 0.12, type: 'square', lp: 1600 }); this.tone(390, 0.16, { v: 0.12, type: 'square', lp: 1600, delay: 0.15 }); }
