@@ -64,6 +64,22 @@ A replay is plain data: ship poses, final state of the rocks, shots and events (
 - **Daily run:** the UTC date gives the seed, so the field is the same for everybody that day. Medium difficulty, no upgrades. Scores stay in the browser.
 - **Replay:** the last ten seconds from outside cameras after the ship breaks (`src/replay.js`).
 
+### Pursuit
+
+A hunter flies along your own path (`src/pursuit.js`). Inside 900 m (hammerlock range) and with a clear line of sight it gets a lock, then it launches missiles. A large rock between the ships breaks the lock. In this mode the guns shoot only at missiles, and only firing uses ammunition. Without ammunition, release decoys, slide hard at about 200 m, or lead the missile into a rock. Stay more than 1,860 m away for five seconds to shake the hunter off. A better one comes later.
+
+### Time trial, flight school, records and photo mode
+
+- **Time trial:** one sector, always the same rocks, a standard ship, three medals and a ghost of your best flight (`src/trial.js`).
+- **Flight school:** nine short lessons without damage (`src/school.js`).
+- **Records:** totals of all flights and 19 milestones that pay credits (`src/records.js`).
+- **Photo mode:** in the pause menu. Free camera, lens, tilt, light, and a button that saves a PNG file (`src/photo.js`).
+
+### Impacts and solar flares
+
+- **Impacts:** momentum is shared by mass. The ship counts as a rock of 9 m radius, so a small rock breaks and hardly slows the ship, a medium one splits into real pieces, and a large one stops the ship (`crash` in `src/main.js`).
+- **Solar flares:** from the second sector. After ten seconds of warning, hide in the shade of a rock, or the flare takes energy and disturbs the markers.
+
 ### Obstacles
 
 | Sector | New obstacle | What it does |

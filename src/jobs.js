@@ -8,13 +8,15 @@ export const UPGRADES = {
   rcs: { name: 'RCS jets', max: 3, note: l => `Slides and turns are ${l * 14}% stronger.`, next: 'Each level makes slides and turns 14% stronger.' },
   engine: { name: 'Main engine', max: 3, note: l => `Speed and thrust are up ${l * 6}%.`, next: 'Each level adds 6% speed and thrust. A faster ship needs earlier turns.' },
   hull: { name: 'Hull armor', max: 2, note: l => `Hits do ${l * 18}% less damage.`, next: 'Each level lowers the damage of a hit by 18%.' },
+  ammo: { name: 'Ammunition rack', max: 2, note: l => `A load of shells lasts ${l * 25}% longer.`, next: 'Each level makes a load of orange shells last 25% longer.' },
+  decoy: { name: 'Decoy launcher', max: 2, note: l => `You start a pursuit with ${2 + l} decoys.`, next: 'Each level adds one decoy for the pursuit.' },
   magnet: { name: 'Cell collector', max: 3, note: l => `Pulls in cells from ${51 + l * 18} m.`, next: 'Each level pulls in cells from 18 m farther away.' },
 };
 export const PAINTS = { Grey: 0xffffff, Rust: 0xe08a62, Navy: 0x8e9fc0, Olive: 0xa7b078, Black: 0x5a5d63, Bone: 0xfff0cf };
 export const PAINT_COST = 250;
 export function stats(rec, stock) {
   const u = stock ? {} : rec.up || {}, l = k => u[k] || 0;
-  return { drain: 1 / (1 + 0.2 * l('tank')), rcs: 1 + 0.14 * l('rcs'), engine: 1 + 0.06 * l('engine'), armor: 1 - 0.18 * l('hull'), reach: 17 + 6 * l('magnet') };
+  return { drain: 1 / (1 + 0.2 * l('tank')), rcs: 1 + 0.14 * l('rcs'), engine: 1 + 0.06 * l('engine'), armor: 1 - 0.18 * l('hull'), ammo: 1 + 0.25 * l('ammo'), decoys: 2 + l('decoy'), reach: 17 + 6 * l('magnet') };
 }
 
 const TYPES = {

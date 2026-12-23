@@ -5,8 +5,8 @@ import { rng } from './noise.js';
 const V = () => new T.Vector3(), a = V(), b = V(), c = V(), m = new T.Matrix4(), q = new T.Quaternion(), O = V(), UP = new T.Vector3(0, 1, 0), clamp = T.MathUtils.clamp;
 const CREW = [['Kestrel', 0xe8a05c, 1.0], ['Marrow', 0x86a9d8, 0.97], ['Sundog', 0xd9d36c, 1.03]];
 export class Rivals {
-  constructor(ship) { this.list = CREW.map(([name, col, skill], i) => ({ name, skill, i, ...ship.twin(col), p: V(), v: V(), q: new T.Quaternion(), kick: V(), on: false })); this.wait = 0; }
-  reset(mode, d, seed) { this.mode = mode; this.r = rng(seed ^ 77); this.wait = 9 + this.r() * 6; this.turn = this.r() * 3 | 0; for (const k of this.list) { k.on = false; k.root.visible = false; } if (mode === 'race') this.list.forEach((k, i) => this.enter(k, d + [18, 6, -14][i], [-17, 17, -6][i])); }
+  constructor(ship) { this.list = CREW.map(([name, col, skill], i) => ({ name, skill, i, ...ship.twin(col), p: V(), v: V(), q: new T.Quaternion(), kick: V(), on: false })); this.wait = 0; this.hunter = { name: 'Hunter', i: 3, ...ship.twin(0xa8372a), p: V(), v: V(), q: new T.Quaternion(), kick: V(), on: false, d: -1e9 }; this.list.push(this.hunter); /* only in the pursuit mode, see pursuit.js */ }
+  reset(mode, d, seed) { this.mode = mode; this.r = rng(seed ^ 77); this.wait = 9 + this.r() * 6; this.turn = this.r() * 3 | 0; for (const k of this.list) { k.on = false; k.root.visible = false; } if (mode === 'race') this.list.slice(0, 3).forEach((k, i) => this.enter(k, d + [18, 6, -14][i], [-17, 17, -6][i])); }
   enter(k, d, side) { Object.assign(k, { on: true, d, t: this.r() * 20, side, sp: 0, roll: 0, first: true, thr: 0.6, take: this.r() * 1e9 | 0 }); k.kick.set(0, 0, 0); }
   update(dt, me, field, cruise, time) {
     if (this.mode === 'off') return;
@@ -23,6 +23,7 @@ export class Rivals {
       this.show(k, k.p, k.q, true, k.thr, time);
     }
   }
+  skin(k, name, color) { k.name = name; k.root.children[0].children[0].material.color.setHex(color); }
   show(k, p, q, on, thr, time) { k.root.visible = on; k.root.position.copy(p); k.root.quaternion.copy(q); const u = k.u; u.uT.value = time; u.uP.value = thr; u.uLen.value = 0.3 + thr * 0.8; u.uBoost.value = Math.max(0, thr - 0.7) * 2; }
   // Gap between a point and the hull of a rival; n gets the direction away from it
   surface(k, p, n) { a.set(0, 0, -1).applyQuaternion(k.q); const t = clamp(b.copy(p).sub(k.p).dot(a), -5.8, 6.8); n.copy(p).sub(k.p).addScaledVector(a, -t); const L = n.length(); n.divideScalar(L || 1); return L - 1.7; }

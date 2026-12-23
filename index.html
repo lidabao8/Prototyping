@@ -13,17 +13,18 @@
 
 <div id="hud" aria-hidden="true">
   <div class="score"><b id="h-score">0</b><div id="h-chain"><i></i><span></span></div></div>
-  <div class="depth"><canvas id="h-ring"></canvas><i id="h-mark"></i><p id="h-sector"></p><p id="h-job"></p></div>
+  <div class="depth"><canvas id="h-ring"></canvas><i id="h-mark"></i><p id="h-sector"></p><p id="h-job"></p><div id="h-hunt" hidden><i class="z"></i><i class="h"></i><i class="l"></i><i class="m"></i><i class="m"></i><i class="m"></i><i class="m"></i></div></div>
   <div id="h-plan" hidden><svg viewBox="0 0 64 128"><path data-p="sensors" d="M27 4h10l5 22H22z"/><path data-p="tank" d="M22 29h20v62H22z"/><path data-p="jetsL" d="M10 32h9v16h-9z"/><path data-p="jetsL" d="M6 82h13v14H6z"/><path data-p="jetsR" d="M45 32h9v16h-9z"/><path data-p="jetsR" d="M45 82h13v14H45z"/><path data-p="gunL" d="M10 51h3v8h6v20H8V59h2z"/><path data-p="gunR" d="M54 51h-3v8h-6v20h11V59h-2z"/><path data-p="engine" d="M24 94h16l6 30H18z"/></svg><p></p></div>
   <p id="h-fps"></p>
   <svg id="marks"><line id="m-line"/><g id="m-nose"><path d="M-17 0h9M17 0h-9M0 -17v9M0 17v-9"/></g><circle id="m-vel" r="5"/><circle class="warn"/><circle class="warn"/><circle class="warn"/>
-    <g id="m-gate"><path d="M0 -9L9 0L0 9L-9 0Z"/><text y="28"></text></g><g id="m-job"><path d="M0 -10L10 0L0 10L-10 0Z"/><text y="30"></text></g><g id="m-r0" class="rv"><text></text></g><g id="m-r1" class="rv"><text></text></g><g id="m-r2" class="rv"><text></text></g><g id="m-p0" class="rv"><text></text></g><g id="m-p1" class="rv"><text></text></g><path id="m-cell" d="M0 -9L8 7L0 3L-8 7Z"/></svg>
+    <g id="m-gate"><path d="M0 -9L9 0L0 9L-9 0Z"/><text y="28"></text></g><g id="m-job"><path d="M0 -10L10 0L0 10L-10 0Z"/><text y="30"></text></g><g id="m-r0" class="rv"><text></text></g><g id="m-r1" class="rv"><text></text></g><g id="m-r2" class="rv"><text></text></g><g id="m-r3" class="rv"><text></text></g><g id="m-m0" class="mis"><path d="M0 -13L11 9L0 4L-11 9Z"/><circle r="13"/></g><g id="m-m1" class="mis"><path d="M0 -13L11 9L0 4L-11 9Z"/><circle r="13"/></g><g id="m-m2" class="mis"><path d="M0 -13L11 9L0 4L-11 9Z"/><circle r="13"/></g><g id="m-p0" class="rv"><text></text></g><g id="m-p1" class="rv"><text></text></g><path id="m-cell" d="M0 -9L8 7L0 3L-8 7Z"/></svg>
   <div id="cluster">
     <div class="speed"><div class="thr"><i id="h-thr"></i></div><p id="h-tnum">54%</p><b id="h-speed">0</b><span>m/s</span></div>
     <div class="bars"><div class="lab"><span id="h-elab">Energy</span><b id="h-enum">100</b></div><div class="en"><i id="h-elag"></i><i id="h-en"></i></div></div>
-    <div class="hull"><div id="h-hull"><i></i></div><span id="h-hlab">Hull <b id="h-hnum">100%</b></span><span id="h-sas">SAS</span><span id="h-pdc">PDC</span></div>
+    <div class="hull"><div id="h-hull"><i></i></div><span id="h-hlab">Hull <b id="h-hnum">100%</b></span><span id="h-sas">SAS</span><span id="h-dec"></span><span id="h-pdc">PDC</span></div>
   </div>
   <div id="h-call"></div>
+  <div id="toast"></div>
   <p id="h-hint"></p>
   <div id="h-title"><h2></h2><p></p></div>
 </div>
@@ -33,7 +34,7 @@
 <div id="touch"><div id="stick"><i></i></div>
   <button id="b-pause" aria-label="Pause" tabindex="-1"><i></i><i></i></button>
   <button data-b="slideL" class="t-l" tabindex="-1" aria-label="Slide left"></button><button data-b="slideR" class="t-r" tabindex="-1" aria-label="Slide right"></button>
-  <button data-b="pdc" class="t-p" tabindex="-1">PDC</button><button data-b="view" class="t-v" tabindex="-1">View</button><button data-b="brake" class="t-k" tabindex="-1">Slower</button><button data-b="boost" class="t-b" tabindex="-1">Faster</button></div>
+  <button data-b="pdc" class="t-p" tabindex="-1">PDC</button><button data-b="back" class="t-h" tabindex="-1">Rear</button><button data-b="decoy" id="t-dec" class="t-d" tabindex="-1">Decoy</button><button data-b="view" class="t-v" tabindex="-1">View</button><button data-b="brake" class="t-k" tabindex="-1">Slower</button><button data-b="boost" class="t-b" tabindex="-1">Faster</button></div>
 
 <main id="ui">
   <section id="s-load"><h1>Roche Limit</h1><div class="prog"><i></i></div><p id="l-text">Starting</p></section>
@@ -51,6 +52,8 @@
   <section id="s-shop" class="two"><header><h2 id="shop-t"></h2><p id="shop-c"></p></header><div id="shop-rows" class="rows"></div><aside id="shop-d" class="desc"><h3></h3><p></p></aside><footer><button id="shop-back">Back</button></footer></section>
 
   <section id="s-replay"><h2>Replay</h2><p>Press any key to skip</p></section>
+
+  <section id="s-photo"><div class="ph"><h2>Photo mode</h2><label>Lens<input type="range" id="ph-f" min="15" max="95"></label><label>Tilt<input type="range" id="ph-r" min="-60" max="60"></label><label>Light<input type="range" id="ph-l" min="50" max="180"></label><button id="ph-save">Save picture</button><button id="ph-back">Back</button></div><p>Drag to turn. Wheel or pinch to move closer. Shift and drag to move the center.</p></section>
 
   <section id="s-help"><h2>How to fly</h2><div class="help"><div id="drift"><canvas></canvas></div><div id="helptext"></div></div><footer><button id="help-back">Back</button></footer></section>
 

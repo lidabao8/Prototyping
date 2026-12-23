@@ -9,8 +9,13 @@ import { Hazards } from './hazards.js';
 import { Cockpit } from './cockpit.js';
 import { Rivals } from './rivals.js';
 import { Replay } from './replay.js';
-import { Pdc } from './pdc.js';
+import { Pdc, tough } from './pdc.js';
+import { Pursuit, HAMMER, FAR } from './pursuit.js';
 import { stats, offers, today, daySeed, dayName, PAINTS } from './jobs.js';
+import { Trial, MEDAL, goals, medal, secs, seedOf } from './trial.js';
+import { School } from './school.js';
+import { Photo } from './photo.js';
+import { award, tally } from './records.js';
 import { Audio } from './audio.js';
 import { Input, keyName } from './input.js';
 import { UI, $, num } from './ui.js';
@@ -20,7 +25,7 @@ import { noise3 } from './noise.js';
 const V = (x, y, z) => new T.Vector3(x, y, z), { clamp, lerp } = T.MathUtils, ease = (k, dt) => 1 - Math.exp(-k * dt);
 const { s: S, rec } = load();
 const audio = new Audio(), input = new Input($('gl'), () => S);
-let R, scene, cam, sky, post, field, ship, haz, deck, rivals, rep, pdc, fx, sun, bounce, hemi, pmrem, envRT;
+let photo, R, scene, cam, sky, post, field, ship, haz, deck, rivals, rep, pdc, hunt, fx, sun, bounce, hemi, pmrem, envRT;
 const env = { uSkyT: { value: null }, uRes: { value: new T.Vector2(1, 1) }, uHaze: { value: 0.0008 }, uFar: { value: 1650 }, uDust: { value: new T.Color() }, uSunD: { value: V() } };
 
 // Ship body. q: attitude. w: turn rates about its own axes (x pitch up, y yaw left, z roll left), rad/s.
@@ -55,9 +60,17 @@ const game = {
   }, skip() { if (state === 'replay') endReplay(); },
   pause() { if (state !== 'play') return; state = 'pause'; pdc.level = 0; audio.pdc(0); input.playing = false; audio.muffle(true); ui.pause(); },
   resume() { state = 'play'; input.playing = true; input.tap.clear(); last = 0; audio.muffle(false); ui.screen('play'); hudRefresh(); },
-  toMenu() { if (run && !run.over) { record(); bank(); } cut(() => { rep.stop(); rep.clear(); run = null; game.paint(); ui.sel = Math.min(ui.sel ?? 0, rec.sector); resetWorld(ui.sel, true); state = 'menu'; input.playing = false; audio.muffle(false); audio.heat = 0; ui.menu(); }); },
+  // Photo mode: the world stands still and the camera is free
+  photo() {
+    state = 'photo'; photo.keep = [cam.position.clone(), cam.quaternion.clone(), cam.fov, cam.near]; const near = field.rocks.filter(k => k.p.distanceTo(P.p) < 210 + k.r); photo.open(P.p, cam.quaternion, p => near.some(k => k.p.distanceTo(p) < k.r * 1.35 + 1.5 && field.surface(k, p) < 1.2));
+    deck.root.visible = false; ship.ext.visible = true; ship.uIn.value = 0; document.body.classList.remove('cockpit'); const u = post.u; for (const k of ['blur', 'dmg', 'flash', 'caHit']) u[k].value = 0; u.shock.value.w = 0; ui.photo(photo);
+  },
+  photoLight(v) { post.u.gam.value = S.brightness / 100 * v / 100; },
+  photoSave(b) { photo.apply(); photoWorld(); frame(0, true); $('gl').toBlob(f => { if (!f) return; const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = `roche-limit-${Date.now().toString(36)}.png`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); b.textContent = 'Picture saved'; setTimeout(() => (b.textContent = 'Save picture'), 2000); }, 'image/png'); audio.ok(); },
+  photoEnd() { const [p, q, f, n] = photo.keep; cam.position.copy(p); cam.quaternion.copy(q); cam.fov = f; cam.near = n; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); post.u.gam.value = S.brightness / 100; state = 'pause'; audio.back(); ui.pause(); },
+  toMenu() { if (run && !run.over) { record(); bank(); tally(rec, run); award(rec, run); game.store(); } cut(() => { rep.stop(); rep.clear(); run = null; game.paint(); ui.sel = Math.min(ui.sel ?? 0, rec.sector); resetWorld(ui.sel, true); state = 'menu'; input.playing = false; audio.muffle(false); audio.heat = 0; ui.menu(); }); },
 };
-const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, get haz() { return haz; }, get deck() { return deck; }, get M() { return M; }, get rivals() { return rivals; }, get rep() { return rep; }, get pdc() { return pdc; }, rec, get post() { return post; }, get sun() { return sun; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
+const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, get haz() { return haz; }, get deck() { return deck; }, get M() { return M; }, get rivals() { return rivals; }, get rep() { return rep; }, get pdc() { return pdc; }, get hunt() { return hunt; }, get photo() { return photo; }, rec, get post() { return post; }, get sun() { return sun; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
 function cut(f) { $('cut').classList.add('on'); setTimeout(() => { f(); $('cut').classList.remove('on'); }, 290); }
 
 // ---------------------------------------------------------------- set-up
@@ -79,10 +92,17 @@ async function boot() {
   addEventListener('touchstart', () => { document.body.classList.add('touch'); input.device = 'touch'; }, { once: true, passive: true });
   await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]);
   pdc = new Pdc({ P, scene, field, haz, ship, fx, audio }, HITS); fx.bounce = (o, r, near, dt, e) => pdc.bounce(o, r, near, dt, e);
-  pdc.onKill = k => { run.shot = (run.shot || 0) + 1; gain((40 + 15 * k.r) * mult()); if (k.r > 14) shake(clamp(1.2 - k.p.distanceTo(P.p) / 260, 0, 0.5)); }; rep = new Replay({ P, cam, field, haz, ship, fx, rivals, pdc, play: {
+  pdc.onKill = k => { run.shot = (run.shot || 0) + 1; gain((40 + 15 * k.r) * mult()); if (k.r > 14) shake(clamp(1.2 - k.p.distanceTo(P.p) / 260, 0, 0.5)); }; 
+  const pts = (n, t) => { link(4); gain(n * mult()); ui.call(t); };
+  hunt = new Pursuit({ P, scene, field, haz, ship, fx, audio, rivals }, {
+    call: (t, bad) => { ui.call(t, bad); if (bad) audio.warn(); }, boom: m => { rep.event('boom', m.p, m.v.clone().multiplyScalar(0.6)); shake(clamp(0.7 - m.p.distanceTo(P.p) / 90, 0, 0.6)); },
+    stop: () => { run.shot = (run.shot || 0) + 1; pts(400, 'Missile destroyed'); }, flare: (p, v) => rep.event('flare', p, v), decoy: () => { run.dodged = (run.dodged || 0) + 1; pts(300, 'Decoy hit'); }, shaken: () => { run.shaken = (run.shaken || 0) + 1; pts(1500, 'You shook off the hunter'); audio.gate(); }, dodge: () => { run.dodged = (run.dodged || 0) + 1; pts(500, 'Missile dodged'); }, rock: () => { run.dodged = (run.dodged || 0) + 1; pts(300, 'Missile hit a rock'); },
+    hit: (m, at) => { P.v.addScaledVector(t0.copy(m.v).sub(P.v).normalize(), 14); P.w.x += Math.random() - 0.5; P.w.z += (Math.random() - 0.5) * 2; run.inv = Math.min(run.inv, 0); hurt(32, 60, 'A missile broke the hull. Keep ammunition for the guns, or slide hard when the missile is about 200 m away.', at); },
+  }); pdc.onMissile = m => hunt.shot(m); rep = new Replay({ P, cam, hunt, field, haz, ship, fx, rivals, pdc, play: {
     hit(a, n, kv, b) { fx.sparks(a, n, b, 70, 34); fx.dustPuff(a, n, kv, 16, 2.6); if (rep.on) audio.hit(0.5); },
     boom(p, v) { fx.explode(p, v); audio.explode(); },
-  } }); game.paint(); applySettings(); ui.sel = rec.sector; resetWorld(rec.sector, true);
+    flare(p, v) { fx.emit(p, v, 2.6, 0.75, [9, 6.5, 3.6], { stretch: 0, drag: 0 }); fx.emit(p, v, 2.4, 1.9, [1.6, 0.8, 0.3], { stretch: 0, drag: 0 }); for (let i = 0; i < 46; i++) { t0.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(7).add(v); fx.emit(p, t0, 0.5 + Math.random() * 2, 0.07 + Math.random() * 0.08, [7, 4, 1.6], { stretch: 0.02, drag: 0.1 }); } audio.flare(); },
+  } }); game.paint(); photo = new Photo($('s-photo'), cam); applySettings(); ui.sel = rec.sector; resetWorld(rec.sector, true);
   frame(1 / 60, true); await paint();
   state = 'menu'; ui.menu(); requestAnimationFrame(loop);
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.start(), { capture: true });
@@ -126,10 +146,10 @@ function bakeEnv() { sky.u.uDisc.value = 0; const n = pmrem.fromScene(sky.scene,
 function setLook(a, b, t) {
   const A = SECTORS[a], B = SECTORS[b]; sky.setLook(A, B, t); field.setLook(A, B, t);
   env.uDust.value.setHex(A.dust).lerp(new T.Color(B.dust), t); env.uHaze.value = lerp(A.haze, B.haze, t) * (S.contrast ? 0.35 : 1); env.uSunD.value.copy(sky.u.uSun.value);
-  sun.color.copy(sky.u.uSunCol.value); sun.intensity = lerp(A.sunPow, B.sunPow, t) * 1.5; ship.lamp.intensity = 110 + 260 * lerp(A.ice, B.ice, t);
+  sun.color.copy(sky.u.uSunCol.value); sun.base = sun.intensity = lerp(A.sunPow, B.sunPow, t) * 1.5; ship.lamp.intensity = 110 + 260 * lerp(A.ice, B.ice, t);
 }
 function resetWorld(i, calm, D = DIFFICULTY[rec.diff], seed = (Math.random() * 1e9) | 0) {
-  const d0 = startOf(i) + (calm ? 1200 : 0); rep.stop(); rep.clear(); rivals.reset('off', d0, 1);
+  const d0 = startOf(i) + (calm ? 1200 : 0); rep.stop(); rep.clear(); rivals.reset('off', d0, 1); hunt.reset(false);
   field.reset(d0, D, calm ? 7 + i : seed, calm);
   field.line(d0, P.p); P.v.set(0, 0, -30); P.w.set(0, 0, 0); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0); P.q.identity(); C.cq.identity(); C.pull = C.trauma = 0;
   menuReset(d0); look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0)); pdc.clear();
@@ -138,12 +158,15 @@ function resetWorld(i, calm, D = DIFFICULTY[rec.diff], seed = (Math.random() * 1
 
 // ---------------------------------------------------------------- run
 function startRun(i, o = {}) {
-  const B = DIFFICULTY[o.daily ? 'Medium' : rec.diff], up = stats(rec, !!o.daily), D = { ...B, harm: B.harm * up.armor }, seed = o.daily ? daySeed(o.daily) : (Math.random() * 1e9) | 0; resetWorld(i, false, D, seed);
-  run = { o, up, hits: HITS, job: null, from: i, si: i, D, d0: startOf(i), hull: 100, parts: D.parts ? Object.fromEntries(PARTS.map(k => [k, 100])) : null, energy: TANK, lag: TANK, score: 0, chain: 0, ct: 0, bestChain: 0, ammo: 0, cells: 0, passes: 0, top: 0, t: 0, inv: 4, tide: 6, low: 0, hint: 0, ht: 0, th: CRUISE, thr: 0.8, boost: 0, out: 0, over: false, wasBoost: false, far: startOf(i), rcsUsed: 0 };
+  const same = o.daily || o.trial, B = DIFFICULTY[same || o.school ? 'Medium' : rec.diff], up = stats(rec, !!same), D = { ...B, harm: B.harm * up.armor }, seed = o.daily ? daySeed(o.daily) : o.trial ? seedOf(i) : (Math.random() * 1e9) | 0; resetWorld(i, !!o.school, D, seed); const d0 = startOf(i) + (o.school ? 1200 : 0);
+  run = { o, up, hits: HITS, job: null, from: i, si: i, D, d0, hull: 100, parts: D.parts ? Object.fromEntries(PARTS.map(k => [k, 100])) : null, energy: TANK, lag: TANK, score: 0, chain: 0, ct: 0, bestChain: 0, ammo: 0, cells: 0, passes: 0, top: 0, t: 0, inv: 4, tide: 6, low: 0, hint: 0, ht: 0, th: CRUISE, thr: 0.8, boost: 0, out: 0, over: false, wasBoost: false, far: d0, rcsUsed: 0 };
   // Start along the lane, with four seconds in which a hit does no damage
-  field.line(startOf(i) + 90, t0).sub(P.p).normalize(); P.q.setFromUnitVectors(t1.set(0, 0, -1), t0); C.cq.copy(P.q); P.v.copy(t0).multiplyScalar(SECTORS[i].speed * 0.7); basis(); C.view = S.view; C.yaw = C.pitch = C.sy = C.sp = 0; C.zoom = C.sz = 1; C.blend = inside() ? 1 : 0; C.fv = ''; state = 'play'; input.playing = true; input.x = input.y = 0; input.tap.clear(); rec.runs++; game.store();
-  rivals.reset(o.daily || o.job?.type === 'race' ? 'race' : S.rivals ? 'free' : 'off', startOf(i), seed); if (o.job) jobStart(o.job);
-  ui.screen('play'); ui.hull(run.hull); hudRefresh(); ui.title(SECTORS[i].name, SECTORS[i].note);
+  field.line(d0 + 90, t0).sub(P.p).normalize(); P.q.setFromUnitVectors(t1.set(0, 0, -1), t0); C.cq.copy(P.q); P.v.copy(t0).multiplyScalar(SECTORS[i].speed * 0.7); basis(); C.view = S.view; C.yaw = C.pitch = C.sy = C.sp = 0; C.zoom = C.sz = 1; C.blend = inside() ? 1 : 0; C.fv = ''; state = 'play'; input.playing = true; input.x = input.y = 0; input.tap.clear(); rec.runs++; game.store();
+  hunt.reset(!!o.hunt, startOf(i), rec.diff); 
+  rivals.reset(o.hunt || o.trial || o.school ? 'off' : o.daily || o.job?.type === 'race' ? 'race' : S.rivals ? 'free' : 'off', startOf(i), seed); if (o.job) jobStart(o.job);
+  ui.screen('play'); ui.hull(run.hull); hudRefresh(); const h = rivals.hunter; h.ghost = false; if (o.trial) { run.trial = new Trial(i, rec.trial[i]); h.ghost = true; rivals.skin(h, 'Your best', 0x9fc4ff); const g = goals(i); ui.title(SECTORS[i].name, `Gold ${g[2]} s, silver ${g[1]} s, bronze ${g[0]} s. The clock is running.`); }
+  else if (o.school) { run.school = new School({ P, run, input, C, field, nose, S, kn }, { good: () => { audio.collect(4, true); ui.call('Good'); }, done: () => finish('win') }); ui.title('Flight school', 'A quiet field. Nothing here can damage the ship.'); }
+  else if (o.hunt) { hunt.reset(true, startOf(i), rec.diff); run.ammo = HUNT_AMMO * up.ammo; hunt.decoys = up.decoys; hunt.most = up.decoys + 1; rivals.skin(h, 'Hunter', 0xa8372a); ui.title('Pursuit', 'A hunter follows you. Stay more than 900 m ahead, or put a rock between you.'); } else ui.title(SECTORS[i].name, SECTORS[i].note);
 }
 // Contracts
 const POD = [0, -3.2, 0, 1.5];
@@ -170,11 +193,11 @@ function jobText() {
   return J.type === 'salvage' ? `Black box ${J.got + 1} of ${J.need}, ${num(J.dist * 3)} m` : J.type === 'survey' ? `Beacon ${J.got + 1} of ${J.need}, ${num(J.dist * 3)} m` : J.type === 'haul' ? (run.haul ? `Pod to the relay, ${left} m` : `Rescue pod, ${num(J.dist * 3)} m`) : J.type === 'courier' ? `${Math.max(0, J.time - J.t).toFixed(0)} s, relay ${left} m` : J.type === 'clean' ? `No hits, relay ${left} m` : '';
 }
 // Credits for the run itself. Each run pays only one time.
-function bank() { const r = run; if (r.banked) return r.banked; r.banked = Math.max(1, Math.round(r.score / 100)); rec.cr += r.banked; game.store(); return r.banked; }
+function bank() { const r = run; if (r.banked || r.o.school) return r.banked || 0; r.banked = Math.max(1, Math.round(r.score / 100)); rec.cr += r.banked; game.store(); return r.banked; }
 function rivalStep() {
   const r = run, d = -P.p.z;
   for (const k of rivals.list) {
-    if (!k.on || k.p.distanceTo(P.p) > 17) continue;
+    if (!k.on || k.ghost || k.p.distanceTo(P.p) > 17) continue;
     for (const [x, y, z, rad] of r.hits) { hp.set(x, y, z).applyQuaternion(P.q).add(P.p); const pen = rad - rivals.surface(k, hp, hn); if (pen <= 0) continue; P.p.addScaledVector(hn, pen + 0.05); const vn = (k.v.x - P.v.x) * hn.x + (k.v.y - P.v.y) * hn.y + (k.v.z - P.v.z) * hn.z; if (vn <= 0) break; P.v.addScaledVector(hn, vn * 0.8); k.kick.addScaledVector(hn, -Math.min(9, vn * 0.2)); if (strike(hp.clone().addScaledVector(hn, -rad), hn.clone(), vn, k.v.clone(), 6, `The hull broke against the ${k.name}. Give other ships more room.`)) return true; break; }
   }
   if (rivals.joined) { ui.call(`${rivals.joined} is behind you`); rivals.joined = null; } return false;
@@ -195,6 +218,9 @@ const look3 = V(), cmd = V(), fol = V(), al = V(), lat = V();
 function step(dt) {
   const r = run, d = -P.p.z, { sec, i, t, start, extra, beyond } = sectorAt(Math.max(0, d)), live = !r.over;
   r.t += dt; const inT = clamp((r.t - 0.9) / 0.9, 0, 1), inv = S.invert ? -1 : 1, sens = S.sens / 100;
+  if (r.school && live) { r.energy = TANK; r.inv = 1; r.school.step(dt); if (r.over) return; }
+  if (r.trial && live) { r.trial.record(r.t, P); if (d >= r.trial.end) return finish('win'); }
+  if (live && (r.look = (r.look || 0) - dt) < 0) { r.look = 0.5; milestones(); }
   const powered = r.energy > 0;
   // Throttle lever: stays where you leave it
   if (window.roche.auto) r.th = CRUISE; else if (live) { r.th = clamp(r.th + ((input.thrUp ? 1 : 0) - (input.thrDn ? 1 : 0)) * 0.55 * dt, 0, 1); if (input.full) r.th = 1; if (input.cut) r.th = 0; }
@@ -252,42 +278,75 @@ function step(dt) {
   // Rocks
   r.inv -= dt; r.scr = (r.scr || 0) - dt; const qs = P.q; let threat = 0;
   for (const k of field.rocks) {
-    t0.copy(k.p).sub(P.p); const L = t0.length(); if (L > k.r * 1.35 + 14) continue;
+    if (k.gone || k.free > field.T) continue; t0.copy(k.p).sub(P.p); const L = t0.length(); if (L > k.r * 1.35 + 14) continue;
     const s = field.surface(k, P.p) - 1.6; if (s < 40) { k.near = Math.min(k.near, s); threat = Math.max(threat, 1 - s / 14); }
     if (k.near < 5.5 && !k.done && t0.dot(P.v) < 0) { k.done = 1; const sp = P.v.length(); if (k.hit <= 0 && k.r > 2.2 && sp > 45 && r.inv < 0) { const q = 1 - Math.max(0, k.near) / 5.5; r.passes++; link(); gain((60 + 90 * q) * mult()); if (r.energy > 0) r.energy = Math.min(TANK, r.energy + 4); shake(0.1 + 0.16 * q); audio.pass(clamp(t0.dot(right) / 10, -1, 1), q); input.rumble(0.25 + q * 0.3, 110); ui.call(q > 0.75 ? 'Paint scraper' : 'Close pass'); } }
     for (const [x, y, z, rad] of r.hits) {
       t1.set(x, y, z).applyQuaternion(qs).add(P.p); const pen = rad - field.surface(k, t1, null); if (pen <= 0) continue;
       const n = t2; field.surface(k, t1, n); P.p.addScaledVector(n, pen + 0.05); const vn = -(P.v.dot(n) - k.v.dot(n)); if (vn <= 0) break;
-      P.v.addScaledVector(n, vn * 1.4); field.bump(k); k.v.addScaledVector(n, -vn * Math.min(0.5, 14 / (k.r * k.r))); k.hit = 1; const at = t1.addScaledVector(n, -rad).clone(), nn = n.clone();
-      if (strike(at, nn, vn, k.v, k.r)) return;
+      const at = t1.addScaledVector(n, -rad).clone(), nn = n.clone(), kv = k.v.clone(), mu = crash(k, nn, vn); k.hit = 1;
+      if (strike(at, nn, vn, kv, k.r, null, mu)) return;
       break;
     }
   }
   if (hazards(dt) || rivalStep()) return;
-  jobStep(dt);
+  jobStep(dt); flareStep(dt);
   r.threat = lerp(r.threat || 0, threat, ease(3, dt));
   // Gates and sectors
-  const g = field.gates.find(g => !g.done && g.d <= -P.p.z); if (g) { g.done = 1; t0.copy(g.p).sub(P.p).setZ(0); if (t0.length() < 30) { r.energy = Math.min(TANK, r.energy + 90); gain(500 * mult()); link(2); audio.gate(); r.shock = { p: g.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.25; ui.call('Relay reached, energy up'); } else ui.call('Relay missed', true); }
-  if (i !== r.si) { if (i > r.si && rivals.list.some(k => k.on && k.d > d - 900)) { const n = rivals.place(d); if (n === 1) { gain(600 * mult()); setTimeout(() => ui.call('First at the relay'), 900); } else if (r.job?.type !== 'race') setTimeout(() => ui.call(`Number ${n} at the relay`), 900); } r.si = i; rec.sector = Math.max(rec.sector, i); game.store(); look.a = look.b; look.b = i; look.t = 0; look.baked = 0; ui.title(sec.name, sec.note); r.tide = 6; }
-  if (beyond && !r.past) { r.past = true; audio.gate(); ui.title('Past the limit', 'No pilot has a chart for this. The field gets denser until you stop.'); }
+  const g = field.gates.find(g => !g.done && g.d <= -P.p.z); if (g) { g.done = 1; t0.copy(g.p).sub(P.p).setZ(0); if (t0.length() < 30) { r.energy = Math.min(TANK, r.energy + 90); gain(500 * mult()); link(2); audio.gate(); r.shock = { p: g.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.25; if (hunt.active) { hunt.relay(); ui.call('Relay reached, the hunter falls back'); } else ui.call('Relay reached, energy up'); } else ui.call('Relay missed', true); }
+  if (i !== r.si && !r.school) { if (i > r.si && rivals.list.some(k => k.on && k.d > d - 900)) { const n = rivals.place(d); if (n === 1) { gain(600 * mult()); setTimeout(() => ui.call('First at the relay'), 900); } else if (r.job?.type !== 'race') setTimeout(() => ui.call(`Number ${n} at the relay`), 900); } r.si = i; rec.sector = Math.max(rec.sector, i); game.store(); look.a = look.b; look.b = i; look.t = 0; look.baked = 0; ui.title(sec.name, sec.note); r.tide = 6; }
+  if (beyond && !r.past && !r.school) { r.past = true; audio.gate(); ui.title('Past the limit', 'No pilot has a chart for this. The field gets denser until you stop.'); }
 }
 
 // Ammunition starts the guns for a short time. A plate repairs a quarter of the hull.
-const AMMO = 14, AMMO_MAX = 30, PLATE = 25;
+const AMMO = 14, AMMO_MAX = 30, PLATE = 25, HUNT_AMMO = 4; // in the pursuit mode a load is smaller, but only firing uses it
 function take(kind) {
   const r = run; link(3); r.glow = 1; fx.collect(P.p, P.v, 22, kind === 1 ? [6, 2, 0.3] : [2, 2.8, 4.4]);
-  if (kind === 1) { r.ammo = Math.min(AMMO_MAX, r.ammo + AMMO); gain(200 * mult()); audio.load(); ui.call(S.pdc ? 'Guns loaded' : `Guns loaded, ${input.device === 'touch' ? 'tap PDC' : 'press ' + keyName(S.keys.pdc)} to use them`); }
+  if (kind === 1) { r.ammo = r.o.hunt ? Math.min(12, r.ammo + 3 * r.up.ammo) : Math.min(AMMO_MAX, r.ammo + AMMO * r.up.ammo); gain(200 * mult()); audio.load(); ui.call(S.pdc ? 'Guns loaded' : `Guns loaded, ${input.device === 'touch' ? 'tap PDC' : 'press ' + keyName(S.keys.pdc)} to use them`); }
   else if (r.hull < 100 || r.parts && PARTS.some(k => r.parts[k] < 100)) { if (r.parts) { const w = PARTS.reduce((a, b) => r.parts[b] < r.parts[a] ? b : a); for (const k of PARTS) r.parts[k] = k === w ? 100 : Math.min(100, r.parts[k] + 25); } r.hull = Math.min(100, r.hull + PLATE); ui.hull(r.hull); gain(200 * mult()); audio.plate(); ui.call(`Hull repaired to ${r.hull}%`); } else { gain(600 * mult()); audio.plate(); ui.call('Hull is full, extra points'); }
 }
+function milestones() { for (const [n, pay] of award(rec, run)) { ui.toast(n, `Milestone, ${num(pay)} credits`); audio.medal(); game.store(); } }
+// Solar flare: ten seconds of warning, then hide in the shade of a rock. In the open, the radiation takes energy and disturbs the sensors.
+const WARN = 10, BURST = 3.6, fs = V();
+function shaded(p) { const sd = sky.u.uSun.value; for (const k of field.rocks) { if (k.gone || k.r < 5) continue; fs.copy(k.p).sub(p); const s = fs.dot(sd); if (s > 0 && s < 460 && fs.lengthSq() - s * s < (k.r * 0.95) ** 2) return true; } return false; }
+function findShade() { // the best place behind a large rock that the ship can still reach
+  const sd = sky.u.uSun.value; let best = null, bc = 1e9; for (const k of field.rocks) { if (k.gone || k.r < 7 || k.p.distanceToSquared(P.p) > 440 * 440) continue; fs.copy(k.p).addScaledVector(sd, -(k.r * 1.3 + 9)).sub(P.p); const f = fs.dot(nose), side = Math.sqrt(Math.max(0, fs.lengthSq() - f * f)); if (f < 60) continue; const c = side * 1.6 + Math.abs(f - 240) * 0.4 - Math.min(k.r, 40) * 2.2; if (c > bc) continue; const q = fs.clone().add(P.p); if (field.rocks.some(o => o !== k && !o.gone && o.p.distanceToSquared(q) < (o.r * 1.35 + 7) ** 2)) continue; bc = c; best = { k, p: q }; } return best;
+}
+function flareStep(dt) {
+  const r = run, o = r.o; if (r.si < 1 || o.hunt || o.trial || o.daily || o.school || r.past || /race|courier/.test(r.job?.type || '')) { r.fl = null; return; }
+  const F = r.fl ??= { t: 42 + Math.random() * 35, f: 0, safe: false, in: 0, chk: 0, at: null }, was = F.t; F.t -= dt; if (F.t > WARN) return;
+  if (was > WARN && !findShade()) { F.t = WARN + 4; return; } // only when there is a place to hide
+  if (was > WARN) { ui.call('Solar flare in 10 seconds', true); audio.warn(); F.in = 0; F.at = null; }
+  if ((F.chk -= dt) < 0) { F.chk = 0.12; F.safe = shaded(P.p); const A = F.at; if (A) A.p.copy(A.k.p).addScaledVector(sky.u.uSun.value, -(A.k.r * 1.3 + 9)); if (F.t > 0 && !F.safe && (!A || A.k.gone || fs.copy(A.p).sub(P.p).dot(nose) < -10)) F.at = findShade(); }
+  if (F.t > 0) { const n = Math.ceil(F.t); if (n !== F.n && n <= 3) audio.beep(520, 0.12); F.n = n; return; }
+  if (was > 0) audio.burst(BURST); const q = clamp(-F.t / BURST, 0, 1); F.f = Math.sin(q * Math.PI) ** 0.6; if (F.safe) F.in += dt; else { r.energy = Math.max(0, r.energy - 24 * F.f * r.D.drain * dt); C.trauma = Math.max(C.trauma, 0.2 * F.f); if (Math.random() < dt * 26) audio.tick(0.7); }
+  if (q >= 1) { const ok = F.in > BURST * 0.75; r.fl = null; run.fl = { t: 85 + Math.random() * 40, f: 0, safe: false, in: 0, chk: 0, at: null }; if (ok) { r.flares = (r.flares || 0) + 1; link(4); gain(1500 * mult()); audio.gate(); ui.call('The rock took the flare'); } else ui.call('The flare is over'); }
+}
+function flareText(r) { const F = r.fl; return !F || F.t > WARN ? '' : F.t > 0 ? `Solar flare in ${Math.ceil(F.t)} s${F.safe ? ', you are in the shade' : ''}` : F.safe ? 'Solar flare, you are in the shade' : 'Solar flare, energy is falling'; }
+function trialText(r) { const T = r.trial, g = r.over ? null : T.compare(r.t, -P.p.z); return `${r.t.toFixed(1)} s${g == null || r.t < 1.5 ? '' : g > 0.05 ? `, ${g.toFixed(1)} s behind` : g < -0.05 ? `, ${(-g).toFixed(1)} s ahead` : ', level'}`; }
+function photoWorld() { cam.getWorldDirection(look3); field.frozen = true; field.update(0, P.p, cam.position, time, { Low: 0.55, Medium: 0.8, High: 1.1, Ultra: 2 }[gfx().rockDetail] * 1.2, P.v, look3); field.frozen = false; fx.update(0, cam.position, P.v, time); sunView(); }
+function sunView() { const u = post.u; t0.copy(cam.position).addScaledVector(sky.u.uSun.value, 1000); t1.copy(t0).applyMatrix4(cam.matrixWorldInverse); t0.project(cam); const o = Math.max(Math.abs(t0.x), Math.abs(t0.y)); u.sun.value.set(t0.x * 0.5 + 0.5, t0.y * 0.5 + 0.5, t1.z < 0 ? clamp((1.5 - o) / 0.5, 0, 1) : 0); }
 function giveUp() { if (run && !run.over && run.empty > 10) finish('energy'); }
-function record() { const s = Math.round(run.score); if (run.o.daily) { const D = rec.daily, k = run.o.daily, was = D[k] || 0; D[k] = Math.max(was, s); for (const x of Object.keys(D).sort().slice(0, -10)) delete D[x]; game.store(); return s > was; } const b = rec.best[rec.diff] || 0; rec.far = Math.max(rec.far, -P.p.z); if (s > b) rec.best[rec.diff] = s; game.store(); return s > b; }
+function record() { const s = Math.round(run.score); if (run.o.school || run.o.trial) return false; if (run.o.daily) { const D = rec.daily, k = run.o.daily, was = D[k] || 0; D[k] = Math.max(was, s); for (const x of Object.keys(D).sort().slice(0, -10)) delete D[x]; game.store(); return s > was; } const B = run.o.hunt ? rec.hunt : rec.best, b = B[rec.diff] || 0; rec.far = Math.max(rec.far, -P.p.z); if (s > b) B[rec.diff] = s; game.store(); return s > b; }
 // Contact with something solid. n: surface normal at `at`, vn: closing speed, kv: speed of the other body. Returns true when the run ends.
 // Damage in percent: it grows with the speed of the impact and with the size of the other body.
 const harm = (vn, size) => 26 * (vn / 60) ** 1.35 * clamp((size / 8) ** 0.45, 0.45, 2.2);
-function strike(at, nn, vn, kv, size, txt) {
+// Two bodies hit. The ship weighs as much as a rock of 3 units (9 m) radius, so a small rock hardly slows it and a large one stops it.
+// mu: part of the total mass that is in the rock. The energy that each kilogram of rock takes decides if it holds, splits or breaks to pieces.
+const SHIP_MASS = 27, SPLIT = 5, SMASH = 22;
+function crash(k, n, vn) {
+  const m = k.r ** 3, mu = m / (m + SHIP_MASS), e = vn * Math.sqrt(1 - mu) * (1 + (k.dmg || 0) / tough(k.r)), smash = vn > 13 && e > SMASH, split = vn > 13 && !smash && e > SPLIT, J = (smash ? 1 : split ? 1.15 : 1.4) * vn;
+  P.v.addScaledVector(n, J * mu); field.bump(k); k.v.addScaledVector(n, -J * (1 - mu)); if (!smash && !split) return mu;
+  const dir = n.clone().negate(); pdc.kill(k, dir, false, split ? 1 : 0); run.broke = (run.broke || 0) + 1; if (smash) return mu;
+  // Two or three real rocks stay. They move apart, away from the ship.
+  const s1 = V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).cross(n).normalize(), s2 = s1.clone().cross(n), pw = 3 + vn * 0.12;
+  for (const [r, x, y, z] of [[0.72, 0.5, 0, 0.15], [0.62, -0.55, 0.2, 0.2], ...(k.r > 6 ? [[0.45, -0.1, -0.65, 0.3]] : [])]) { const o = s1.clone().multiplyScalar(x).addScaledVector(s2, y).addScaledVector(dir, z); field.add(t0.copy(k.p).addScaledVector(o, k.r), k.r * r, SECTORS[run.si], { still: true }); const c = field.rocks[field.rocks.length - 1]; c.v.copy(k.v).addScaledVector(o, pw / 0.6); c.sd = k.sd; c.heat = k.heat; c.ice = k.ice; c.cell = k.cell; c.w = (Math.random() - 0.5) * 1.2; c.born = field.T; c.free = field.T + 0.3; c.done = 1; }
+  return mu;
+}
+function strike(at, nn, vn, kv, size, txt, mu = 1) {
   const r = run;
   if (vn < 13) { if (r.scr <= 0) { r.scr = 0.1; audio.scrape(); fx.sparks(at, nn, P.v, 14, 16); shake(0.12); input.rumble(0.3, 60); } return false; }
-  t0.copy(at).sub(P.p).cross(nn).multiplyScalar(Math.min(0.5, vn * 0.008)); qi.copy(P.q).invert(); P.w.add(t0.applyQuaternion(qi)).clampLength(0, 3.2); /* an off-centre hit spins the ship */ rep.event('hit', at, nn, kv, kv.clone().addScaledVector(P.v, 0.4));
+  t0.copy(at).sub(P.p).cross(nn).multiplyScalar(Math.min(0.5, vn * 0.008) * mu); qi.copy(P.q).invert(); P.w.add(t0.applyQuaternion(qi)).clampLength(0, 3.2); /* an off-centre hit spins the ship */ rep.event('hit', at, nn, kv, kv.clone().addScaledVector(P.v, 0.4));
   return hurt(harm(vn, size), vn, txt, at);
 }
 // Hard difficulty: the ship has parts, and a hit damages the part that it touches.
@@ -346,11 +405,16 @@ function hazards(dt) {
   }
   return false;
 }
+function trialEnd(r) {
+  const i = r.from, t = Math.round(r.t * 100) / 100, old = rec.trial[i], m = medal(i, t), best = !old || t < old.t, up = Math.max(0, m - (old?.m || 0)) * 150 * (1 + i * 0.25), g = goals(i); if (best) rec.trial[i] = { t, m: Math.max(m, old?.m || 0), g: r.trial.g }; if (up) { rec.cr += up; r.paid = (r.paid || 0) + up; } game.store();
+  return { best, big: secs(t), title: m ? `${MEDAL[m][0].toUpperCase()}${MEDAL[m].slice(1)} medal` : 'Relay reached', why: (old ? best ? `${(old.t - t).toFixed(2)} s faster than your best.` : `${(t - old.t).toFixed(2)} s slower than your best.` : 'Your first time on this course. Next time, a ghost flies it with you.') + (m < 3 ? ` You need ${g[m]} s for ${MEDAL[m + 1]}.` : '') };
+}
+function schoolEnd() { rec.st.school = 1; game.store(); return { best: false, big: '', title: 'You can fly', why: 'You know all the controls now. The outer ring is the first real flight: stay in the lane, collect the cells and watch your speed.' }; }
 function finish(why, vn, txt) {
-  const r = run; r.over = true; r.endT = 0; const isBest = record(), pay = bank(), d = -P.p.z, nm = r.past ? 'past the limit' : SECTORS[r.si].at;
+  const r = run, win = why === 'win'; r.over = true; r.endT = 0; let isBest = record(), W = null; if (win) { audio.gate(); W = r.trial ? trialEnd(r) : schoolEnd(); isBest = W.best; } tally(rec, r); milestones(); const pay = bank(), d = -P.p.z, nm = r.past ? 'past the limit' : SECTORS[r.si].at;
   r.overT = field.T; if (r.job) jobEnd(false); if (why === 'hull') { rep.event('boom', P.p, P.v.clone().multiplyScalar(0.35)); if (r.haul) for (const h of haz.list) if (h.held) h.gone = 1; shake(1); ship.root.visible = false; r.shock = { p: P.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.22; slow = 0.16; slowT = 0.55; P.v.multiplyScalar(0.3); input.rumble(1, 700); }
-  r.res = { title: why === 'hull' ? `Lost ${nm}` : `Adrift ${nm}`, why: why === 'hull' ? txt || (vn * 3 > 200 ? `The hull broke in a ${Math.round(vn * 3)} m/s impact. Lower the throttle earlier: a slower ship turns in less space.` : 'The hull broke. It does not repair itself: collect the pale blue plates near the lane.') : 'The energy ran out. High throttle burns it fast, and the cells are only in the lane.',
-    score: r.score, isBest, from: r.from, o: r.o, hull: why === 'hull', si: r.si, d, job: r.job && (r.job.state === 'done' ? `Contract complete: ${num(r.job.pay)} credits` : 'Contract failed'), stats: [['Credits', '+' + num(pay + (r.paid || 0))], ['Distance', `${((d - r.d0) * 0.003).toFixed(1)} km`], ['Cells', num(r.cells)], ['Close passes', num(r.passes)], ['Rocks shot', num(r.shot || 0)], ['Best multiplier', `×${Math.max(1, r.bestChain)}`], ['Top speed', `${num(r.top * 3)} m/s`]] };
+  r.res = { win: W, title: W ? W.title : why === 'hull' ? `Lost ${nm}` : `Adrift ${nm}`, why: W ? W.why : why === 'hull' ? txt || (vn * 3 > 200 ? `The hull broke in a ${Math.round(vn * 3)} m/s impact. Lower the throttle earlier: a slower ship turns in less space.` : 'The hull broke. It does not repair itself: collect the pale blue plates near the lane.') : 'The energy ran out. High throttle burns it fast, and the cells are only in the lane.',
+    score: r.score, isBest, from: r.from, o: r.o, hull: why === 'hull', si: r.si, d, job: r.job && (r.job.state === 'done' ? `Contract complete: ${num(r.job.pay)} credits` : 'Contract failed'), stats: [['Credits', '+' + num(pay + (r.paid || 0))], ...(r.trial ? [['Gold', secs(goals(r.from)[2])], ['Your best', rec.trial[r.from] ? secs(rec.trial[r.from].t) : 'None']] : []), ['Distance', `${((d - r.d0) * 0.003).toFixed(1)} km`], ['Cells', num(r.cells)], ['Close passes', num(r.passes)], ...(r.o.hunt ? [['Missiles shot', num(r.shot || 0)], ['Missiles dodged', num(r.dodged || 0)], ['Hunters shaken off', num(r.shaken || 0)]] : [['Rocks shot', num(r.shot || 0)]]), ['Best multiplier', `×${Math.max(1, r.bestChain)}`], ['Top speed', `${num(r.top * 3)} m/s`]] };
 }
 
 // ---------------------------------------------------------------- camera, HUD, frame
@@ -401,7 +465,7 @@ function orbit(dt) { // menu shot: low behind the left engine, with the planet b
   t0.copy(lp); t1.copy(lp).sub(mP).setY(0).normalize(); t2.set(-t1.z, 0, t1.x); t0.addScaledVector(t2, wide ? -5.6 : 0); t0.y += wide ? 0.4 : -3; m4.lookAt(mP, t0, t1.set(0, 1, 0)); mQ.setFromRotationMatrix(m4);
 }
 function chase(dt) {
-  const v = C.view, io = inside(), k0 = ease(14, dt), L = input.look; C.yaw -= L.x * (io ? 1.1 : 1.9); C.pitch -= L.y * (io ? 0.9 : 1.4); C.zoom = clamp(C.zoom * 1.12 ** L.zoom, io ? 0.45 : 0.55, io ? 1.25 : 2.4); L.x = L.y = L.zoom = 0;
+  const v = C.view, back = input.back && state === 'play', io = inside() && !back, k0 = ease(14, dt), L = input.look; C.yaw -= L.x * (io ? 1.1 : 1.9); C.pitch -= L.y * (io ? 0.9 : 1.4); C.zoom = clamp(C.zoom * 1.12 ** L.zoom, io ? 0.45 : 0.55, io ? 1.25 : 2.4); L.x = L.y = L.zoom = 0;
   if (io) C.yaw = clamp(C.yaw, -2.2, 2.2); else if (Math.abs(C.yaw) > Math.PI) { const w = Math.sign(C.yaw) * 2 * Math.PI; C.yaw -= w; C.sy -= w; } C.pitch = clamp(C.pitch, io ? -1.1 : -1.45, io ? 1.1 : 1.45);
   C.sy += (C.yaw - C.sy) * k0; C.sp += (C.pitch - C.sp) * k0; C.sz += (C.zoom - C.sz) * k0;
   if (io) { // fixed to the ship; the head moves a little under acceleration
@@ -411,7 +475,7 @@ function chase(dt) {
   const calm = S.calm, hi = v === 'High', dist = C.sz * (hi ? 1.25 : 1) * { Close: 12, Standard: 14.5, Far: 20 }[S.camDist] * (cam.aspect < 0.8 ? 1.35 : 1);
   if (S.camMode === 'Level') { if (Math.abs(nose.y) < 0.985) lev.set(0, 1, 0); else lev.set(0, 1, 0).applyQuaternion(C.cq); m4.lookAt(aim.set(0, 0, 0), nose, lev); Q.setFromRotationMatrix(m4); C.cq.slerp(Q, ease(6, dt)); } else C.cq.slerp(P.q, ease(7, dt));
   const sp = P.v.length(), acc = run.boost; C.pull += ((calm ? 0 : acc * 3.6 - (run.retro ? 1.8 : 0)) - C.pull) * ease(2.6, dt);
-  cQ.copy(C.cq); cQ.multiply(Q.setFromEuler(E.set(C.sp, C.sy, 0))); cP.set(P.w.y * 0.6, dist * (hi ? 0.62 : 0.29) - P.w.x * 0.5, dist + C.pull).applyQuaternion(cQ).add(P.p); cQ.multiply(Q.setFromEuler(E.set(hi ? -0.36 : -0.075, 0, 0)));
+  cQ.copy(C.cq); cQ.multiply(Q.setFromEuler(E.set(back ? 0 : C.sp, back ? Math.PI : C.sy, 0))); cP.set(P.w.y * 0.6, dist * (hi ? 0.62 : 0.29) - P.w.x * 0.5, dist + C.pull).applyQuaternion(cQ).add(P.p); cQ.multiply(Q.setFromEuler(E.set(hi ? -0.36 : -0.075, 0, 0)));
   const cr = SECTORS[run.si].speed * run.D.speed, f = S.fov + (calm ? 0 : clamp((sp - cr) / cr, -0.4, 1) * 17); C.fov += (Math.min(f, 118) - C.fov) * (C.fv === v ? ease(3, dt) : 1); C.fv = v;
 }
 function camera(dt) {
@@ -425,7 +489,7 @@ function camera(dt) {
     C.trauma = Math.max(0, C.trauma - dt * 1.25); const k = (S.calm ? 0 : S.shake / 100), a = (C.trauma ** 2 + run.boost * 0.012) * k, n = (o, f) => noise3(time * f, o, 3.7), io = inside();
     if (a > 0) { E.set(n(1, 17) * a * 0.075, n(2, 16) * a * 0.075, n(3, 14) * a * 0.12); if (io) { E.x *= 0.5; E.y *= 0.5; E.z *= 0.35; } cam.quaternion.multiply(Q.setFromEuler(E)); cam.position.addScaledVector(t0.set(n(4, 19), n(5, 21), 0).applyQuaternion(cam.quaternion), a * (io ? 0.05 : 1.6)); }
   }
-  const ck = !!run && C.view === 'Cockpit' && C.blend >= 1 && ship.root.visible; deck.root.visible = ck; ship.ext.visible = !ck; ship.uIn.value = ck ? 1 : 0; cam.near = ck ? 0.08 : 0.3; document.body.classList.toggle('cockpit', ck && Math.abs(C.sy) < 0.6 && C.sp < 0.35);
+  const ck = !!run && C.view === 'Cockpit' && !(input.back && state === 'play') && C.blend >= 1 && ship.root.visible; deck.root.visible = ck; ship.ext.visible = !ck; ship.uIn.value = ck ? 1 : 0; cam.near = ck ? 0.08 : 0.3; document.body.classList.toggle('cockpit', ck && Math.abs(C.sy) < 0.6 && C.sp < 0.35);
   if (cam.aspect < 0.9) cam.fov = Math.min(88, cam.fov * 1.18);
   cam.updateProjectionMatrix(); cam.updateMatrixWorld();
 }
@@ -455,26 +519,35 @@ function hud(dt) {
   ui.st('h-en', 'transform', `scaleX(${(r.energy / TANK).toFixed(3)})`); r.lag = r.lag > r.energy ? Math.max(r.energy, r.lag - dt * 78) : r.energy; ui.st('h-elag', 'transform', `scaleX(${(r.lag / TANK).toFixed(3)})`); $('cluster').classList.toggle('low', low);
   ui.st('h-thr', 'transform', `scaleY(${r.th.toFixed(3)})`); ui.t('h-tnum', `Throttle ${Math.round(r.th * 100)}%`);
   $('h-chain').classList.toggle('on', r.chain > 0); if (r.chain) { $('h-chain').lastElementChild.textContent = `×${mult()}`; $('h-chain').firstElementChild.style.transform = `scaleX(${(r.ct / CHAIN).toFixed(2)})`; }
-  ui.st('h-mark', 'left', (clamp(d / TOTAL, 0, 1) * 100).toFixed(1) + '%'); const c = sectorAt(d); ui.t('h-sector', r.out ? `Lane ${num(r.out * 3)} m away, no cells here` : r.away ? 'Wrong way, turn around' : c.beyond ? `Past the limit by ${num((d - TOTAL) * 0.003)} km` : c.sec.name);
+  ui.st('h-mark', 'left', (clamp(d / TOTAL, 0, 1) * 100).toFixed(1) + '%'); const c = sectorAt(d); ui.t('h-sector', r.school ? 'Flight school' : r.out ? `Lane ${num(r.out * 3)} m away, no cells here` : r.away ? 'Wrong way, turn around' : c.beyond ? `Past the limit by ${num((d - TOTAL) * 0.003)} km` : c.sec.name);
   const k = ease(8, dt); lag.x += (P.w.y * 13 - lag.x) * k; lag.y += (P.w.x * 10 - lag.y) * k; if (!S.calm) $('cluster').style.translate = `${lag.x.toFixed(1)}px ${lag.y.toFixed(1)}px`;
   const E0 = $('b-end'), give = r.empty > 10 && !r.over; if (E0.on !== give) { E0.on = give; E0.classList.toggle('on', give); } if (give) { const t = { touch: 'Tap here to end the run', pad: 'Press X to end the run' }[input.device] || 'Press Enter to end the run'; if (E0.textContent !== t) E0.textContent = t; }
-  const J = r.job, jt = jobText(), race = rivals.mode === 'race' ? `Number ${rivals.place(d)} of 4` : ''; ui.t('h-job', [jt, race].filter(Boolean).join('  ·  ').replace('  ·  ', ', ')); $('h-job').classList.toggle('bad', J?.state === 'failed');
+  const J = r.job, jt = jobText(), race = rivals.mode === 'race' ? `Number ${rivals.place(d)} of 4` : '', ft = flareText(r); if (!hunt.active) ui.t('h-job', r.trial ? trialText(r) : r.school ? (r.school.i < 0 ? '' : `Lesson ${Math.min(r.school.i + 1, r.school.count)} of ${r.school.count}`) : [ft, jt, race].filter(Boolean).join('  ·  ').replace('  ·  ', ', ')); if (!hunt.active) $('h-job').classList.toggle('bad', J?.state === 'failed' || r.trial?.gap > 0.05 || !!ft && !r.fl.safe);
+  huntHud(r);
   // Nose cross, path dot
-  const on = C.blend > 0.9 && !r.over; const sf = fit('sensors'), lost = sf < 0.76 && noise3(time * 2.6, 8.1, 3.3) > 0.1 + sf * 0.45; $('marks').style.opacity = on && !lost ? 1 : 0; $('marks').classList.toggle('blind', sf < 0.35); plan(r);
-  if (on) {
+  const on = C.blend > 0.9 && !r.over; const sf = fit('sensors'), lost = sf < 0.76 && noise3(time * 2.6, 8.1, 3.3) > 0.1 + sf * 0.45 || r.fl?.f > 0.15 && !r.fl.safe && noise3(time * 7, 2.1, 6.3) > -0.15; $('marks').style.opacity = on && !lost ? 1 : 0; $('marks').classList.toggle('blind', sf < 0.35); plan(r);
+  const behind = input.back && state === 'play'; if (on) {
     proj(t0.copy(P.p).addScaledVector(nose, 170), t0); proj(t1.copy(P.v).normalize().multiplyScalar(170).add(P.p), t1); $('m-nose').setAttribute('transform', `translate(${t0.x.toFixed(1)} ${t0.y.toFixed(1)})`); vis($('m-nose'), t0.z < 1); vis($('m-vel'), t1.z < 1); vis($('m-line'), t0.z < 1 && t1.z < 1); const v = $('m-vel'), l = $('m-line'); v.setAttribute('cx', t1.x.toFixed(1)); v.setAttribute('cy', t1.y.toFixed(1)); l.setAttribute('x1', t0.x); l.setAttribute('y1', t0.y); l.setAttribute('x2', t1.x); l.setAttribute('y2', t1.y);
     let n = 0; if (S.markers) for (const q of [...haz.list.filter(h => h.arm), ...field.rocks]) { if (n > 2) break; t0.copy(q.p).sub(P.p); t1.copy(P.v).sub(q.v); const vv = t1.lengthSq(), tt = t0.dot(t1) / vv; if (tt < 0.12 || tt > 1.7) continue; t2.copy(t1).multiplyScalar(tt).sub(t0); if (t2.length() > (q.r || 16) * 0.95 + 2.5) continue; const D = q.p.distanceTo(cam.position); proj(q.p, t1); if (t1.z > 1) continue; const e = warns[n++]; e.setAttribute('cx', t1.x.toFixed(1)); e.setAttribute('cy', t1.y.toFixed(1)); e.setAttribute('r', Math.min(innerHeight * 0.7, (q.r || 3) * 1.12 / D / Math.tan(cam.fov * 0.00873) * innerHeight / 2 + 4).toFixed(1)); e.style.opacity = clamp(1.7 - tt, 0.25, 1); } warns.forEach((e, i) => vis(e, i < n));
-    const g = field.gate, G = $('m-gate'); if (g && g.d - d < 1200) { proj(g.p, t0); if (t0.z > 1) t0.x = innerWidth - t0.x; t0.x = clamp(t0.x, 40, innerWidth - 40); t0.y = clamp(t0.y, 60, innerHeight - 150); G.setAttribute('transform', `translate(${t0.x.toFixed(1)} ${t0.y.toFixed(1)})`); const tx = `Relay ${num((g.d - d) * 3)} m`; if (G.tx !== tx) G.lastElementChild.textContent = G.tx = tx; vis(G, true); } else vis(G, false);
-    const jm = $('m-job'), jh = J?.state === 'open' && J.mark; if (jh) { proj(jh.p, t0); const back = t0.z > 1; if (back) { t0.x = innerWidth - t0.x; t0.y = innerHeight - 170; } jm.setAttribute('transform', `translate(${clamp(t0.x, 40, innerWidth - 40).toFixed(1)} ${clamp(t0.y, 90, innerHeight - 170).toFixed(1)})`); const tx = `${num(J.dist * 3)} m`; if (jm.tx !== tx) jm.lastElementChild.textContent = jm.tx = tx; } vis(jm, !!jh);
+    const g = field.gate, G = $('m-gate'); if (g && !behind && g.d - d < 1200) { proj(g.p, t0); if (t0.z > 1) t0.x = innerWidth - t0.x; t0.x = clamp(t0.x, 40, innerWidth - 40); t0.y = clamp(t0.y, 60, innerHeight - 150); G.setAttribute('transform', `translate(${t0.x.toFixed(1)} ${t0.y.toFixed(1)})`); const tx = `Relay ${num((g.d - d) * 3)} m`; if (G.tx !== tx) G.lastElementChild.textContent = G.tx = tx; vis(G, true); } else vis(G, false);
+    const jm = $('m-job'), FA = r.fl && r.fl.t < WARN && !r.fl.safe && r.fl.at, jh = FA || J?.state === 'open' && J.mark; if (jh) { proj(jh.p, t0); const back = t0.z > 1; if (back) { t0.x = innerWidth - t0.x; t0.y = innerHeight - 170; } jm.setAttribute('transform', `translate(${clamp(t0.x, 40, innerWidth - 40).toFixed(1)} ${clamp(t0.y, 90, innerHeight - 170).toFixed(1)})`); const tx = FA ? `Shade ${num(FA.p.distanceTo(P.p) * 3)} m` : `${num(J.dist * 3)} m`; if (jm.tx !== tx) jm.lastElementChild.textContent = jm.tx = tx; } vis(jm, !!jh);
     rivals.list.forEach((k, n) => { const e = $('m-r' + n); let ok = k.on; if (ok) { proj(t1.copy(k.p).addScaledVector(up, 4), t0); ok = t0.z < 1 && t0.x > 0 && t0.x < innerWidth && t0.y > 30; if (ok) { e.setAttribute('transform', `translate(${t0.x.toFixed(1)} ${t0.y.toFixed(1)})`); const tx = `${k.name} ${num(k.p.distanceTo(P.p) * 3)} m`; if (e.tx !== tx) e.firstElementChild.textContent = e.tx = tx; } } vis(e, ok); });
-    { let m = 0; for (const q of field.cells) { const z = P.p.z - q.p.z; if (m > 1 || !q.kind || q.got || z < 12 || z > 520) continue; proj(t1.copy(q.p).addScaledVector(up, -5), t0); if (t0.z > 1 || t0.x < 0 || t0.x > innerWidth || t0.y > innerHeight - 120) continue; const e = $('m-p' + m++); e.setAttribute('transform', `translate(${t0.x.toFixed(1)} ${(t0.y + 16).toFixed(1)})`); const tx = `${q.kind === 1 ? 'Ammunition' : 'Hull plate'} ${num(q.p.distanceTo(P.p) * 3)} m`; if (e.tx !== tx) e.firstElementChild.textContent = e.tx = tx; vis(e, true); } for (; m < 2; m++) vis($('m-p' + m), false); }
+    { let m = 0; for (const q of field.cells) { const z = P.p.z - q.p.z; if (m > 1 || !q.kind || q.got || z < 12 || z > 520) continue; proj(t1.copy(q.p).addScaledVector(up, -5), t0); if (t0.z > 1 || t0.x < 0 || t0.x > innerWidth || t0.y > innerHeight - 120 || t0.y < (innerWidth < 600 ? 275 : 128)) continue; const e = $('m-p' + m++); e.setAttribute('transform', `translate(${t0.x.toFixed(1)} ${(t0.y + 16).toFixed(1)})`); const tx = `${q.kind === 1 ? 'Ammunition' : 'Hull plate'} ${num(q.p.distanceTo(P.p) * 3)} m`; if (e.tx !== tx) e.firstElementChild.textContent = e.tx = tx; vis(e, true); } for (; m < 2; m++) vis($('m-p' + m), false); }
+    { const L = hunt.active ? hunt.list.filter(m => !m.lost) : []; for (let i = 0; i < 3; i++) { const e = $('m-m' + i), m = L[i]; vis(e, !!m); if (!m) continue; lev.copy(m.p).applyMatrix4(cam.matrixWorldInverse); proj(m.p, t0); const seen = lev.z < 0 && t0.x > 20 && t0.x < innerWidth - 20 && t0.y > 20 && t0.y < innerHeight - 20; e.classList.toggle('seen', seen); if (seen) e.setAttribute('transform', `translate(${t0.x.toFixed(1)} ${t0.y.toFixed(1)})`); else { const a = Math.atan2(-(lev.y - Math.max(0, lev.z) * 0.12), lev.x), R0 = Math.min(innerWidth, innerHeight) * 0.24; e.setAttribute('transform', `translate(${innerWidth / 2 + Math.cos(a) * R0} ${innerHeight / 2 + Math.sin(a) * R0}) rotate(${a * 57.3 + 90})`); } } }
     // Arrow to the next cell when it is out of view
     let best = r.out ? { p: field.lane(d + 120, lp) } : null, bd = r.out ? 0 : 420; for (const q of field.cells) { if (q.kind) continue; const z = P.p.z - q.p.z; if (z > 25 && z < bd) { bd = z; best = q; } } const M = $('m-cell'); let show = false;
-    if (best) { t0.copy(best.p).project(cam); lev.copy(best.p).applyMatrix4(cam.matrixWorldInverse); if (lev.z > 0) t0.set(lev.x * 9, lev.y * 9, 2); if (t0.z > 1 || Math.abs(t0.x) > 0.96 || Math.abs(t0.y) > 0.96) { const a = Math.atan2(-t0.y * innerHeight, t0.x * innerWidth), R0 = Math.min(innerWidth, innerHeight) * 0.3; M.setAttribute('transform', `translate(${innerWidth / 2 + Math.cos(a) * R0} ${innerHeight / 2 + Math.sin(a) * R0}) rotate(${a * 57.3 + 90})`); show = true; } } vis(M, show);
+    if (best && !behind && !r.school) { t0.copy(best.p).project(cam); lev.copy(best.p).applyMatrix4(cam.matrixWorldInverse); if (lev.z > 0) t0.set(lev.x * 9, lev.y * 9, 2); if (t0.z > 1 || Math.abs(t0.x) > 0.96 || Math.abs(t0.y) > 0.96) { const a = Math.atan2(-t0.y * innerHeight, t0.x * innerWidth), R0 = Math.min(innerWidth, innerHeight) * 0.3; M.setAttribute('transform', `translate(${innerWidth / 2 + Math.cos(a) * R0} ${innerHeight / 2 + Math.sin(a) * R0}) rotate(${a * 57.3 + 90})`); show = true; } } vis(M, show);
   }
-  if (S.hints && rec.runs <= 3 && r.from === 0 && !r.over) { const h = HINTS[r.hint]; r.ht += dt; if (!h || r.ht < 0) ui.hint(''); else if (r.t > 4.3) { if (!r.hs) { r.hs = r.ht; ui.hint(h[0]()); } if ((h[1]() && r.ht - r.hs > 1.6) || r.ht - r.hs > 7) { r.hint++; r.hs = 0; r.ht = -3; ui.hint(''); } } } else if ($('h-hint').classList.contains('on')) ui.hint('');
+  if (r.school) { const t = r.over ? '' : r.school.text || ''; if (r.said !== t) ui.hint(r.said = t); } else if (S.hints && rec.runs <= 3 && r.from === 0 && !hunt.active && !r.trial && !r.over) { const h = HINTS[r.hint]; r.ht += dt; if (!h || r.ht < 0) ui.hint(''); else if (r.t > 4.3) { if (!r.hs) { r.hs = r.ht; ui.hint(h[0]()); } if ((h[1]() && r.ht - r.hs > 1.6) || r.ht - r.hs > 7) { r.hint++; r.hs = 0; r.ht = -3; ui.hint(''); } } } else if ($('h-hint').classList.contains('on')) ui.hint('');
 }
 
+// Distance strip: you are at the right end, the red part is hammerlock range
+function huntHud(r) {
+  const e = $('h-hunt'), on = hunt.active; if (e.hidden === on) { e.hidden = !on; document.body.classList.toggle('hunt', on); e.children[0].style.width = HAMMER / FAR * 100 + '%'; } if (!on) return; const X = d => (clamp(1 - d / FAR, 0, 1) * 100).toFixed(1) + '%', m = hunt.next, [, h, L] = e.children;
+  h.style.left = X(hunt.dist); h.classList.toggle('bad', hunt.near); L.style.transform = `scaleX(${hunt.lock.toFixed(2)})`; for (let i = 0; i < 4; i++) { const k = hunt.list[i], n = e.children[3 + i]; n.style.display = k && !k.lost ? 'block' : 'none'; if (k) n.style.left = X(k.D); }
+  ui.t('h-dec', `Decoys ${hunt.decoys}`); const tb = $('t-dec'), tx = `Decoy ${hunt.decoys}`; if (tb.textContent !== tx) tb.textContent = tx; h.style.visibility = hunt.away > 0 ? 'hidden' : '';
+  ui.t('h-job', r.over ? '' : hunt.away > 0 && !m ? 'No hunter on the sensors' : hunt.far > 0.4 && !m ? `Losing the hunter, ${Math.max(1, Math.ceil(5 - hunt.far))} s` : m ? `Missile ${num(m.D * 3)} m` : hunt.lock > 0.02 ? `Lock ${Math.round(hunt.lock * 100)}%, hunter ${num(hunt.dist * 3)} m` : `Hunter ${num(hunt.dist * 3)} m`); $('h-job').classList.toggle('bad', !!m || hunt.near);
+}
 function snap() { rep.snap(run.overT ?? field.T, { score: Math.round(run.score), result: run.res.title, si: run.si, look: [look.a, look.b, look.t * look.t * (3 - 2 * look.t)], planet: planetAng, paint: rec.paint }); }
 function startReplay(file) { state = 'replay'; input.playing = false; dyn = ceil = 1; acc = cnt = good = 0; resize(); /* full resolution */ audio.muffle(false); rep.start(file); ui.screen('replay'); }
 function endReplay() { if (!run) { state = 'wait'; game.toMenu(); return; } /* an opened file */ rep.stop(); state = 'end'; audio.muffle(true); ui.end(run.res); }
@@ -494,8 +567,10 @@ function frame(dt, paused) {
     cam.getWorldDirection(look3); field.update(g, P.p, cam.position, time, { Low: 0.55, Medium: 0.8, High: 1.1, Ultra: 2 }[gfx().rockDetail] * 1.2, P.v, look3);
     if (run && !film) rivals.update(run.over ? g : g, { d: -P.p.z }, field, run.cruise || 80, time);
     if (run?.haul && !film) for (const h of haz.list) if (h.held) { h.held = Math.min(2, h.held + g * 2); t0.set(0, -3.2, 0).applyQuaternion(P.q).add(P.p); h.p.lerp(t0, h.held >= 2 ? 1 : h.held - 1); h.q.slerp(P.q, h.held - 1); }
-    { const on = !!run && !run.over && !film && S.pdc && run.ammo > 0; pdc.update(g, cam.position, { live: on, film, haul: !!run?.haul, from: rep.from, to: rep.t, guns: rep.guns, health: run?.parts ? [fit('gunR'), fit('gunL')] : null }); wounds(g, film ? rep.parts : run?.parts);
-      if (on && pdc.ready) { run.ammo = Math.max(0, run.ammo - g); if (!run.ammo) { ui.call('Guns empty'); audio.back(); } } } // the time counts only while the guns are out
+    { if (run && !film) hunt.update(g, run, run.cruise || 80, time); if (run?.trial && !film) { const h = rivals.hunter, G = run.over ? null : run.trial.pose(run.t); h.on = !!G && G.p.distanceTo(P.p) > 15; if (G) { h.p.copy(G.p); h.q.copy(G.q); } rivals.show(h, h.p, h.q, h.on, 0.7, time); }
+    if (film || run) hunt.draw(film ? rep.missiles || [] : hunt.list, g, P.v);
+      const chased = !!run?.o.hunt && !film, on = !!run && !run.over && !film && S.pdc && run.ammo > 0 && (!chased || hunt.alert); pdc.update(g, cam.position, { live: on, film, haul: !!run?.haul, from: rep.from, to: rep.t, guns: rep.guns, targets: chased ? hunt.list : null, health: run?.parts ? [fit('gunR'), fit('gunL')] : null }); wounds(g, film ? rep.parts : run?.parts);
+      if (on && (chased ? pdc.firing : pdc.ready)) { run.ammo = Math.max(0, run.ammo - g); if (!run.ammo) { ui.call('Guns empty'); audio.back(); } } } // the time counts only while the guns are out, or in a pursuit while they fire
     haz.update(g, P.p, cam.position, time, field.T);
     if (run && !film) rep.record(run.thr, run.boost, run.parts && PARTS.map(k => run.parts[k]));
     ship.update(g, time, { thrust: film ? rep.thr : run ? run.thr : M.thr, boost: film ? rep.boost : run ? run.boost : M.boost, dead: film ? !ship.root.visible : !!run?.over, a: P.aL, w: P.aW }, cam); fx.update(g, cam.position, P.v, time); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0);
@@ -505,12 +580,12 @@ function frame(dt, paused) {
     const sd = sky.u.uSun.value; t0.copy(P.p).addScaledVector(nose, 62); const tx = 230 / (shOld || 1024); t0.set(Math.round(t0.x / tx) * tx, Math.round(t0.y / tx) * tx, Math.round(t0.z / tx) * tx); sun.target.position.copy(t0); sun.position.copy(t0).addScaledVector(sd, 320);
     t1.copy(sky.u.uCen.value).normalize(); bounce.target.position.copy(P.p); bounce.position.copy(P.p).addScaledVector(t1, 100); bounce.intensity = 0.35 + planetAng * 0.022;
     const r = run, u = post.u, sp = P.v.length(); u.time.value = time % 100;
-    if (r) { for (const [k, f] of [['dmg', 2.2], ['flash', 3], ['hitFx', 3.2]]) r[k] = Math.max(0, (r[k] || 0) - dt * f); u.dmg.value = r.over || film ? 0 : Math.max(r.dmg * (S.flashes ? 0.4 : 1), r.hull < 25 ? 0.16 + 0.06 * Math.sin(time * 5) : 0); u.flash.value = r.flash; u.caHit.value = S.aberration ? r.hitFx + r.boost * 0.12 : 0;
+    if (r) { for (const [k, f] of [['dmg', 2.2], ['flash', 3], ['hitFx', 3.2]]) r[k] = Math.max(0, (r[k] || 0) - dt * f); u.dmg.value = r.over || film ? 0 : Math.max(r.dmg * (S.flashes ? 0.4 : 1), r.hull < 25 ? 0.16 + 0.06 * Math.sin(time * 5) : 0); { const F = film ? 0 : r.fl?.f || 0; u.flash.value = r.flash + (S.flashes ? 0 : F * (r.fl?.safe ? 0.02 : 0.09 + 0.05 * noise3(time * 9, 1, 2))); sun.intensity = sun.base * (1 + 1.8 * F); } u.caHit.value = S.aberration ? r.hitFx + r.boost * 0.12 : 0;
       if (r.shock) { r.shock.t += dt * slow; proj(r.shock.p, t0); const q = r.shock.t; u.shock.value.set(t0.x / innerWidth, 1 - t0.y / innerHeight, q * 1.5, t0.z < 1 && !S.calm ? Math.max(0, 1 - q / 0.9) : 0); if (q > 1) r.shock = null; } else u.shock.value.w = 0; } else { u.dmg.value = u.flash.value = u.caHit.value = u.shock.value.w = 0; }
     u.ca.value = !film && gfx().aberration ? 1 : 0; if (film) u.caHit.value = u.shock.value.w = 0; // the replay is a sharp picture
     // Speed blur only while you look and fly straight ahead. A turn, a slide or a turned camera makes the picture sharp at once.
     { cam.getWorldDirection(t0); const off = t0.angleTo(P.v), turn = Math.hypot(P.w.x, P.w.y, P.w.z * 0.5), k = r && !film && !S.calm && !deck.root.visible ? clamp(1 - (off - 0.07) / 0.1, 0, 1) * clamp(1 - (turn - 0.08) / 0.2, 0, 1) : 0; C.straight = Math.min(k, (C.straight || 0) + dt * 0.8); u.blur.value = S.blur / 100 * clamp((sp - 60) / 130, 0, 1) * 0.22 * C.straight; } t0.copy(P.v).normalize().multiplyScalar(500).add(cam.position).project(cam); u.cen.value.set(clamp(t0.x * 0.5 + 0.5, 0, 1), clamp(t0.y * 0.5 + 0.5, 0, 1));
-    t0.copy(cam.position).addScaledVector(sd, 1000); t1.copy(t0).applyMatrix4(cam.matrixWorldInverse); t0.project(cam); const o = Math.max(Math.abs(t0.x), Math.abs(t0.y)); u.sun.value.set(t0.x * 0.5 + 0.5, t0.y * 0.5 + 0.5, t1.z < 0 ? clamp((1.5 - o) / 0.5, 0, 1) : 0);
+    sunView();
     audio.engine(state === 'play' && !(r && r.over), r ? r.thr : 0.4, r ? r.boost : 0, sp, Math.abs(P.w.y)); audio.rcs(state === 'play' && !(r && r.over) ? ship.level : 0); if (r) audio.heat += ((r.over ? 0 : clamp(0.16 + r.si * 0.09 + mult() * 0.05 + (r.threat || 0) * 0.35, 0, 1)) - audio.heat) * ease(0.5, dt);
   }
   if (window.roche.dry) return;
@@ -526,12 +601,14 @@ function loop(now) {
   input.poll(dt);
   if (state === 'play' && input.sas) { S.sas = S.sas === 'Off' ? 'Hold' : 'Off'; game.store(); audio.ok(); ui.call(S.sas === 'Off' ? 'SAS off, rotation is free' : 'SAS on'); }
   if (state === 'play' && input.pdc) { S.pdc = !S.pdc; game.store(); audio.ok(); ui.call(S.pdc ? (run.ammo > 0 ? 'Guns out' : 'Guns on, no ammunition') : 'Guns stowed'); }
+  if (state === 'play' && input.decoy && hunt.active && !run.over) hunt.deploy();
   if (state === 'play' && input.view) { S.view = VIEWS[(VIEWS.indexOf(C.view) + 1) % VIEWS.length]; setView(S.view); game.store(); audio.move(); ui.call(S.view + ' view'); }
   if (state === 'play' && input.quit) giveUp();
   if (state === 'play' && input.center) { C.yaw = C.pitch = 0; C.zoom = 1; }
   if (state !== 'play') input.look.x = input.look.y = input.look.zoom = 0;
   if (state === 'replay') { if (input.nav.length) endReplay(); } else if (state === 'play') { if (input.pause) game.pause(); } else for (const n of input.nav) ui.nav({ a: 'a', b: 'b', start: 'start', lb: 'lb', rb: 'rb', up: 'up', down: 'down', left: 'left', right: 'right' }[n]);
-  frame(dt, state === 'pause');
+  if (state === 'photo') { if (input.g2) { photo.turn(input.g2[0] * dt * 0.6, input.g2[1] * dt * 0.6); } photo.apply(); photoWorld(); }
+  frame(dt, state === 'pause' || state === 'photo');
   fT += el; fN++; if (fT > 500) { if (S.fps === 'On') $('h-fps').textContent = `${Math.round(fN / fT * 1000)} fps, ${post.w} by ${post.h}`; fT = fN = 0; }
   if (shown && S.dynres && state === 'menu' && el < 900) { acc += el; if (++cnt >= 24) { if (acc / cnt > 42 && dyn > 0.4) { dyn = Math.max(0.4, dyn - 0.2); resize(); } acc = cnt = 0; } } // a slow computer still gets a smooth title screen
   else if (state === 'play' && S.dynres && el < 400) { // dynamic resolution

@@ -1,6 +1,6 @@
 const KEY = 'roche-limit-v2';
-export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', rollL: 'KeyQ', rollR: 'KeyE', slideU: 'ArrowUp', slideD: 'ArrowDown', slideL: 'ArrowLeft', slideR: 'ArrowRight', slideF: 'KeyH', slideB: 'KeyN', boost: 'ShiftLeft', brake: 'Space', full: 'KeyZ', cut: 'KeyX', sas: 'KeyT', pdc: 'KeyF', view: 'KeyC', center: 'KeyV', pause: 'KeyP' };
-export const KEY_LABEL = { up: 'Pitch down', down: 'Pitch up', left: 'Yaw left', right: 'Yaw right', rollL: 'Roll left', rollR: 'Roll right', slideU: 'Slide up', slideD: 'Slide down', slideL: 'Slide left', slideR: 'Slide right', slideF: 'Slide forward', slideB: 'Slide back', boost: 'Throttle up', brake: 'Throttle down', full: 'Full throttle', cut: 'Cut throttle', sas: 'SAS on or off', pdc: 'Point defense on or off', view: 'Change view', center: 'Center camera', pause: 'Pause' };
+export const DEFAULT_KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', rollL: 'KeyQ', rollR: 'KeyE', slideU: 'ArrowUp', slideD: 'ArrowDown', slideL: 'ArrowLeft', slideR: 'ArrowRight', slideF: 'KeyH', slideB: 'KeyN', boost: 'ShiftLeft', brake: 'Space', full: 'KeyZ', cut: 'KeyX', sas: 'KeyT', pdc: 'KeyF', back: 'KeyB', decoy: 'KeyG', view: 'KeyC', center: 'KeyV', pause: 'KeyP' };
+export const KEY_LABEL = { up: 'Pitch down', down: 'Pitch up', left: 'Yaw left', right: 'Yaw right', rollL: 'Roll left', rollR: 'Roll right', slideU: 'Slide up', slideD: 'Slide down', slideL: 'Slide left', slideR: 'Slide right', slideF: 'Slide forward', slideB: 'Slide back', boost: 'Throttle up', brake: 'Throttle down', full: 'Full throttle', cut: 'Cut throttle', sas: 'SAS on or off', pdc: 'Point defense on or off', back: 'Look behind (hold)', decoy: 'Release decoys', view: 'Change view', center: 'Center camera', pause: 'Pause' };
 export const DEFAULTS = {
   quality: 'High', scale: 100, dynres: true, aa: '4x', shadows: 'High', rockDetail: 'High', effects: 'High', bloom: 100, blur: 50, rays: true, flare: true, grain: true, aberration: true, brightness: 100, fps: 'Off', fpsCap: '60', fov: 62, cockFov: 72, view: 'Chase',
   steer: 'Keyboard', sas: 'Hold', pdc: true, rivals: true, replay: true, sens: 100, invert: false, smoothing: 50, assist: 'Standard', deadzone: 12, rumble: true, keys: { ...DEFAULT_KEYS },
@@ -89,6 +89,7 @@ export function load() {
   }
   const NAMES = { Cadet: 'Easy', Pilot: 'Medium', Ace: 'Hard' }, old = d.rec; // difficulty names from earlier versions
   if (old) { if (NAMES[old.diff]) old.diff = NAMES[old.diff]; if (!['Easy', 'Medium', 'Hard'].includes(old.diff)) delete old.diff; for (const k in NAMES) if (old.best?.[k] != null) { old.best[NAMES[k]] = Math.max(old.best[NAMES[k]] || 0, old.best[k]); delete old.best[k]; } }
-  return { s, rec: { best: {}, far: 0, runs: 0, sector: 0, diff: 'Medium', cr: 0, up: {}, paint: 'Grey', paints: ['Grey'], jobSeed: 0, daily: {}, ...(d.rec || {}) } };
+  if (old) for (const k of ['st', 'ms', 'trial', 'hunt']) if (typeof old[k] !== 'object' || !old[k]) delete old[k];
+  return { s, rec: { st: {}, ms: {}, trial: {}, best: {}, far: 0, runs: 0, sector: 0, diff: 'Medium', cr: 0, up: {}, paint: 'Grey', paints: ['Grey'], jobSeed: 0, daily: {}, hunt: {}, ...(d.rec || {}) } };
 }
 export function save(s, rec) { try { localStorage.setItem(KEY, JSON.stringify({ s, rec })); } catch {} }
