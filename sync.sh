@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 
 # folder | source branch | folder in that branch (. = root) | files to publish
 GAMES='
-long-burn|longburn|.|index.html gallery.html mercury.html style.css js
+long-burn|long-burn|.|index.html gallery.html mercury.html style.css js
 roche-limit|roche-limit|.|index.html style.css src vendor
 perspective|perspective|perspective|BUILD
 delta-v|delta-v|delta-v|index.html dist

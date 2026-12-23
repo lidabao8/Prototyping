@@ -6,7 +6,7 @@ Browser games. All of them are at https://lidabao8.github.io/Prototyping/
 | --- | --- | --- |
 | Perspective | [perspective/](https://lidabao8.github.io/Prototyping/perspective/) | branch `perspective`, folder `perspective` |
 | Roche Limit | [roche-limit/](https://lidabao8.github.io/Prototyping/roche-limit/) | branch `roche-limit` |
-| The Long Burn | [long-burn/](https://lidabao8.github.io/Prototyping/long-burn/) | branch `longburn` |
+| The Long Burn | [long-burn/](https://lidabao8.github.io/Prototyping/long-burn/) | branch `long-burn` |
 | Delta-V | [delta-v/](https://lidabao8.github.io/Prototyping/delta-v/) | branch `delta-v`, folder `delta-v` |
 | Fireline | [fireline/](https://lidabao8.github.io/Prototyping/fireline/) | branch `fireline`, folder `fireline` |
 | Hard Entry | [hard-entry/](https://lidabao8.github.io/Prototyping/hard-entry/) | branch `hard-entry`, folder `hard-entry` |
