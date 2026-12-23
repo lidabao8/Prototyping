@@ -185,7 +185,7 @@ function startRun(i, o = {}) {
   ui.screen('play'); ui.hull(run.hull); hudRefresh(); const h = rivals.hunter; h.ghost = false; if (o.trial) { run.trial = new Trial(i, rec.trial[i]); h.ghost = true; rivals.skin(h, 'Your best', 0x9fc4ff); const g = goals(i); ui.title(SECTORS[i].name, `Gold ${g[2]} s, silver ${g[1]} s, bronze ${g[0]} s. The clock is running.`); }
   else if (o.school) { run.school = new School({ P, run, input, C, field, nose, S, kn, rail }, { good: () => { audio.collect(4, true); ui.call('Good'); }, done: () => finish('win') }); ui.title('Flight school', 'A quiet field. Nothing here can damage the ship.'); }
   else if (o.escort) { run.ammo = 15; run.end = startOf(i) + SECTORS[i].len; esc.reset(true, d0, run.end, i, rec.diff); ui.title('Escort', 'Stay near the freighter. It reloads your guns, and rocks fly at it from the sides. Bring it to the relay.'); }
-  else if (o.hunt) { hunt.reset(true, startOf(i), rec.diff); run.ammo = HUNT_AMMO * up.ammo; hunt.decoys = up.decoys; hunt.most = up.decoys + 1; rivals.skin(h, 'Hunter', 0xa8372a); ui.title('Pursuit', 'A hunter follows you. Stay more than 900 m ahead, or put a rock between you.'); } else ui.title(SECTORS[i].name, SECTORS[i].note);
+  else if (o.hunt) { hunt.reset(true, startOf(i), rec.diff); run.ammo = HUNT_AMMO * up.ammo; hunt.decoys = up.decoys; hunt.most = up.decoys + 1; rivals.skin(h, 'Hunter', 0xa8372a); ui.title('Pursuit', 'A hunter follows you. It speeds up when you do. Put rocks between you, and shoot its missiles.'); } else ui.title(SECTORS[i].name, SECTORS[i].note);
 }
 // Contracts
 const POD = [0, -3.2, 0, 1.5];
@@ -303,9 +303,9 @@ function step(dt) {
     if (k.near < 5.5 && !k.done && t0.dot(P.v) < 0) { k.done = 1; const sp = P.v.length(); if (k.hit <= 0 && k.r > 2.2 && sp > 45 && r.inv < 0) { const q = 1 - Math.max(0, k.near) / 5.5; r.passes++; if (r.t - (r.lastP ?? -9) < 0.4) trick('Threaded', 300); r.lastP = r.t; link(); gain((60 + 90 * q) * mult()); if (r.energy > 0) r.energy = Math.min(TANK, r.energy + 4); shake(0.1 + 0.16 * q); audio.pass(clamp(t0.dot(right) / 10, -1, 1), q); input.rumble(0.25 + q * 0.3, 110); ui.call(q > 0.75 ? 'Paint scraper' : 'Close pass'); } }
     for (const [x, y, z, rad] of r.hits) {
       t1.set(x, y, z).applyQuaternion(qs).add(P.p); const pen = rad - field.surface(k, t1, null); if (pen <= 0) continue;
-      const n = t2; field.surface(k, t1, n); P.p.addScaledVector(n, pen + 0.05); const vn = -(P.v.dot(n) - k.v.dot(n)); if (vn <= 0) break;
-      const at = t1.addScaledVector(n, -rad).clone(), nn = n.clone(), kv = k.v.clone(), mu = crash(k, nn, vn); k.hit = 1;
-      if (strike(at, nn, vn, kv, k.r, null, mu)) return;
+      const n = t2; field.surface(k, t1, n); const vn = -(P.v.dot(n) - k.v.dot(n)); if (vn <= 0) { P.p.addScaledVector(n, pen + 0.05); break; }
+      const at = t1.addScaledVector(n, -rad).clone(), nn = n.clone(), kv = k.v.clone(), mu = crash(k, nn, vn); k.hit = 1; if (!k.gone) P.p.addScaledVector(nn, pen + 0.05);
+      if (strike(at, nn, vn, kv, k.r, null, mu)) return; if (k.gone) { slow = 1; slowT = 0; } // the ship flies through what it breaks, without a pause
       break;
     }
   }
@@ -382,7 +382,7 @@ function record() { const s = Math.round(run.score); if (run.o.school || run.o.t
 const harm = (vn, size) => 26 * (vn / 60) ** 1.35 * clamp((size / 8) ** 0.45, 0.45, 2.2);
 // Two bodies hit. The ship weighs as much as a rock of 3 units (9 m) radius, so a small rock hardly slows it and a large one stops it.
 // mu: part of the total mass that is in the rock. The energy that each kilogram of rock takes decides if it holds, splits or breaks to pieces.
-const SHIP_MASS = 27, SPLIT = 5, SMASH = 22;
+const SHIP_MASS = 125, SPLIT = 8, SMASH = 34;
 function crash(k, n, vn) {
   const m = k.r ** 3, mu = m / (m + SHIP_MASS), e = vn * Math.sqrt(1 - mu) * (1 + (k.dmg || 0) / tough(k.r)), smash = vn > 13 && e > SMASH, split = vn > 13 && !smash && e > SPLIT, J = (smash ? 1 : split ? 1.15 : 1.4) * vn;
   P.v.addScaledVector(n, J * mu); field.bump(k); k.v.addScaledVector(n, -J * (1 - mu)); if (!smash && !split) return mu;
