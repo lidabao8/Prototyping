@@ -1,7 +1,8 @@
 // Pictures of set scenes, drawn in software. Usage: node tools/scenes.cjs [--size=1280x720] [--out=DIR] day night wreck ...
-// For each NAME it writes NAME.jpg (the 3D view, with no interface) and NAME.html (the interface over that picture, for a browser).
+// For each NAME it writes NAME.jpg (the 3D view, with no interface), NAME.ui.png (with the interface, see headless/paint.cjs), and NAME.html (for a browser).
+// It prints text and boxes that are cut or run out of the window. --raw=1 leaves out the 3D picture and shows the interface on gray.
 // More scenes live in tools/scenes/*.cjs. Each file exports { NAME: (g, game) => { ... } }. g has go, big, sunT, at, site, put, look, key, press, and the rest of start.cjs.
-const start = require('./headless/start.cjs'), fs = require('fs'), path = require('path'), os = require('os');
+const start = require('./headless/start.cjs'), { paint, sheets } = require('./headless/paint.cjs'), { cv } = require('./headless/dom.cjs'), fs = require('fs'), path = require('path'), os = require('os');
 (async () => {
   const arg = process.argv.slice(2), opt = Object.fromEntries(arg.filter(a => a.startsWith('--')).map(a => a.slice(2).split('='))), want = arg.filter(a => !a.startsWith('--')), [width, height] = (opt.size || '1280x720').split('x').map(Number), out = opt.out || path.join(os.tmpdir(), 'perigee');
   fs.mkdirSync(out, { recursive: true });
@@ -50,6 +51,7 @@ const start = require('./headless/start.cjs'), fs = require('fs'), path = requir
     await S[n](g, game); game.draw = draw; await g.sleep(700); for (let i = 0; i < 2; i++) { game.black = 0; game.frame(1 / 60); }
     g.shot(path.join(out, n + '.jpg'));
     fs.writeFileSync(path.join(out, n + '.html'), `<!doctype html><meta charset="utf-8"><title>${n}</title><style>${css}\n*{animation:none!important;transition:none!important}</style><img src="data:image/jpeg;base64,${fs.readFileSync(path.join(out, n + '.jpg')).toString('base64')}" style="position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover"><div id="ui">${g.ui()}</div>`);
+    const pic = await paint(document.getElementById('ui'), { width, height, css: sheets(), background: opt.raw ? '#59636a' : await cv.loadImage(path.join(out, n + '.jpg')), hover: opt.hover && g.$(opt.hover) }); fs.writeFileSync(path.join(out, n + '.ui.png'), pic.toBuffer('image/png')); if (pic.unknown.length) console.log('  CSS that the painter does not know:', pic.unknown.join(', ')); for (const l of pic.over) console.log('  ' + l);
     console.log(n, ((Date.now() - t) / 1000).toFixed(1) + ' s');
   }
   if (g.errs.length) console.log(g.errs); process.exit();
