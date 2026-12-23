@@ -1,5 +1,6 @@
 /* ---- in play: the burn panel, a printed scale like the edge meters ---- */
-#dep { position: absolute; left: 50%; top: 26px; width: 270px; margin-left: -135px; font-size: 13px; }
+#dep { position: absolute; isolation: isolate; left: 50%; top: 26px; width: 270px; margin-left: -135px; font-size: 13px; }
+#dep::before { content: ""; position: absolute; z-index: -1; inset: -26px -70px -16px; background: radial-gradient(closest-side, rgba(0, 0, 0, .55), transparent); }
 #dep .r { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; } #dep b { font-size: 17px; line-height: 1.3; } #dep .r:first-child { align-items: baseline; }
 #dep svg { display: block; overflow: visible; margin: 3px 0 1px; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .9)); } #dep polygon { transition: transform .12s linear; }
 

@@ -10,7 +10,7 @@ const damp = THREE.MathUtils.damp, cl = THREE.MathUtils.clamp, sm = THREE.MathUt
 const place = (ra, dec) => { const a = (ra - 70.2) * D2R, d = dec * D2R; return V3(Math.cos(d) * Math.cos(a), Math.sin(d), -Math.cos(d) * Math.sin(a)); }; // a direction among the stars
 // Real bright stars: name, right ascension and declination in degrees, magnitude, color. The first five are the guide stars.
 // The Sun of this sky stands where it is in late May, at 60 degrees right ascension, so these stars fill the night side.
-const CAT = [
+export const CAT = [
   ['Antares', 247.35, -26.43, .6, 'r'], ['Spica', 201.30, -11.16, .6, 'b'], ['Arcturus', 213.92, 19.18, -.1, 'o'], ['Vega', 279.23, 38.78, 0, 'b'], ['Altair', 297.70, 8.87, .6, 'w'],
   ['', 245.30, -25.59, 2.9, 'b'], ['', 248.97, -28.22, 2.8, 'b'], ['', 240.08, -22.62, 2.3, 'b'], ['', 241.36, -19.81, 2.6, 'b'], ['', 239.71, -26.11, 2.9, 'b'], ['', 263.40, -37.10, 1.6, 'b'], ['', 264.33, -43.00, 1.9, 'w'], ['', 252.54, -34.29, 2.3, 'o'],
   ['', 190.42, -1.45, 2.7, 'w'], ['', 195.54, 10.96, 2.8, 'w'], ['', 203.67, -.60, 3.4, 'w'], ['', 199.73, -13.0, 4.7, 'w'], ['', 202.9, -9.6, 4.9, 'o'], ['', 221.25, 27.07, 2.4, 'o'], ['', 208.67, 18.40, 2.7, 'w'], ['', 206.8, 17.46, 4.5, 'o'], ['', 233.67, 26.71, 2.2, 'w'], ['', 217.96, 30.37, 3.6, 'o'],
@@ -42,7 +42,7 @@ MACH.telescope = {
   anim(S, e, dt, t, r) {
     const p = e.p; if (!p.rot && !p.tube) return; if (!G || S !== G.st) return;
     if (view?.e === e) star2world(G, view.d, A); else if (S.sunI > .5) { A.copy(S.sunV).negate(); lift(e, A, .35); e.si = null; } else {
-      if (e.si != null) star2world(G, CAT[e.si].d, A); if (e.si == null || t > e.sn || A.y < limb(G) + .12 || toLocal(e, A, B).z < .15) { e.sn = t + 24 + (e.id * 7 % 9); const from = e.sc = (e.sc ?? e.id) + 1; e.si = null; for (let i = 0; i < CAT.length; i++) { const k = i < 5 ? (from + i) % 5 : (from * 7 + i) % CAT.length; star2world(G, CAT[k].d, A); if (A.y > limb(G) + .2 && toLocal(e, A, B).z > .2) { e.si = k; break; } } if (e.si == null) { A.set(0, 1, 0); lift(e, A, .35); } } }
+      if (e.si != null) star2world(G, CAT[e.si].d, A); if (e.si == null || t > e.sn || A.y < limb(G) + .12 || toLocal(e, A, B).z < .15) { e.sn = t + 24 + (e.id * 7 % 9); const from = e.sc = (e.sc ?? e.id) + 1; e.si = null; for (let i = 0; i < CAT.length; i++) { const k = 5 + (from * 7 + i) % (CAT.length - 5); /* never a guide star: finding those is the player's work */ star2world(G, CAT[k].d, A); if (A.y > limb(G) + .2 && toLocal(e, A, B).z > .2) { e.si = k; break; } } if (e.si == null) { A.set(0, 1, 0); lift(e, A, .35); } } }
     toLocal(e, A, B).normalize(); const tl = Math.acos(cl(B.z, -1, 1)); e.az ??= 0; e.tl ??= .5; let az = B.x * B.x + B.y * B.y > 1e-4 ? Math.atan2(B.y, B.x) + Math.PI / 2 : e.az, d = (az - e.az) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
     if (view?.e === e) { e.az += d * (1 - Math.exp(-dt * 12)); e.tl = damp(e.tl, tl, 12, dt); e.va = e.vt = 0; } else { const go = .12 + .88 * r; e.va = damp(e.va || 0, cl(d * .9, -.32, .32) * go, 1.6, dt); e.vt = damp(e.vt || 0, cl((tl - e.tl) * .9, -.25, .25) * go, 1.6, dt); if (!e.run) { e.va = damp(e.va, 0, 3, dt); e.vt = damp(e.vt, 0, 3, dt); } e.az += e.va * dt; e.tl += e.vt * dt; }
     if (p.rot) p.rot.rotation.z = e.az; if (p.tube) p.tube.rotation.x = Math.min(e.tl, 1.45); if (p.lid) { e.lid = damp(e.lid ?? 0, e.run ? S.sunI > .5 ? .55 : 1 : 0, 2, dt); p.lid.rotation.x = -e.lid * 1.8; }

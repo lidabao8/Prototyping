@@ -1,11 +1,21 @@
-// Fast life-support simulation: air, heat, power, orbit, leaks per shower. Usage: node tools/balance.cjs
-const start=require('./shot.cjs');(async()=>{const {p,close}=await start(320,180);
-await p.evaluate(()=>{game.draw=()=>{};game.ui.t.remove();return game.begin(null,process='giant')}).catch(()=>p.evaluate(()=>game.begin(null,'giant')));
-const o=await p.evaluate(async()=>{const out=[];const C=game.st.constructor;const mk=(w,f)=>{game.reset(w,null);const s=game.st;f&&f(s);return s};const sim=(nm,w,f,min,ice=1)=>{const s=mk(w,f);let r=[],minbat=99,tm=99,tM=-99;for(let i=0;i<min*60*2;i++){game.sky.update(i/2+40);s.sunV.copy(game.sky.sun);s.sunI=game.sky.vis;const we=s.eqs.find(e=>e.type==='water');if(we&&ice)we.st.ice=2;for(const h of s.eqs)if(h.type==='hydro'&&(!h.st.p.seed||h.st.p.t>=1))h.st.p={seed:'seedp',t:0};s.tick(.5,1);if(i>600){minbat=Math.min(minbat,s.bat);tm=Math.min(tm,s.T);tM=Math.max(tM,s.T)}if(i%600===599)r.push([(i+1)/120,'o2',s.air.o2.toFixed(1),'co2',s.air.co2.toFixed(2),'T',s.T.toFixed(0),'bat',s.bat.toFixed(1),'w',s.water.toFixed(0),'alt',s.alt.toFixed(0)].join(' '))}out.push(nm+' minbat '+minbat.toFixed(1)+' T '+tm.toFixed(0)+'..'+tM.toFixed(0)+'\n  '+r.filter((_,i)=>i%2||min<20).join('\n  '))};
-const c=(s,x,y,z)=>s.cell(x,y,z);
-for(const w of ['giant','earth']){sim('bare '+w,w,null,60);
-const base=s=>{s.add(0,1,0,'module',{});s.rebuild();for(const [t,d,sl] of [['water',5,0],['o2gen',5,1]])s.place(t,c(s,0,1,0),d,sl,0,true)};
-sim('water+o2 '+w,w,base,40);sim('+hydro furnace no rad '+w,w,s=>{base(s);s.place('hydro',c(s,0,1,0),1,0,0,true);s.place('hydro',c(s,0,1,0),1,1,0,true);s.place('research',c(s,0,1,0),1,2,0,true);s.place('solar',c(s,0,0,2),1,0,0,true);},40);
-sim('same+1rad '+w,w,s=>{base(s);s.place('hydro',c(s,0,1,0),1,0,0,true);s.place('hydro',c(s,0,1,0),1,1,0,true);s.place('research',c(s,0,1,0),1,2,0,true);s.place('solar',c(s,0,0,2),1,0,0,true);s.place('radiator',c(s,0,0,1),2,0,0,true)},40);}
-// showers
-const L=[];for(let k=0;k<6;k++){game.reset('giant',null);game.pl.p.set(0,0,0);if(k>2){for(const q of [[0,1,0],[-1,0,0],[0,-1,0],[-1,1,0]])game.st.add(...q,'module',{});game.st.rebuild()}game.world.leakT=1e9;game.world.showerT=.2;for(let i=0;i<1100;i++)game.world.update(1/30,i/30);L.push([k>2?6:2,game.st.leaks.length,game.st.eqs.filter(e=>e.hp<1).length])}out.push('leaks '+JSON.stringify(L));return out.join('\n')});console.log(o);await close()})().catch(e=>{console.log(e);process.exit(1)});
+// Life-support simulation without a player: air, heat, power, orbit, and leaks per shower. Usage: node tools/balance.cjs
+const start = require('./headless/start.cjs');
+(async () => {
+  const g = await start({ width: 320, height: 180, gfx: 0 }), { game } = g; game.draw = () => { }; game.ui.t.remove(); game.ui.t = null; await game.begin(null, 'giant');
+  const c = (s, x, y, z) => s.cell(x, y, z);
+  // Runs one station for some minutes. A robot loads ice and plants potatoes. It prints a row each ten minutes.
+  const sim = (name, w, build, min) => {
+    game.reset(w, null); const s = game.st; build?.(s); const row = []; let bat = 99, lo = 99, hi = -99;
+    for (let i = 0; i < min * 120; i++) {
+      game.sky.update(i / 2 + 40); s.sunV.copy(game.sky.sun); s.sunI = game.sky.vis; for (const e of s.eqs) { if (e.type === 'water') e.st.ice = 2; if (e.type === 'hydro' && (!e.st.p.seed || e.st.p.t >= 1)) e.st.p = { seed: 'seedp', t: 0 }; } s.tick(.5, 1);
+      if (i > 600) { bat = Math.min(bat, s.bat); lo = Math.min(lo, s.T); hi = Math.max(hi, s.T); } if (i % 1200 === 1199) row.push(`   ${String((i + 1) / 120).padStart(3)} min  O2 ${s.air.o2.toFixed(1)}  CO2 ${s.air.co2.toFixed(2)}  ${s.T.toFixed(0)} C  battery ${s.bat.toFixed(1)}  water ${s.water.toFixed(0)} L  altitude ${s.alt.toFixed(0)} km`);
+    }
+    console.log(`${name}, ${w}: lowest battery ${bat.toFixed(1)}, cabin ${lo.toFixed(0)} to ${hi.toFixed(0)} C\n${row.join('\n')}`);
+  };
+  const base = s => { s.add(0, 1, 0, 'module', {}); s.rebuild(); s.place('water', c(s, 0, 1, 0), 5, 0, 0, true); s.place('o2gen', c(s, 0, 1, 0), 5, 1, 0, true); }, more = s => { base(s); for (const [t, sl] of [['hydro', 0], ['hydro', 1], ['research', 2]]) s.place(t, c(s, 0, 1, 0), 1, sl, 0, true); s.place('solar', c(s, 0, 0, 2), 1, 0, 0, true); }, cool = s => { more(s); s.place('radiator', c(s, 0, 0, 1), 2, 0, 0, true); };
+  for (const w of ['giant', 'earth']) { sim('First cabin only', w, null, 60); sim('With water and oxygen', w, base, 40); sim('With crops, no radiator', w, more, 40); sim('With crops and one radiator', w, cool, 40); }
+  const out = []; for (let k = 0; k < 8; k++) {
+    game.reset('giant', null); game.pl.p.set(0, 0, 0); if (k > 3) { for (const q of [[0, 1, 0], [-1, 0, 0], [0, -1, 0], [-1, 1, 0]]) game.st.add(...q, 'module', {}); game.st.rebuild(); }
+    game.world.leakT = 1e9; game.world.showerT = .2; for (let i = 0; i < 1100; i++) game.world.update(1 / 30, i / 30); out.push(`${k > 3 ? 'large' : 'small'}: ${game.st.leaks.length} leaks, ${game.st.eqs.filter(e => e.hp < 1).length} damaged`);
+  } console.log('One shower each\n   ' + out.join('\n   ')); process.exit(0);
+})().catch(e => { console.log(e); process.exit(1); });
