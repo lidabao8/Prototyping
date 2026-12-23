@@ -55,7 +55,7 @@ On Hard, a hit also damages the part that it touches (engine, left or right jets
 
 ### Replay files
 
-A replay is plain data: ship poses, final state of the rocks, shots and events (`src/replay.js`). **Save replay** on the end screen writes it to a JSON file of about 400 kB. **Open replay** in the main menu plays such a file.
+A replay is plain data: ship poses, final state of the rocks, shots and events (`src/replay.js`). **Save replay** on the end screen writes it to a JSON file of about 0.5 MB. **Open replay** in the main menu plays such a file.
 
 ### Contracts, rivals, daily run and replay
 
