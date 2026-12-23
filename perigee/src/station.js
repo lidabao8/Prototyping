@@ -4,6 +4,7 @@ import { CELL, BUILDS, PROC, CROPS, KWH, ITEMS, WORLDS, ORBIT } from './data.js'
 import { PIECES, OUTSIDE } from './structure.js';
 import { Kit, V3 } from './geo.js';
 import { buildEquip } from './equip.js';
+import { SIZE } from './equip2.js';
 import { prop } from './props.js';
 import { U } from './mats.js';
 import { MACH } from './machines.js';
@@ -120,7 +121,7 @@ export class Station extends Hull {
   rebuild() {
     super.rebuild(); for (const e of this.eqs) {
       const m = e.g.matrix, add = (a, b) => { const p = V3(...a).applyMatrix4(m), q = V3(...b).applyMatrix4(m); this.boxes.push({ min: p.clone().min(q), max: p.clone().max(q), eq: e, cell: e.cell, dir: e.dir }); };
-      if (e.kind === 'rack') add([-.74, -.74, 0], [.74, .74, e.type === 'bunk' ? .28 : .46]); else { const S = { solar: [.8, .8, .95], radiator: [1.5, .5, .32], net: [.8, .8, .45], dish: [.7, .7, 1.2], thruster: [1.0, 1.0, 2.2], tank: [1.05, 1.05, 3.4], rtg: [.9, .9, 2.8], laser: [.8, .8, 1.5] }[e.type] || MACH[e.type]?.size || [.8, .8, 1.5]; add([-S[0], -S[1], 0], S); if (e.type === 'radiator') add([-1.55, -.06, .3], [1.55, .06, 4.0]); }
+      if (e.kind === 'rack') add([-.74, -.74, 0], [.74, .74, e.type === 'bunk' ? .28 : .46]); else { const S = { solar: [.8, .8, .95], radiator: [1.5, .5, .32], net: [.8, .8, .45], dish: [.7, .7, 1.2], thruster: [1.0, 1.0, 2.2], tank: [1.05, 1.05, 3.4], rtg: [.9, .9, 2.8], laser: [.8, .8, 1.5] }[e.type] || MACH[e.type]?.size || SIZE[e.type] || [.8, .8, 1.5]; add([-S[0], -S[1], 0], S); if (e.type === 'radiator') add([-1.55, -.06, .3], [1.55, .06, 4.0]); }
     }
     // hatches
     const old = this.doors; this.doors = []; for (const c of this.cells.values()) if (c.type === 'airlock') { c.st ||= { p: 1, inner: 1, outer: 0, to: 1, ph: 0 }; for (let d = 0; d < 6; d++) { const out = c.out === d; if (!out && !this.open(c, d)) continue; let D = old.find(o => o.c === c && o.d === d); if (!D) { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(faceM[d]).setPosition(this.center(c).addScaledVector(faceN[d], 2.06)); const gs = pieceGeos('leaf'); const mk = () => { const h = new THREE.Group(); for (const k in gs) { const q = new THREE.Mesh(gs[k], this.mats.int[k]); q.castShadow = q.receiveShadow = k === 'paint'; h.add(q); } return h; }; const a = mk(), b = mk(); b.rotation.z = Math.PI; g.add(a, b); this.eg.add(g); D = { c, d, out, g, a, b, v: 0 }; } else old.splice(old.indexOf(D), 1); D.box = this.slab(c, d, -1.1, 1.1, -1.1, 1.1, 1.98, 2.14, { door: D }); this.doors.push(D); } } for (const o of old) this.eg.remove(o.g);

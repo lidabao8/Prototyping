@@ -9,6 +9,8 @@ import { rng, DECALS } from './mats.js';
 const PI = Math.PI, TAU = PI * 2, cos = Math.cos, sin = Math.sin;
 const DK = 0x2a2f36, INK = 0x15171a, HEX = 0x8f949b, COP = 0xc8854a, RED = 0xb3261e, TI = 0xa39c94, SILVER = 0xe8e6e2, GOLD = 0xd9a441, LIME = 0x6f9a3c, SKY = 0x3f7ea8;
 
+// Half width, half height, and depth of the outside units, for collision. A size in MACH comes first.
+export const SIZE = { tether: [.96, .8, 1.85], telescope: [.75, .75, 1.9], drone: [.82, .85, 1.4], fixer: [.82, .8, 1.4], bigtank: [1.45, 1.45, 7.7], engine: [1.35, 1.35, 12.4] };
 // Large units use lighter small parts: no bevels below about 14 cm, and fewer sides. Nobody can see them from where the player floats.
 let lite = false;
 const box = (w, h, d, r) => lite && (Math.max(w, h, d) < .32 && Math.min(w, h, d) < .13 || Math.min(w, h, d) < .036) ? new THREE.BoxGeometry(w, h, d) : boxG(w, h, d, r);
@@ -50,9 +52,9 @@ const dye = (o, name, mat) => { o.traverse(q => { if (q.isMesh && q.name === nam
 // Head of lettuce, stem at the origin, along +Y.
 const head = (k, s = 1) => { for (let n = 0; n < 12; n++) { const g = new THREE.PlaneGeometry(.12, .19, 4, 5), a = g.attributes.position; for (let v = 0; v < a.count; v++) { const t = a.getY(v) / .19 + .5, x = a.getX(v) / .06, w = sin(Math.min(t * 2.3 + .3, PI * .93)) * .068; a.setXYZ(v, x * w, t * .19 * (1 - .12 * x * x), Math.abs(x) * .024 - t * t * .06 + sin(x * 7 + n + t * 5) * .006 * t); } g.computeVertexNormals(); const q = .5 + n / 12 * .7; k.at(0, 0, 0, 0, n * 2.4, 0, k => k.add('leaf', g, 0, 0, .014, new THREE.Color(.16 * q, .48 * q, .1 * q), .95 - n * .072, 0, 0, s * (1.05 - n * .02))); } };
 // A torn tongue of tank skin: it starts at the edge at angle e, goes on along the skin in direction sg, and bends outward.
-const petal = (R, e, sg, z, w, L, bend, seed, inner = 0) => { const g = new THREE.PlaneGeometry(1, 1, 4, 5), p = g.attributes.position, c = cos(e), s = sin(e); for (let i = 0; i < p.count; i++) { const u = p.getX(i) + .5, v = p.getY(i) + .5, l = L * (.55 + .75 * noise3(u * 3 + seed, 1, 1)), a = bend * v, t = l * sin(a) / bend * sg, h = l * (1 - cos(a)) / bend + (noise3(u * 4 + seed, v * 3, 2) - .5) * .12 * v, q = .5 + (u - .5) * (1 - v * .5) + (noise3(v * 4, seed, 3) - .5) * .3 * v; p.setXYZ(i, c * (R + h) - s * t, s * (R + h) + c * t, z + q * w); } if ((sg < 0) !== !!inner) { const x = g.index; for (let i = 0; i < x.count; i += 3) { const a = x.getX(i); x.setX(i, x.getX(i + 1)); x.setX(i + 1, a); } } g.computeVertexNormals(); return g; };
+const petal = (R, e, sg, z, w, L, bend, seed, inner = 0) => { const g = new THREE.PlaneGeometry(1, 1, 3, 4), p = g.attributes.position, c = cos(e), s = sin(e); for (let i = 0; i < p.count; i++) { const u = p.getX(i) + .5, v = p.getY(i) + .5, l = L * (.55 + .75 * noise3(u * 3 + seed, 1, 1)), a = bend * v, t = l * sin(a) / bend * sg, h = l * (1 - cos(a)) / bend + (noise3(u * 4 + seed, v * 3, 2) - .5) * .12 * v, q = .5 + (u - .5) * (1 - v * .5) + (noise3(v * 4, seed, 3) - .5) * .3 * v; p.setXYZ(i, c * (R + h) - s * t, s * (R + h) + c * t, z + q * w); } if ((sg < 0) !== !!inner) { const x = g.index; for (let i = 0; i < x.count; i += 3) { const a = x.getX(i); x.setX(i, x.getX(i + 1)); x.setX(i + 1, a); } } g.computeVertexNormals(); return g; };
 // Loose wire: a smooth curve through the points.
-const wire = (pts, w, n = 34) => own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => V3(...q)), false, 'centripetal'), n, w, 7));
+const wire = (pts, w, n = 34) => own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => V3(...q)), false, 'centripetal'), n, w, 6));
 // A wire that drifts free: it curls more toward its end.
 const curl = (a, b, R, turns = 2, ph = 0) => { const A = V3(...a), D = V3(...b).sub(A), u = V3(D.y, D.z, D.x).cross(D).normalize(), v = D.clone().cross(u).normalize(); return Array.from({ length: 22 }, (_, i) => { const t = i / 21, q = t * turns * TAU + ph, e = R * t * (1.2 - .5 * t); return A.clone().addScaledVector(D, t * (1 + .1 * sin(q))).addScaledVector(u, (cos(q) - 1) * e).addScaledVector(v, sin(q) * e).toArray(); }); };
 const baseplate = (k, w = 1.6) => { k.add('metal', plate(rect(w, w, .2), [], .1, .02), 0, 0, .06, C.steel); for (const x of [-1, 1]) for (const y of [-1, 1]) { k.add('metal', box(.2, .2, .05, .012), x * (w / 2 - .2), y * (w / 2 - .2), .125, 0x9aa0a8); bolt(k, x * (w / 2 - .2), y * (w / 2 - .2), .165, .038, HEX, .04); } };
@@ -66,7 +68,7 @@ const wrap = (k, name, h, R, a, z, lng = 0, flip = 0) => { const u = DECALS[name
 
 // --- rack units
 Object.assign(EQUIP, {
-  // p.caps: 6 capsules, long axis +Z, so lookAt the next point turns them. p.path: closed loop of points in unit space, first = last. p.scr.
+  // p.caps: 6 capsules, long axis +Z. p.path: closed loop of points in unit space, first = last. p.put(i, t) places capsule i at t (0 to 1) around the loop and turns it. p.scr.
   router: make((k, p) => {
     const d = body(k, C.bone, .26), cy = .2, W = .5, H = .37, z = d + .105;
     panel(k, 0, cy, d + .004, 1.24, .98, DK); 
@@ -83,7 +85,9 @@ Object.assign(EQUIP, {
       dec(k, 'no' + (i + 1), .066, x - .03, y - .155, d + .003); k.add('glow', box(.034, .012, .008, .002), x + .045, y - .155, d + .003, i === 2 ? 0xffb347 : 0x59ff9a); });
     k.add('rubber', cyl(.055, .055, .1, 18), .6, cy + .4, d + .06, INK, PI / 2); k.add('metal', cyl(.06, .06, .02, 18), .6, cy + .4, d + .115, HEX, PI / 2);
     bezel(k, 0, cy + .02, d + .018, .58, .36); p.screen = [0, cy + .02, d + .028, .58, .36];
-    p.path = [...L, L[0].clone()]; p.caps = [0x4c8a5c, SKY, C.gold, C.orange, 0xd8d4ca, SKY].map((c, i) => { const q = new Kit(); q.add('paint', cap(.042, .07, 14), 0, 0, 0, C.white, PI / 2); for (const s of [-1, 1]) q.add('paint', cyl(.0445, .0445, .022, 16, .004), 0, 0, s * .036, c, PI / 2); q.add('rubber', cyl(.044, .044, .012, 16, .003), 0, 0, 0, INK, PI / 2); const n = Math.round(i / 6 * (p.path.length - 1)) + 1, a = p.path[n], o = p.sub(q, a.x, a.y, a.z); o.lookAt(p.path[(n + 1) % (p.path.length - 1)].clone().sub(a)); return o; });
+    p.path = [...L, L[0].clone()]; p.caps = [0x4c8a5c, SKY, C.gold, C.orange, 0xd8d4ca, SKY].map((c, i) => { const q = new Kit(); q.add('paint', cap(.042, .07, 14), 0, 0, 0, C.white, PI / 2); for (const s of [-1, 1]) q.add('paint', cyl(.0445, .0445, .022, 16, .004), 0, 0, s * .036, c, PI / 2); q.add('rubber', cyl(.044, .044, .012, 16, .003), 0, 0, 0, INK, PI / 2); return p.sub(q); });
+    const Z = V3(0, 0, 1), dir = V3(), N = p.path.length - 1, len = [0]; for (let i = 1; i <= N; i++) len.push(len[i - 1] + p.path[i].distanceTo(p.path[i - 1]));
+    p.put = (i, t) => { const w = (t - Math.floor(t)) * len[N], o = p.caps[i]; let n = 1; while (n < N && len[n] < w) n++; const a = p.path[n - 1], b = p.path[n]; o.position.lerpVectors(a, b, (w - len[n - 1]) / (len[n] - len[n - 1] || 1)); o.quaternion.setFromUnitVectors(Z, dir.subVectors(b, a).normalize()); }; p.extra = () => p.caps.forEach((o, i) => p.put(i, i / 6 + .03));
   }),
   // p.valve: hand wheel, rotates about Z at its own center. p.scr.
   suppress: make((k, p) => {
@@ -109,6 +113,7 @@ Object.assign(EQUIP, {
       const q = new Kit(), X = x => -s * x, w = .652; q.add('paint', box(w, 1.28, .07, .02), X(w / 2 + .002), 0, .0, C.white); q.add('metal', box(.02, 1.26, .012, .004), X(w - .012), 0, .036, C.steel);
       for (const y of [-.375, .375]) for (const x of [.16, .315, .47]) { q.add('paint', plate(rect(.125, .47, .03), [rect(.07, .41, .02)], .03, .007), X(x), y, .04, 0xb9c2c6); q.add('glow', box(.074, .414, .01, .003), X(x), y, .034); fade(q, 'glow', 0x0f3a63, 0x3f9fd4); for (let i = 0; i < 4; i++) q.add('glow', cyl(.006 + i % 2 * .003, .006, .003, 8, 0), X(x + (i % 3 - 1) * .018), y - .1 + (i * .37 + x * 3) % 1 * .28, .04, 0x9fdcf8, PI / 2); q.add('glass', box(.074, .414, .006, .002), X(x), y, .044, 0xcfe8ff); }
       q.add('paint', box(.6, .2, .03, .01), X(.325), 0, .038, 0x37506a); corners(q, X(.325), 0, .275, .075, .055, .01); if (s < 0) { dec(q, 'trefoil', .15, X(.13), 0, .0545); dec(q, 'rad', .05, X(.37), .035, .0545); dec(q, 'pnw', .02, X(.37), -.03, .0545); } else dec(q, 'shelter', .05, X(.31), .0, .0545);
+      for (const y of [-.4, 0, .4]) q.add('cloth', box(.55, .37, .05, .022), X(.325), y, -.05, 0x4a6b8c); for (const y of [-.2, .2]) q.add('cloth', box(.55, .03, .012, .004), X(.325), y, -.07, INK); q.add('cloth', box(.26, .2, .05, .02), X(.34), .4, -.085, s < 0 ? C.orange : 0xd8d5ca); q.add('metal', box(.05, .03, .012, .004), X(.34), .33, -.112, C.steel); q.add('paint', cyl(.013, .013, .3, 10), X(.55), 0, -.11, C.gold); for (const y of [-.12, .12]) q.add('metal', box(.026, .026, .06, .005), X(.55), y, -.085, C.steel); // padding, a kit bag, and a handle inside
       for (const y of [-.5, .5]) { q.add('metal', cyl(.02, .02, .12, 12, .004), 0, y, .03, HEX); q.add('metal', box(.09, .1, .012, .004), X(.05), y, .04, C.steel); } q.add('paint', cyl(.015, .015, .34, 10), X(.58), .0, .105, C.gold); for (const y of [-.14, .14]) q.add('metal', box(.03, .03, .08, .006), X(.58), y, .07, C.steel); for (const y of [-.625, .625]) for (const x of [.16, .315, .47]) q.add('metal', cyl(.014, .014, .012, 8, .003), X(x), y * .99, .036, SKY, PI / 2); return q; };
     p.d1 = p.sub(door(-1), -.66, 0, D + .035); p.d2 = p.sub(door(1), .66, 0, D + .035); p.extra = g => { p.water = solo(M.glow); p.water.color.setScalar(.8); for (const o of [p.d1, p.d2]) dye(o, 'glow', p.water); };
   }),
