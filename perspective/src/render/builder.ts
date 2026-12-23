@@ -1,10 +1,10 @@
 import {
   BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, Matrix4, Mesh, Path, Shape,
-  SphereGeometry, TorusGeometry, Vector2, Vector3, type MeshStandardMaterial,
+  SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Block, Deco, Stair } from '../logic/types';
-import { dirOf, type Body, type Port, type World } from '../logic/world';
+import { dirOf, type Body, type World } from '../logic/world';
 import type { Kit } from './materials';
 
 type Slot = keyof Kit;
@@ -50,8 +50,9 @@ function archFrame(w: number, h: number, t: number, depth: number): BufferGeomet
   return new ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 14 });
 }
 
+interface Plan { x0: number; x1: number; z0: number; z1: number }
 /** Rows of openings on all four faces of a rectangular shaft. */
-function openings(p: Pile, b: { x0: number; x1: number; z0: number; z1: number }, top: number, bottom: number, size = 0.62, pitch = 2) {
+function openings(p: Pile, b: Plan, top: number, bottom: number, beside: Plan[], size = 0.62, pitch = 2) {
   const rows = Math.floor((top - bottom) / 3.4);
   const faces = [
     { len: b.x1 - b.x0, x: (i: number) => b.x0 + i, z: () => b.z1, turn: 0 },
@@ -63,6 +64,9 @@ function openings(p: Pile, b: { x0: number; x1: number; z0: number; z1: number }
     const n = Math.max(1, Math.round(f.len / pitch));
     for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) {
       const at = (i + 0.5) * f.len / n, y = top - 2.3 - r * 3.4, tall = r % 2 ? size * 1.5 : size * 2.4;
+      // No window where another building stands against this wall.
+      const nx = Math.sin(f.turn), nz = Math.cos(f.turn), x = f.x(at) + nx * 0.3, z = f.z(at) + nz * 0.3, e = size / 2 + 0.25;
+      if (beside.some(o => x + Math.abs(nz) * e > o.x0 && x - Math.abs(nz) * e < o.x1 && z + Math.abs(nx) * e > o.z0 && z - Math.abs(nx) * e < o.z1)) continue;
       p.add('dark', archPanel(size, tall, 0.02), f.x(at), y, f.z(at), f.turn);
       p.add('stone', archFrame(size, tall, 0.11, 0.09), f.x(at), y, f.z(at), f.turn);
       p.add('stone', new BoxGeometry(size + 0.4, 0.1, 0.24), f.x(at), y - 0.05, f.z(at), f.turn);
@@ -70,7 +74,7 @@ function openings(p: Pile, b: { x0: number; x1: number; z0: number; z1: number }
   }
 }
 
-function block(p: Pile, b: Block, sharp = false) {
+function block(p: Pile, b: Block, sharp = false, beside: Plan[] = []) {
   const { y } = b;
   // The walking edge is exactly the visible edge. Everything below steps in from it.
   p.course('stone', b, 0, y - 0.34, y);
@@ -93,10 +97,10 @@ function block(p: Pile, b: Block, sharp = false) {
   p.course('stone', inner, 0, y - 30, y - 0.5);
   p.course('stone', inner, 0.07, y - 1.08, y - 0.95);
   for (let k = 1; k < 4; k++) p.course('stone', inner, 0.08, y - 0.9 - k * 3.4 - 0.22, y - 0.9 - k * 3.4);
-  openings(p, inner, y - 0.6, y - 14.5);
+  openings(p, inner, y - 0.6, y - 14.5, beside.filter(o => o !== b));
 }
 
-function stair(p: Pile, s: Stair) {
+function stair(p: Pile, s: Stair, beside: Plan[]) {
   const [dx, dz] = dirOf[s.dir], w = s.w ?? 2, rise = s.y1 - s.y0;
   const n = Math.max(3, Math.round(Math.abs(rise) / 0.22)), run = s.len / n, h = rise / n;
   const base = Math.min(s.y0, s.y1) - 0.5;
@@ -112,17 +116,18 @@ function stair(p: Pile, s: Stair) {
   }
   put('stone', 0.12, s.len - 0.24, 0, w - 0.4, base - 30, base);
   const shaft = { x0: dx ? Math.min(s.x, s.x + dx * s.len) + 0.12 : s.x - w / 2 + 0.2, x1: dx ? Math.max(s.x, s.x + dx * s.len) - 0.12 : s.x + w / 2 - 0.2, z0: dz ? Math.min(s.z, s.z + dz * s.len) + 0.12 : s.z - w / 2 + 0.2, z1: dz ? Math.max(s.z, s.z + dz * s.len) - 0.12 : s.z + w / 2 - 0.2 };
-  openings(p, shaft, base + 0.4, base - 13);
+  openings(p, shaft, base + 0.4, base - 13, beside);
 }
 
 const lathe = (pts: [number, number][], seg = 28) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r, y)), seg);
 
-function deco(p: Pile, d: Deco) {
+const footing = (d: Deco): Plan => ({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, z0: d.z - d.w / 2, z1: d.z + d.w / 2 });
+function deco(p: Pile, d: Deco, beside: Plan[]) {
   const h = d.w / 2, sq = { x0: d.x - h, x1: d.x + h, z0: d.z - h, z1: d.z + h };
   p.course('stone', sq, -0.12, d.y - 30, d.y - 0.3);
   p.course('stone', sq, 0, d.y - 0.3, d.y);
   p.course('stone', sq, -0.05, d.y - 0.72, d.y - 0.6);
-  if (d.roof !== 'tree') openings(p, { x0: sq.x0 + 0.12, x1: sq.x1 - 0.12, z0: sq.z0 + 0.12, z1: sq.z1 - 0.12 }, d.y - 0.4, d.y - 16, Math.min(0.62, d.w * 0.3), 3);
+  if (d.roof !== 'tree') openings(p, { x0: sq.x0 + 0.12, x1: sq.x1 - 0.12, z0: sq.z0 + 0.12, z1: sq.z1 - 0.12 }, d.y - 0.4, d.y - 16, beside.filter(o => Math.abs((o.x0 + o.x1) / 2 - d.x) + Math.abs((o.z0 + o.z1) / 2 - d.z) > 0.01), Math.min(0.62, d.w * 0.3), 3);
   const at = [d.x, d.y, d.z] as const;
   if (d.roof === 'dome') {
     const r = h * 0.8;
@@ -154,12 +159,12 @@ function deco(p: Pile, d: Deco) {
 function gate(p: Pile, at: Vector3, face: [number, number]) {
   const turn = Math.atan2(face[0], face[1]);
   p.add('stone', archFrame(1.05, 2, 0.24, 0.44), at.x - face[0] * 0.22, at.y, at.z - face[1] * 0.22, turn);
-  p.add('brass', archFrame(1.05, 2, 0.06, 0.5), at.x - face[0] * 0.25, at.y, at.z - face[1] * 0.25, turn);
+  // The brass lining stands clear of the stone on every side, so no two faces share a plane.
+  p.add('brass', archFrame(0.95, 1.95, 0.11, 0.52), at.x - face[0] * 0.26, at.y - 0.02, at.z - face[1] * 0.26, turn);
   p.add('brass', new SphereGeometry(0.12, 12, 10), at.x, at.y + 2.36, at.z);
 }
 
 export interface BodyView { group: Group; shards: { mesh: Group; by: number }[] }
-export interface PortView { port: Port; mesh: Mesh; material: MeshStandardMaterial }
 
 export function buildBody(w: World, body: Body, kit: Kit): BodyView {
   const d = body.def, group = new Group(), shards: BodyView['shards'] = [];
@@ -179,9 +184,10 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
     for (const s of shards) s.by = 0.8 + 6.4 * (k / shards.length) + 0.45 * ((++k * 0.618034) % 1);
   } else {
     const p = new Pile();
-    for (const b of d.blocks ?? []) block(p, b);
-    for (const s of d.stairs ?? []) stair(p, s);
-    for (const t of d.deco ?? []) deco(p, t);
+    const plans: Plan[] = [...(d.blocks ?? []), ...(d.deco ?? []).map(footing)];
+    for (const b of d.blocks ?? []) block(p, b, false, plans);
+    for (const s of d.stairs ?? []) stair(p, s, plans);
+    for (const t of d.deco ?? []) deco(p, t, plans);
     if (d.rotor) {
       const v = new Vector3(...d.rotor.pivot);
       const top = v.y - 0.72;
@@ -203,20 +209,6 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
     group.add(p.build(kit));
   }
   return { group, shards };
-}
-
-export function buildPort(port: Port, brass: MeshStandardMaterial): PortView {
-  const material = brass.clone();
-  material.onBeforeCompile = brass.onBeforeCompile; material.customProgramCacheKey = brass.customProgramCacheKey;
-  material.emissive.set('#ffae3a'); material.emissiveIntensity = 0;
-  const len = port.hw * 2 - 0.36, ox = port.out.x, oz = port.out.z;
-  const strip = new BoxGeometry(ox ? 0.13 : len, 0.05, oz ? 0.13 : len).toNonIndexed();
-  const studs = [-1, 1].map(s => new CylinderGeometry(0.12, 0.12, 0.05, 16).toNonIndexed().translate(oz ? s * len / 2 : 0, 0, ox ? s * len / 2 : 0));
-  const g = mergeGeometries([strip, ...studs]);
-  g.translate(port.mid.x - ox * 0.16, port.mid.y + 0.008, port.mid.z - oz * 0.16);
-  const mesh = new Mesh(g, material);
-  mesh.receiveShadow = true;
-  return { port, mesh, material };
 }
 
 export const ring = (r: number, t: number) => { const s = new Shape(); s.absarc(0, 0, r, 0, Math.PI * 2, false); if (r > t) { const h = new Path(); h.absarc(0, 0, r - t, 0, Math.PI * 2, true); s.holes.push(h); } return new ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2); };

@@ -1,17 +1,16 @@
 import {
   NeutralToneMapping, AdditiveBlending, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, GreaterDepth, Group, HemisphereLight,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, PlaneGeometry, Points, Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, PlaneGeometry, PMREMGenerator, BackSide, SphereGeometry, Points, Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { clamp, dirOf, type Body, type Link, type Port, type World } from '../logic/world';
+import { clamp, dirOf, type Body, type Port, type World } from '../logic/world';
 import { DEG } from '../logic/view';
-import { applyHour, makeBackdrop, skyUniforms } from './backdrop';
-import { buildBody, buildPort, ring, type BodyView, type PortView } from './builder';
+import { applyHour, makeBackdrop, Sky, skyUniforms } from './backdrop';
+import { Post } from './post';
+import { buildBody, ring, type BodyView } from './builder';
 import { material, makeKit } from './materials';
 import { hourAt } from './palette';
 import { Walker } from './walker';
 
-interface Joint { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; a: Port; b: Port; open: number }
-interface Ripple { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; age: number; body: Body; p: Vector3 }
 
 export class Stage {
   readonly renderer: WebGLRenderer;
@@ -23,34 +22,36 @@ export class Stage {
   /** 0..1. Lowers and shrinks the scene to leave room for the title. */
   drop = 0;
   private half = 0;
-  private extent: Vector3[] = [];
+  private readonly lead = new Vector3();
+  private readonly sky = new Sky();
+  private readonly post = new Post();
+  private readonly dome = makeDome();
   private readonly sun = new DirectionalLight();
   private readonly hemi = new HemisphereLight();
   private readonly kit = makeKit();
   private level = new Group();
   private bodies: BodyView[] = [];
-  private ports: PortView[] = [];
-  private joints: Joint[] = [];
-  private ripples: Ripple[] = [];
   private pads: { mesh: Mesh<BufferGeometry, MeshStandardMaterial>; sink: number }[] = [];
   private portal!: Mesh<BufferGeometry, ShaderMaterial>;
   private motes!: Points<BufferGeometry, ShaderMaterial>;
   private birds: Mesh[] = [];
   private center = new Vector3();
-  private reach = 12;
+  private reach = 12; private tall = 8;
   private ratio = Math.min(devicePixelRatio, 2);
+  /** 1 is full. Falls only if the machine cannot keep up. */
+  private quality = 1;
   private slow = 0; private frames = 0;
   private world!: World;
   private readonly ray = new Raycaster();
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = NeutralToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.035; this.sun.shadow.radius = 3;
     this.scene.add(makeBackdrop(), this.sun, this.sun.target, this.hemi, this.walker.body, this.walker.caster);
     this.walker.body.traverse(o => { o.renderOrder = 3; });
@@ -85,8 +86,7 @@ vA = (.25 + .75 * pow(.5 + .5 * sin(uTime * (.6 + seed) + seed * 50.), 2.)) * sm
   load(world: World, index: number, count: number) {
     this.scene.remove(this.level);
     this.level.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); });
-    for (const p of this.ports) p.material.dispose();
-    this.world = world; this.level = new Group(); this.joints = []; this.ripples = []; this.pads = [];
+    this.world = world; this.level = new Group(); this.pads = [];
     this.scene.add(this.level);
 
     const hour = hourAt(count > 1 ? index / (count - 1) : 0);
@@ -94,14 +94,14 @@ vA = (.25 + .75 * pow(.5 + .5 * sin(uTime * (.6 + seed) + seed * 50.), 2.)) * sm
     const dir = new Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     applyHour(hour, dir);
     this.sun.color.copy(hour.sun); this.sun.intensity = hour.sunPower;
-    this.hemi.color.copy(hour.sky); this.hemi.groundColor.copy(hour.bounce); this.hemi.intensity = hour.fill;
+    this.hemi.color.copy(hour.sky); this.hemi.groundColor.copy(hour.bounce); this.hemi.intensity = hour.fill * 0.5;
     this.kit.stone.color.copy(hour.stone); this.kit.roof.color.copy(hour.roof);
-    this.kit.lamp.emissiveIntensity = 1 + hour.night * 2.4;
-    this.kit.dark.emissive.set('#ffb45a'); this.kit.dark.emissiveIntensity = hour.night * 0.5;
+    this.light(hour.fill);
+    this.kit.lamp.emissiveIntensity = 2.5 + hour.night * 4;
+    this.kit.dark.emissive.set('#ffb45a'); this.kit.dark.emissiveIntensity = hour.night * 1.5;
     this.motes.material.uniforms.uColor.value.copy(hour.sun);
 
     this.bodies = world.bodies.map(b => { const v = buildBody(world, b, this.kit); this.level.add(v.group); return v; });
-    this.ports = world.ports.map(p => { const v = buildPort(p, this.kit.brass); this.bodies[p.body.index].group.add(v.mesh); return v; });
     for (const p of world.pads) {
       const m = new Mesh(ring(0.62, 0.62), material('plain', { color: '#d8a544', roughness: 0.3, metalness: 0.5, emissive: new Color('#ff9f2e'), emissiveIntensity: 0.25 }));
       const r = new Mesh(ring(0.84, 0.12), this.kit.brass);
@@ -111,46 +111,55 @@ vA = (.25 + .75 * pow(.5 + .5 * sin(uTime * (.6 + seed) + seed * 50.), 2.)) * sm
       this.pads.push({ mesh: m, sink: 0 });
     }
     const face = dirOf[world.def.goal.face];
-    this.portal = new Mesh(new PlaneGeometry(1.04, 1.98).translate(0, 0.99, 0), new ShaderMaterial({
+    this.portal = new Mesh(new PlaneGeometry(1, 1.95).translate(0, 0.99, 0), new ShaderMaterial({
       transparent: true, side: DoubleSide, depthWrite: false, toneMapped: false, uniforms: { uTime: skyUniforms.uTime, uOpen: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec2 vUv; uniform float uTime, uOpen; void main(){ vec2 p = vec2((vUv.x - .5) * 1.04, vUv.y * 1.98); float r = p.y > 1.46 ? length(vec2(p.x, p.y - 1.46)) : abs(p.x); if (r > .52) discard;
-float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., .82, .45), vec3(1., .98, .9), smoothstep(.5, 0., r) + uOpen); gl_FragColor = vec4(c, .55 + .2 * w * smoothstep(.52, 0., r) + .25 * smoothstep(.5, 0., r) + uOpen); }`,
+      fragmentShader: `varying vec2 vUv; uniform float uTime, uOpen; void main(){ vec2 p = vec2((vUv.x - .5), vUv.y * 1.95 + .015); float r = p.y > 1.46 ? length(vec2(p.x, p.y - 1.46)) : abs(p.x); if (r > .49) discard;
+float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., .82, .45), vec3(1., .98, .9), smoothstep(.5, 0., r) + uOpen); gl_FragColor = vec4(c * c * (1.5 + w * .5), .6 + .2 * w * smoothstep(.52, 0., r) + .25 * smoothstep(.5, 0., r) + uOpen); }`,
     }));
     this.portal.position.copy(world.goal.p); this.portal.rotation.y = Math.atan2(face[0], face[1]);
     this.bodies[world.goal.body.index].group.add(this.portal);
 
-    // Frame the walkable stone, with raised parts where they will finally be.
-    const lo = new Vector3(1e9, 1e9, 1e9), hi = lo.clone().negate(), v = new Vector3();
+    // Frame the walkable stone, with turned and raised parts where they will finally be.
+    const lo = new Vector3(1e9, 1e9, 1e9), hi = lo.clone().negate(), all: Vector3[] = [];
     let low = 1e9;
-    this.extent = []; this.half = 0;
-    for (const s of world.surfaces) for (const [x, z] of [[s.x0, s.z0], [s.x1, s.z1]]) {
-      v.set(x, s.y0, z);
-      const l = s.body.def.lift; if (l) v.add(new Vector3(...l.by));
-      lo.min(v); hi.max(v); low = Math.min(low, v.y);
-      this.extent.push(v.clone(), v.clone().setY(v.y + 2.4));
+    for (const x of world.bodies) { x.lift = x.def.lift ? 1 : 0; x.update(0); }
+    for (const f of world.surfaces) for (const [x, z] of [[f.x0, f.z0], [f.x1, f.z1], [f.x0, f.z1], [f.x1, f.z0]]) {
+      const v = f.body.toWorld(new Vector3(x, f.y0, z));
+      lo.min(v); hi.max(v); low = Math.min(low, v.y); all.push(v, v.clone().setY(v.y + 2.6));
     }
-    for (const b of world.bodies) for (const d of b.def.deco ?? []) {
-      v.set(d.x, d.y + d.w, d.z); const l = b.def.lift; if (l) v.add(new Vector3(...l.by));
-      this.extent.push(v.clone());
-    }
+    for (const x of world.bodies) { x.lift = 0; x.update(0); }
     this.center.addVectors(lo, hi).multiplyScalar(0.5);
-    this.reach = 0;
-    for (const s of world.surfaces) for (const [x, z] of [[s.x0, s.z0], [s.x1, s.z1], [s.x0, s.z1], [s.x1, s.z0]])
-      this.reach = Math.max(this.reach, Math.hypot(x - this.center.x, z - this.center.z));
-    this.reach = Math.max(8.5, this.reach + 1.6);
-    skyUniforms.uFade.value.set(low - 3, low - 13);
+    // One frame that holds the level from every side, so that the picture never breathes in and out while it turns.
+    this.reach = 0; this.tall = 0;
+    for (const v of all) {
+      const d = Math.hypot(v.x - this.center.x, v.z - this.center.z);
+      this.reach = Math.max(this.reach, d);
+      this.tall = Math.max(this.tall, Math.abs(v.y - this.center.y) * 0.85 + d * 0.5);
+    }
+    this.reach = Math.max(8.5, this.reach + 1.6); this.lead.copy(world.worldPosition(tmp));
+    skyUniforms.uFade.value.set(low - 2.5, low - 12);
     const R = this.reach + 6, sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1; sc.far = 110; sc.updateProjectionMatrix();
     this.sun.position.copy(this.center).addScaledVector(dir, 55); this.sun.target.position.copy(this.center);
-    this.target.copy(this.center);
+    this.target.copy(this.center); this.sky.reset();
     this.walker.body.scale.setScalar(1);
   }
 
   resize() {
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(innerWidth, innerHeight, false);
-    this.renderer.getDrawingBufferSize(skyUniforms.uRes.value);
+    const b = this.renderer.getDrawingBufferSize(skyUniforms.uRes.value);
+    this.sky.resize(b.x, b.y, this.quality); this.post.resize(b.x, b.y);
+  }
+
+  /** Light from the whole sky, so that brass and tiles have something to reflect. */
+  private light(fill: number) {
+    const g = new PMREMGenerator(this.renderer);
+    this.scene.environment?.dispose();
+    this.scene.environment = g.fromScene(this.dome, 0.03).texture;
+    this.scene.environmentIntensity = 0.3 + fill * 0.16;
+    g.dispose();
   }
 
   /** World units from the middle to the top of the screen. */
@@ -158,18 +167,12 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
 
   aim(dt: number) {
     const w = this.world, v = w.view;
-    // Frame the level as it looks from here. Panning and zoom do not change what lines up.
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const p of this.extent) { const x = p.dot(v.right), y = p.dot(v.up); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const a = innerWidth / innerHeight, c = this.camera;
-    const fit = Math.max((y1 - y0) / 2 * 1.2 + 0.6, ((x1 - x0) / 2 + 1.6) / a, this.reach * 0.5);
-    const k = this.half ? 1 - Math.exp(-dt * 2) : 1;
-    this.half += (fit - this.half) * k;
-    const me = w.worldPosition(tmp), f = clamp((this.zoom - 1) * 1.2, 0.12, 0.9);
-    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - this.half * (0.07 - this.drop * 0.5);
-    const px = mx + (me.dot(v.right) - mx) * f, py = my + (me.dot(v.up) - my) * f;
-    const want = tmp3.set(0, 0, 0).addScaledVector(v.right, px).addScaledVector(v.up, py).addScaledVector(v.c, this.center.dot(v.c));
-    if (k === 1) this.target.copy(want); else this.target.lerp(want, 1 - Math.exp(-dt * 2.6));
+    this.half = Math.max(this.tall * 1.12, this.reach * 0.96 / a);
+    // The view turns about a fixed point. The frame leans toward the walker only as far as the player zooms in.
+    this.lead.lerp(w.worldPosition(tmp), 1 - Math.exp(-dt * 3));
+    const f = clamp((this.zoom - 1) * 1.2, 0, 0.95);
+    this.target.lerpVectors(this.center, this.lead, f).addScaledVector(v.up, -this.half * (0.05 - this.drop * 0.45));
     const h = this.halfHeight * (1 + this.drop * 0.3);
     c.top = h; c.bottom = -h; c.right = h * a; c.left = -h * a; c.near = 1; c.far = 260;
     c.position.copy(this.target).addScaledVector(v.c, 120);
@@ -184,37 +187,9 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
     const depth = real.dot(w.view.c);
     const near = (p: Port) => { pull = Math.max(pull, p.worldMid.dot(w.view.c) - depth + 0.8); };
     if (place.kind === 'gap') { near(place.from); near(place.to); }
-    else for (const p of w.ports) if (p.body === place.surface.body && p.worldMid.distanceTo(real) < 1.6)
+    else for (const p of w.ports) if (p.body === place.surface.body && Math.abs(p.worldMid.y - real.y) < 1 && Math.abs((p.worldMid.x - real.x) * p.worldOut.x + (p.worldMid.z - real.z) * p.worldOut.z) < 1.3 && p.worldMid.distanceTo(real) < p.hw + 1.4)
       for (const q of w.linksOf(p)) if (q.worldMid.dot(w.view.c) > p.worldMid.dot(w.view.c)) near(q);
     return tmp2.copy(real).addScaledVector(w.view.c, pull);
-  }
-
-  private updateJoints(dt: number, links: Link[]) {
-    for (const l of links) if (!this.joints.some(j => j.a === l.a && j.b === l.b)) {
-      const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(12), 3));
-      g.setIndex([0, 1, 2, 2, 1, 3]);
-      const m = new Mesh(g, new MeshBasicMaterial({ color: '#ffd587', side: DoubleSide, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
-      m.frustumCulled = false; m.renderOrder = 1;
-      this.level.add(m); this.joints.push({ mesh: m, a: l.a, b: l.b, open: 0 });
-    }
-    this.joints = this.joints.filter(j => {
-      const on = links.some(l => l.a === j.a && l.b === j.b);
-      j.open = clamp(j.open + (on ? dt * 3 : -dt * 5), 0, 1);
-      if (!on && j.open === 0) { this.level.remove(j.mesh); j.mesh.geometry.dispose(); j.mesh.material.dispose(); return false; }
-      // The strip runs from one visible edge to the other, so it has the shape of the offset.
-      const pos = j.mesh.geometry.getAttribute('position') as BufferAttribute;
-      const corner = (i: number, p: Port, s: number) => pos.setXYZ(i, p.worldMid.x - p.worldOut.z * s * p.hw, p.worldMid.y + 0.012, p.worldMid.z + p.worldOut.x * s * p.hw);
-      corner(0, j.a, 1); corner(1, j.a, -1); corner(2, j.b, -1); corner(3, j.b, 1);
-      pos.needsUpdate = true;
-      j.mesh.material.opacity = j.open * j.open * (3 - 2 * j.open);
-      return true;
-    });
-  }
-
-  ripple(body: Body, local: Vector3, ok: boolean) {
-    const m = new Mesh(ring(0.42, 0.07), new MeshBasicMaterial({ color: ok ? '#ffc860' : '#7b86ad', transparent: true, depthWrite: false }));
-    m.position.copy(local).y += 0.03;
-    this.bodies[body.index].group.add(m); this.ripples.push({ mesh: m, age: 0, body, p: local });
   }
 
   /** The body under a screen position, and where it was hit. */
@@ -232,6 +207,8 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
   }
 
   draw(dt: number, speed: number, dir: Vector3 | null, open: number): boolean {
+    // Change of size clears the canvas, so it must come before the picture is drawn, never after.
+    this.pace(dt);
     const w = this.world, t = (skyUniforms.uTime.value += dt);
     w.bodies.forEach((b, i) => {
       const g = this.bodies[i].group, c = Math.cos(b.angle), s = Math.sin(b.angle), p = b.pivot;
@@ -241,23 +218,9 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
         k.mesh.position.copy(b.shardDir).multiplyScalar(k.by * b.scatter);
       }
     });
-    for (const v of this.ports) {
-      let near = 0;
-      for (const q of w.ports) if (q !== v.port && q.surface !== v.port.surface) near = Math.max(near, w.nearness(v.port, q));
-      if (w.links.some(l => l.a === v.port || l.b === v.port)) near = 1;
-      v.port.glow += (near - v.port.glow) * (1 - Math.exp(-dt * 6));
-      v.material.emissiveIntensity = v.port.glow * v.port.glow * 1.5;
-      v.mesh.visible = !v.port.body.shardDir || w.solid(v.port.body);
-    }
     w.pads.forEach((p, i) => {
       const v = this.pads[i]; v.sink += ((p.down ? 1 : 0) - v.sink) * (1 - Math.exp(-dt * 4));
       v.mesh.position.y = p.p.y + 0.05 - v.sink * 0.06; v.mesh.material.emissiveIntensity = 0.25 + v.sink * 1.3;
-    });
-    this.updateJoints(dt, w.links);
-    this.ripples = this.ripples.filter(r => {
-      r.age += dt * 1.7; r.mesh.scale.setScalar(0.5 + r.age * 0.9); r.mesh.material.opacity = Math.max(0, 1 - r.age);
-      if (r.age < 1) return true;
-      r.mesh.removeFromParent(); r.mesh.geometry.dispose(); return false;
     });
     this.portal.material.uniforms.uOpen.value = open;
     this.birds.forEach((b, i) => {
@@ -272,8 +235,8 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
     const foot = this.walker.update(dt, this.shownPosition(real), real, speed, dir);
     this.walker.body.scale.setScalar(Math.max(0.001, 1 - open * 1.02));
     this.walker.caster.visible = open < 0.5;
-    this.renderer.render(this.scene, this.camera);
-    this.pace(dt);
+    this.sky.render(this.renderer);
+    this.post.render(this.renderer, this.scene, this.camera, this.target);
     return foot;
   }
 
@@ -281,8 +244,18 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
   private pace(dt: number) {
     this.frames++; if (dt > 0.026) this.slow++;
     if (this.frames < 90) return;
-    if (this.slow > 55 && this.ratio > 0.75) { this.ratio = Math.max(0.75, this.ratio - 0.35); this.resize(); }
+    if (this.slow > 55 && this.quality > 0.4) { this.quality -= 0.2; this.ratio = Math.max(0.75, this.ratio * 0.84); this.resize(); }
     this.frames = this.slow = 0;
   }
+}
+function makeDome(): Scene {
+  const s = new Scene(), { uTop, uHorizon, uShade, uSunC, uSun } = skyUniforms;
+  s.add(new Mesh(new SphereGeometry(10, 32, 24), new ShaderMaterial({
+    side: BackSide, toneMapped: false, uniforms: { uTop, uHorizon, uShade, uSunC, uSun },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 vDir; uniform vec3 uTop, uHorizon, uShade, uSunC, uSun; void main(){ vec3 r = normalize(vDir);
+vec3 c = r.y > 0. ? mix(uHorizon, uTop, 1. - exp(-r.y * 3.)) : mix(uHorizon, mix(uShade, uHorizon, .4), 1. - exp(r.y * 4.)); gl_FragColor = vec4(c * 1.15 + uSunC * pow(max(dot(r, uSun), 0.), 40.) * 3., 1.); }`,
+  })));
+  return s;
 }
 const tmp = new Vector3(), tmp2 = new Vector3(), tmp3 = new Vector3();

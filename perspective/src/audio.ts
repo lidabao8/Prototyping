@@ -52,8 +52,6 @@ export class Sound {
       this.next += 1.1;
     }
   }
-  link(depth: number) { this.bell(this.deg(7 + Math.min(4, Math.floor(depth / 3))), 0.13); this.bell(this.deg(9), 0.08, 0.09); }
-  unlink() { this.bell(this.deg(3), 0.035); }
   foot() { const c = this.ctx; if (c) this.note(38 + Math.random() * 5, c.currentTime, 0.09, 0.1, 'triangle', 0.003, 0.08); }
   pad() { [0, 2, 4, 7].forEach((d, i) => this.bell(this.deg(d), 0.11, i * 0.13)); }
   goal() { [5, 7, 9, 10, 12, 14].forEach((d, i) => this.bell(this.deg(d), 0.12, i * 0.16)); }

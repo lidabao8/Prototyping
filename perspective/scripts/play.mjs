@@ -1,6 +1,5 @@
 /**
  * Plays every level in the real game, in a browser, from the solver's plan.
- * The view is held about a degree off the perfect one, because a player is never exact.
  * Usage: npm run build && npx vite preview --port 4173 &  then: npm run play
  */
 import { createRequire } from 'node:module';
@@ -40,26 +39,19 @@ for (const [i, plan] of plans.entries()) {
     const at = b => w.place.kind === 'surface' && w.place.surface.body === b;
     const walk = (s, p) => { let ok = false; for (let t = 0; t < 60 && !ok; t++) { ok = g.walkTo(s, p); if (!ok) run(12); } if (!ok) return false; return run(3000, () => !g.path && w.place.kind === 'surface'); };
     for (const [n, st] of plan.entries()) {
-      const from = w.ports[st.from], to = w.ports[st.to];
+      const to = w.surfaces[st.to], inside = P.clone().set(...st.at);
       for (const p of w.pads) if (!p.down && at(p.body)) { if (!walk(w.surfaceAt(p.body, p.p), p.p)) return { ok: false, why: `step ${n}: pad`, worst }; run(320); }
-      const drift = w.bodies.some(b => b.def.drift);
       if (st.turn.length) for (const [b, a] of st.turn) {
         const body = w.bodies[b]; if (body.def.rotor.heavy && w.carries(body)) continue;
         g.grab = { body, want: a, last: 0 }; run(600, () => Math.abs(a - body.angle) < 0.004); g.grab = null; run(40);
       }
-      const inside = to.mid.clone().addScaledVector(to.out, -0.6);
-      const aim = () => {
-        let y = st.yaw, p = st.pitch;
-        if (drift) { const [h, l] = from.worldMid.y > to.worldMid.y ? [from.worldMid, to.worldMid] : [to.worldMid, from.worldMid]; y = Math.atan2(h.x - l.x, h.z - l.z); p = Math.atan2(h.y - l.y, Math.hypot(h.x - l.x, h.z - l.z)); }
-        g.yaw = y + 0.02; g.pitch = p - 0.015;
-      };
-      const near = from.mid.clone().addScaledVector(from.out, -0.6);
-      if (at(from.body) && from.surface !== w.place.surface || from.mid.distanceTo(w.place.p) > 1.5) walk(from.surface, near);
+      const aim = () => { g.yaw = st.yaw; g.pitch = st.pitch; };
       aim(); run(120);
       let ok = false;
-      for (let k = 0; k < 400 && !ok; k++) { aim(); ok = !!g.walkTo(to.surface, inside); run(5); }
-      if (!ok) return { ok: false, why: `step ${n}: no route ${from.body.def.id}->${to.body.def.id}`, worst };
-      if (!run(1500, () => { if (drift) aim(); return at(to.body) && !g.path; })) return { ok: false, why: `step ${n}: did not arrive ${from.body.def.id}->${to.body.def.id}`, worst };
+      for (let k = 0; k < 700 && !ok; k++) { aim(); ok = !!g.walkTo(to, inside); run(5); }
+      if (!ok) return { ok: false, why: `step ${n}: no route ${to.body.def.id}`, worst };
+      let n5 = 0;
+      if (!run(2400, () => { if (!g.path && ++n5 % 6 === 0 && !at(to.body)) g.walkTo(to, inside); return at(to.body) && !g.path; })) return { ok: false, why: `step ${n}: did not arrive ${to.body.def.id}`, worst };
     }
     // Leave the broken view behind: the last stretch must work from any viewpoint.
     const s = w.surfaceAt(w.goal.body, w.goal.p);

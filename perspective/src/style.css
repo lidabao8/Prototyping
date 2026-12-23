@@ -23,7 +23,10 @@ h1, h2, #name { font-family: Marcellus, 'Optima', serif; font-weight: 400; }
 #hint.show { opacity: 1; }
 #bar { position: fixed; left: 50%; bottom: 0; translate: -50% 0; display: flex; gap: 4px; }
 #bar button { white-space: nowrap; }
-body[data-screen=title] :is(#name, #hint, #bar), body[data-screen=play] #title { display: none; }
+#stick { display: none; position: fixed; left: 18px; bottom: 64px; width: 124px; height: 124px; border-radius: 50%; background: rgb(20 36 90 / .45); touch-action: none; place-items: center; }
+#stick i { width: 54px; height: 54px; border-radius: 50%; background: var(--white); }
+@media (pointer: coarse) { #stick { display: grid; } #hint { bottom: 200px !important; } }
+body[data-screen=title] :is(#name, #hint, #bar, #stick), body[data-screen=play] #title { display: none; }
 
 #levels, #finale { position: fixed; inset: 0; z-index: 5; background: var(--deep); color: var(--white); overflow-y: auto; padding: clamp(20px, 4vw, 48px) max(20px, calc(50vw - 540px)); }
 .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 26px; }

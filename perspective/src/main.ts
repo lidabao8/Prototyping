@@ -26,11 +26,11 @@ class Game {
   private path: Waypoint[] | null = null; private stuck = 0;
   private keys = new Set<string>();
   private pointers = new Map<number, { x: number; y: number }>();
+  private readonly stick = { x: 0, y: 0 };
   private travel = 0; private pinch = 0;
   private grab: { body: Body; want: number; last: number } | null = null;
   private last = 0; private speed = 0; private heading = new Vector3(0, 0, 1);
   private leaving = 0; private open = 0;
-  private linked = new Set<string>();
   title = true;
 
   constructor() {
@@ -46,7 +46,7 @@ class Game {
     this.title = !asked;
     this.load(n);
     if (this.title) this.ui.showTitle(); else this.ui.playing(this.world.def);
-    this.listen();
+    this.listen(); this.listenStick();
     requestAnimationFrame(t => { this.last = t; this.frame(t); });
   }
 
@@ -57,8 +57,8 @@ class Game {
     this.sound.mood(i);
     const v = this.world.def.view;
     this.yaw = v.yaw * DEG; this.pitch = v.pitch * DEG; this.zoom = 1;
-    this.fly = calm || this.title ? 0 : 1; this.flyFrom = { yaw: 1.1, pitch: 0.42, zoom: 0.62 };
-    this.path = null; this.grab = null; this.leaving = this.open = 0; this.linked.clear();
+    this.fly = calm || this.title ? 0 : 1; this.flyFrom = { yaw: 0.4, pitch: 0.12, zoom: 0.88 };
+    this.path = null; this.grab = null; this.leaving = this.open = 0;
     this.stage.zoom = this.zoom;
   }
   /** Change level behind cloud. */
@@ -103,7 +103,6 @@ class Game {
       if (!this.pointers.delete(e.pointerId)) return;
       canvas.style.cursor = 'default';
       if (this.pointers.size === 0) {
-        if (this.travel < 5 && e.type === 'pointerup' && !this.title) this.tap(e.clientX, e.clientY);
         this.grab = null;
       }
       this.travel = this.pointers.size ? 99 : 0;
@@ -119,6 +118,21 @@ class Game {
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
   }
+  /** Touch screens have no keys, so they get a stick. */
+  private listenStick() {
+    const pad = document.querySelector<HTMLElement>('#stick')!, knob = pad.firstElementChild as HTMLElement;
+    const move = (e: PointerEvent) => {
+      const b = pad.getBoundingClientRect(), R = b.width / 2;
+      let x = (e.clientX - b.left - R) / R, y = (e.clientY - b.top - R) / R; const m = Math.hypot(x, y);
+      if (m > 1) { x /= m; y /= m; }
+      knob.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`;
+      this.stick.x = m > 0.25 ? x : 0; this.stick.y = m > 0.25 ? -y : 0;
+    };
+    const stop = () => { this.stick.x = this.stick.y = 0; knob.style.transform = ''; };
+    pad.addEventListener('pointerdown', e => { this.sound.wake(); pad.setPointerCapture(e.pointerId); move(e); });
+    pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) move(e); });
+    pad.addEventListener('pointerup', stop); pad.addEventListener('pointercancel', stop);
+  }
   private spread() { const [a, b] = [...this.pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
   private bearing(b: Body, x: number, y: number) {
     const h = b.pivot.y + b.offset.y, p = this.stage.onPlane(x, y, h);
@@ -128,20 +142,12 @@ class Game {
     if (this.fly > 0) { this.yaw = this.world.view.yaw; this.pitch = this.world.view.pitch; this.zoom = this.stage.zoom; this.fly = 0; }
     this.yaw += dy; this.pitch = clamp(this.pitch + dp, PITCH_MIN, PITCH_MAX);
   }
-  tap(x: number, y: number) {
-    if (this.leaving) return;
-    const hit = this.stage.pick(x, y);
-    if (!hit) return;
-    const l = hit.body.toLocal(hit.point), s = this.world.surfaceAt(hit.body, l, 0.6);
-    if (s) this.walkTo(s, l);
-  }
+  /** Follows a route by itself. Players walk with the keys or the stick; scripts/play.mjs uses this to test levels. */
   walkTo(s: Surface, l: Vector3) {
     const p = l.clone(), m = 0.3;
     p.x = clamp(p.x, s.x0 + m, s.x1 - m); p.z = clamp(p.z, s.z0 + m, s.z1 - m);
     p.y = s.y0 + s.sx * (p.x - s.x0) + s.sz * (p.z - s.z0);
     this.path = this.world.route(s, p); this.stuck = 0;
-    this.stage.ripple(s.body, p, !!this.path);
-    if (!this.path) this.sound.no();
     return !!this.path;
   }
 
@@ -162,10 +168,10 @@ class Game {
       if (k.has('ArrowUp')) this.orbit(0, turn * 0.7); if (k.has('ArrowDown')) this.orbit(0, -turn * 0.7);
     } else if (!this.pointers.size && !calm) this.yaw = w.def.view.yaw * DEG + Math.sin(now() * 0.16) * -0.85 - 0.75;
     this.fly = Math.max(0, this.fly - dt / 3.4);
-    const f = this.fly ** 3 * (this.fly * (this.fly * 6 - 15) + 10), ease = 1 - Math.exp(-dt * 11);
+    const f = this.fly ** 3 * (this.fly * (this.fly * 6 - 15) + 10), ease = 1 - Math.exp(-dt * 24);
     const rise = this.leaving > 0 ? Math.min(1, this.leaving / 2.6) ** 2 : 0;
-    const ty = this.yaw + this.flyFrom.yaw * f, tp = Math.min(1.35, this.pitch + this.flyFrom.pitch * f + rise * 0.3);
-    const tz = this.zoom * (1 + (this.flyFrom.zoom - 1) * f) * (1 - rise * 0.25);
+    const ty = this.yaw + this.flyFrom.yaw * f, tp = Math.min(1.35, this.pitch + this.flyFrom.pitch * f + rise * 0.12);
+    const tz = this.zoom * (1 + (this.flyFrom.zoom - 1) * f) * (1 - rise * 0.12);
     if (this.fly > 0) { w.view.set(ty, tp); this.stage.zoom = tz; }
     else { w.view.set(w.view.yaw + (ty - w.view.yaw) * ease, w.view.pitch + (tp - w.view.pitch) * ease); this.stage.zoom += (tz - this.stage.zoom) * ease; }
 
@@ -181,7 +187,6 @@ class Game {
     w.advance(dt);
     if (w.pads.filter(p => p.down).length > down) this.sound.pad();
     this.sound.grind(Math.max(0, ...w.bodies.map(b => Math.abs(b.spin))));
-    this.bells();
 
     const dir = this.steer(), moved = dir ? this.move(dir, dt) : 0;
     w.settle(dt, !dir);
@@ -190,6 +195,8 @@ class Game {
 
     if (!this.leaving && !this.title && w.atGoal()) { this.leaving = 0.001; this.path = null; this.sound.goal(); this.ui.done(this.index); }
     if (this.leaving) {
+      // Drawn gently into the gate, from wherever the walker came near it.
+      if (w.place.kind === 'surface' && w.place.surface.body === w.goal.body) w.place.p.lerp(w.goal.p, 1 - Math.exp(-dt * 4));
       this.leaving += dt; this.open = clamp(this.leaving / 1.1, 0, 1);
       if (this.leaving > 2.3 && this.leaving < 90) { this.leaving = 100; if (this.index + 1 < LEVELS.length) this.go(this.index + 1); else this.ui.finale(); }
     }
@@ -200,22 +207,11 @@ class Game {
     this.sound.tick();
   }
 
-  /** Bells when an unseen gap closes or opens. */
-  private bells() {
-    const w = this.world, now = new Set<string>();
-    for (const l of w.links) if (!l.real || l.a.body.shardDir || l.b.body.shardDir || l.a.body.def.rotor || l.b.body.def.rotor) {
-      const id = `${l.a.id}-${l.b.id}`; now.add(id);
-      if (!this.linked.has(id) && !this.title && w.time > 0.3) this.sound.link(l.a.worldMid.distanceTo(l.b.worldMid));
-    }
-    for (const id of this.linked) if (!now.has(id)) this.sound.unlink();
-    this.linked = now;
-  }
-
   /** Horizontal walking direction in the world, from keys or from the route. */
   private steer(): Vector3 | null {
     const w = this.world, k = this.keys, v = w.view;
     if (this.leaving || this.title) return null;
-    const x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+    const x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.stick.x, y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) + this.stick.y;
     if (x || y) {
       this.path = null;
       // Equal steps on the screen: "up" covers more ground when the view is shallow.

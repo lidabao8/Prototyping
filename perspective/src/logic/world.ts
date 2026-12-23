@@ -8,6 +8,8 @@ export const EPS_OFF = 0.62;
 /** Edges must face each other to within this (dot product of outward directions). */
 const FACING = -0.95;
 export const RADIUS = 0.24;
+/** Two edges must share at least this width, as seen, for the walker to fit through. */
+const MIN_SHARED = 0.62;
 export const SHARD_CONE = 5 * DEG;
 const STEP_UP = 0.35;
 
@@ -27,8 +29,8 @@ export class Body {
   readonly shardDir: Vector3 | null;
 
   constructor(readonly def: BodyDef, readonly index: number) {
-    this.pivot = new Vector3(...(def.rotor?.pivot ?? [0, 0, 0]));
-    this.angle = (def.rotor?.angle ?? 0) * DEG;
+    this.pivot = new Vector3(...((def.rotor ?? def.turn)?.pivot ?? [0, 0, 0]));
+    this.angle = ((def.rotor ?? def.turn)?.angle ?? 0) * DEG;
     this.scatter = def.shards ? 1 : 0;
     this.shardDir = def.shards ? new View(def.shards.yaw * DEG, def.shards.pitch * DEG).c.clone() : null;
     this.update(0);
@@ -75,12 +77,11 @@ export const heightAt = (s: Surface, x: number, z: number) => s.y0 + s.sx * (x -
 const within = (s: Surface, x: number, z: number, m = 0) =>
   x >= s.x0 - m && x <= s.x1 + m && z >= s.z0 - m && z <= s.z1 + m;
 
+/** An open edge of a platform. Every such edge can connect; there is nothing to mark by hand. */
 export interface Port {
   id: number; body: Body; surface: Surface;
   mid: Vector3; out: Vector3; hw: number;
   worldMid: Vector3; worldOut: Vector3;
-  /** 0..1, how near this edge is to a crossing. For display and sound only. */
-  glow: number;
 }
 export interface Link { a: Port; b: Port; real: boolean; distance: number }
 interface Box { body: Body; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
@@ -154,15 +155,34 @@ export class World {
       const h = t.w / 2, extra = t.roof === 'spire' ? t.w * 1.2 : t.roof === 'flat' ? 0 : t.w * 0.6;
       this.boxes.push({ body, x0: t.x - h, x1: t.x + h, z0: t.z - h, z1: t.z + h, y0: t.y - (t.depth ?? 30), y1: t.y + extra });
     }
-    for (const p of d.ports ?? []) {
-      const [ox, oz] = dirOf[p.out], mid = new Vector3(...p.at);
-      const surface = this.surfaceAt(body, new Vector3(mid.x - ox * 0.01, mid.y, mid.z - oz * 0.01));
-      if (!surface) throw new Error(`${this.def.name}: port ${d.id} ${p.at} is not on an edge`);
-      const edge = ox ? (ox > 0 ? surface.x1 : surface.x0) - mid.x : (oz > 0 ? surface.z1 : surface.z0) - mid.z;
-      if (Math.abs(edge) > 1e-6) throw new Error(`${this.def.name}: port ${d.id} ${p.at} is ${edge} from the edge`);
-      this.ports.push({
-        id: this.ports.length, body, surface, mid, out: new Vector3(ox, 0, oz), hw: (p.w ?? 2) / 2,
-        worldMid: new Vector3(), worldOut: new Vector3(), glow: 0,
+    for (const s of this.surfaces) if (s.body === body) this.addEdges(s);
+  }
+
+  /** Finds the parts of each side of a platform that have neither more stone nor a wall beside them. */
+  private addEdges(s: Surface) {
+    const sides: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const [ox, oz] of sides) {
+      // The sides of a stair have a kerb. Its ends are open.
+      if ((s.sx && oz) || (s.sz && ox)) continue;
+      const at = ox ? (ox > 0 ? s.x1 : s.x0) : oz > 0 ? s.z1 : s.z0;
+      let free: [number, number][] = [ox ? [s.z0, s.z1] : [s.x0, s.x1]];
+      const y = heightAt(s, ox ? at : s.x0, oz ? at : s.z0);
+      const cut = (o: { x0: number; x1: number; z0: number; z1: number }) => {
+        const near = ox ? (ox > 0 ? o.x0 - at : at - o.x1) : oz > 0 ? o.z0 - at : at - o.z1;
+        const far = ox ? (ox > 0 ? o.x1 - at : at - o.x0) : oz > 0 ? o.z1 - at : at - o.z0;
+        if (near > 0.3 || far < 0.05) return;
+        const [lo, hi] = ox ? [o.z0, o.z1] : [o.x0, o.x1];
+        free = free.flatMap(([a, b]) => [[a, Math.min(b, lo)], [Math.max(a, hi), b]] as [number, number][]).filter(([a, b]) => b - a > 1e-6);
+      };
+      for (const o of this.surfaces) if (o !== s && o.body === s.body) {
+        const px = clamp(ox ? at : (s.x0 + s.x1) / 2, o.x0, o.x1), pz = clamp(oz ? at : (s.z0 + s.z1) / 2, o.z0, o.z1);
+        if (Math.abs(heightAt(o, px, pz) - y) < STEP_UP) cut(o);
+      }
+      for (const d of s.body.def.deco ?? []) if (d.y > y + 0.2) cut({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, z0: d.z - d.w / 2, z1: d.z + d.w / 2 });
+      for (const [a, b] of free) if (b - a > MIN_SHARED) this.ports.push({
+        id: this.ports.length, body: s.body, surface: s, out: new Vector3(ox, 0, oz), hw: (b - a) / 2,
+        mid: ox ? new Vector3(at, y, (a + b) / 2) : new Vector3((a + b) / 2, y, at),
+        worldMid: new Vector3(), worldOut: new Vector3(),
       });
     }
   }
@@ -214,30 +234,34 @@ export class World {
     if (a.surface === b.surface) return null;
     if (a.worldOut.dot(b.worldOut) > FACING) return null;
     if (!this.solid(a.body) || !this.solid(b.body)) return null;
-    const d3 = a.worldMid.distanceTo(b.worldMid);
-    if (d3 < eps) return { a, b, real: true, distance: d3 };
-    const d = this.view.screenDistance(a.worldMid, b.worldMid);
-    if (d >= eps) return null;
-    const near = a.worldMid.dot(this.view.c) > b.worldMid.dot(this.view.c) ? a : b;
-    if (near.worldOut.dot(this.view.ahead) < -0.1) return null;
-    if (!this.inSight(a) || !this.inSight(b)) return null;
-    return { a, b, real: false, distance: d };
+    const real = this.touching(a, b);
+    if (!real) {
+      const near = a.worldMid.dot(this.view.c) > b.worldMid.dot(this.view.c) ? a : b;
+      if (near.worldOut.dot(this.view.ahead) < -0.1) return null;
+    }
+    // Lay b on the plane of a, along the line of sight. Now both edges are lines on one floor plan.
+    const g = real ? tmp2.copy(b.worldMid) : this.view.ground(b.worldMid, a.worldMid.y, tmp2);
+    const ox = a.worldOut.x, oz = a.worldOut.z, rx = g.x - a.worldMid.x, rz = g.z - a.worldMid.z;
+    const gap = rx * ox + rz * oz, side = rx * -oz + rz * ox;
+    const lo = Math.max(-a.hw, side - b.hw), hi = Math.min(a.hw, side + b.hw);
+    if (hi - lo < MIN_SHARED) return null;
+    const seen = Math.abs(gap) * Math.hypot(ox * this.view.right.x + oz * this.view.right.z, (ox * this.view.ahead.x + oz * this.view.ahead.z) * this.view.c.y);
+    if (seen >= eps) return null;
+    if (!real && ![0.5, 0.15, 0.85].some(k => { const s = lo + (hi - lo) * k; return this.inSight(a, s) && this.inSight(b, side - s); })) return null;
+    return { a, b, real, distance: seen };
   }
 
-  /** How near two edges are to a connection, 0..1, for the glow of the brass. */
-  nearness(a: Port, b: Port): number {
-    if (a.worldOut.dot(b.worldOut) > FACING) return 0;
-    if (a.worldMid.distanceTo(b.worldMid) < EPS) return this.solid(a.body) && this.solid(b.body) ? 1 : 0;
-    const d = this.view.screenDistance(a.worldMid, b.worldMid);
-    if (d > 2.4) return 0;
-    const near = a.worldMid.dot(this.view.c) > b.worldMid.dot(this.view.c) ? a : b;
-    if (near.worldOut.dot(this.view.ahead) < -0.1) return 0;
-    return Math.max(0, 1 - (d - EPS) / 1.9) * 0.55;
+  /** Do two edges truly meet, whatever the view? */
+  touching(a: Port, b: Port): boolean {
+    const dx = b.worldMid.x - a.worldMid.x, dz = b.worldMid.z - a.worldMid.z;
+    return Math.abs(b.worldMid.y - a.worldMid.y) < 0.3 && Math.abs(dx * a.worldOut.x + dz * a.worldOut.z) < EPS
+      && a.hw + b.hw - Math.abs(dx * -a.worldOut.z + dz * a.worldOut.x) > MIN_SHARED;
   }
 
-  inSight(p: Port): boolean {
-    const o = tmp2.copy(p.worldMid).addScaledVector(p.worldOut, -0.9);
-    o.y += 0.12;
+  /** Is the stone behind an edge visible, at a distance `along` from the middle of the edge? */
+  inSight(p: Port, along = 0): boolean {
+    const o = tmp2.copy(p.worldMid).addScaledVector(p.worldOut, -0.7);
+    o.x -= p.worldOut.z * along; o.z += p.worldOut.x * along; o.y += 0.12;
     return !this.blocked(o);
   }
 
@@ -283,7 +307,7 @@ export class World {
   landing(from: Port, to: Port, at: Vector3): { q: Vector3; gap: number } | null {
     const w = from.body.toWorld(at, tmp1);
     // Bodies that truly touch meet in plan. Otherwise they meet along the line of sight.
-    const real = from.worldMid.distanceTo(to.worldMid) < EPS_OFF;
+    const real = this.touching(from, to);
     const g = real ? tmp2.set(w.x, to.worldMid.y, w.z) : this.view.ground(w, to.worldMid.y, tmp2);
     // Travel along `from.out` until the edge line of `to`.
     const rx = to.worldMid.x - g.x, rz = to.worldMid.z - g.z;
@@ -437,8 +461,9 @@ export class World {
     const tx = -p.out.z, tz = p.out.x;
     const want = clamp((toward.x - p.mid.x) * tx + (toward.z - p.mid.z) * tz, -p.hw, p.hw);
     let best: { a: Vector3; b: Vector3 } | null = null, bd = Infinity;
-    for (let i = -8; i <= 8; i++) {
-      const s = (i / 8) * (p.hw - RADIUS - 0.08);
+    const n = Math.ceil(p.hw * 6);
+    for (let i = -n; i <= n; i++) {
+      const s = (i / n) * (p.hw - RADIUS - 0.08);
       const at = new Vector3(p.mid.x + tx * s, p.mid.y, p.mid.z + tz * s);
       const land = this.landing(p, q, at);
       if (!land) continue;
@@ -480,7 +505,7 @@ export class World {
 
   atGoal(): boolean {
     const w = this.place;
-    return w.kind === 'surface' && w.surface.body === this.goal.body && this.goal.p.distanceTo(w.p) < 0.5;
+    return w.kind === 'surface' && w.surface.body === this.goal.body && this.goal.p.distanceTo(w.p) < 1;
   }
 }
 

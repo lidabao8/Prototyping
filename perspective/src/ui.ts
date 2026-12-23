@@ -40,7 +40,7 @@ export class Interface {
     this.say(def.hint, 11);
   }
   say(text: string, seconds = 5) {
-    const e = $('#hint'); e.textContent = text; e.classList.add('show');
+    const e = $('#hint'); e.textContent = matchMedia('(pointer: coarse)').matches ? text.replace('W A S D', 'the stick') : text; e.classList.add('show');
     clearTimeout(this.timer); this.timer = window.setTimeout(() => e.classList.remove('show'), seconds * 1000);
   }
   help() { if (this.def) this.say(this.def.help, 14); }
