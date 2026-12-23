@@ -7,8 +7,8 @@ const earth = f => async (g, game) => { await game.setWorld('earth'); game.reset
 const end = t => async (g, game) => { await burning(g, game, 3, 1); game.world.quiet = true; for (let i = 0; i < 1500 && !game.fin.run.cine; i++) g.go(1); g.go(Math.round(t * 30) + 1); };
 module.exports = {
   tug: async (g, game) => { await mod(); g.site('tug', [20, 0, 0]); game.time = 110; g.at([8, 5, 13], [19, 0, -1]); g.go(40); },
-  tugr: async (g, game) => { await mod(); g.site('tug', [20, 0, 0]); game.time = 110; game.pl.tools.cutter = 1; game.hands.select(2); g.at([17.2, 3.1, -10.2], [20, .7, -6.9]); g.go(40); },
-  tugo: async (g, game) => { await mod(); const s = g.site('tug', [20, 0, 0]); game.time = 110; const c = s.nodes.find(n => n.id === 0); s.g.remove(c.m); s.nodes.splice(s.nodes.indexOf(c), 1); game.pl.tools.cutter = 1; game.hands.select(2); g.at([19.1, 2.3, -8.1], [20, .8, -7]); g.go(40); },
+  tugr: async (g, game) => { await mod(); g.site('tug', [20, 0, 0]); game.time = 110; game.pl.tools.cutter = 1; game.hands.select(2); const c = game.world.site.nodes.find(n => n.id === 0), a = c.p.clone().addScaledVector(c.n, 3.4); g.at([20 + a.x - 1.9, a.y + 1.1, a.z - 1], [20 + c.p.x, c.p.y, c.p.z]); g.go(40); },
+  tugo: async (g, game) => { await mod(); const s = g.site('tug', [20, 0, 0]); game.time = 110; const c = s.nodes.find(n => n.id === 0); s.g.remove(c.m); s.nodes.splice(s.nodes.indexOf(c), 1); game.pl.tools.cutter = 1; game.hands.select(2); const a = c.p.clone().addScaledVector(c.n, 1.7); g.at([20 + a.x - .5, a.y + .3, a.z - .2], [20 + c.p.x, c.p.y, c.p.z]); g.go(40); },
   engine: async (g, game) => { ship(g, game); game.time = 110; g.at([8, 4, 30], [0, 0, 21]); g.go(60); },
   gpage: async (g, game) => { ship(g, game); game.sights = [1]; game.pl.inv.meal = 3; g.go(20); game.ui.open('guidance', g.eq('guidance')); },
   gfly: async (g, game) => { await burning(g, game, 2, 1); game.fin.stop('Test'); g.go(5); game.ui.open('guidance', g.eq('guidance')); },

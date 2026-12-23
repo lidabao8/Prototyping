@@ -33,7 +33,7 @@ World.make.tug = (W, s, node) => {
   const H = s.hull = Object.create(Hull.prototype); H.off = V3(); s.hc = V3(); H.boxes = q.boxes; // only its boxes and collision tests are used
   // 0: the cover, 1 to 4: fuel, then titanium, avionics, lithium. The numbers are saved, so the order must not change.
   const fuel = q.nodes.slice(0, 4), n0 = fuel[0].n, m0 = fuel.reduce((a, n) => a.addScaledVector(n.p, .25), V3()).addScaledVector(n0, q.lid ?? .16);
-  [{ kind: 'cover', p: m0, n: n0 }, ...q.nodes].forEach(({ kind: k, p, n }, i) => { if (F?.cut.includes(i)) return; const lid = !i, rod = k === 'fuelrod'; node(lid ? 'alloy' : k, p, n, lid ? 2 : 1, lid ? coverMesh(M.ext, q.lidR ?? (E2.tugBody ? .6 : 0)) : rod && !E2.tugBody ? rodMesh(M.ext) : wreckNode(M.ext, k), lid ? .75 : rod ? .24 : .7); const o = s.nodes.at(-1); o.id = i; if (lid) o.label = 'Reactor cover'; if (rod && !F?.cut.includes(0)) { s.nodes.pop(); s.under.push(o); } });
+  [{ kind: 'cover', p: m0, n: n0 }, ...q.nodes].forEach(({ kind: k, p, n }, i) => { if (F?.cut.includes(i)) return; const lid = !i, rod = k === 'fuelrod'; node(lid ? 'alloy' : k, p, n, lid ? 2 : 1, lid ? coverMesh(M.ext, q.lidR ?? (E2.tugBody ? .6 : 0)) : rod && !E2.tugBody ? rodMesh(M.ext) : wreckNode(M.ext, k), lid ? .75 : rod ? .24 : .7); const o = s.nodes.at(-1); o.id = i; if (lid) o.label = 'Reactor cover'; if (rod && !F?.cut.includes(0)) { s.nodes.pop(); s.under.push(o); o.m.visible = false; } });
   q.crates.forEach((p, i) => { if (F?.crates.includes(i)) return; const m = prop('crate', M.ext); m.position.copy(p); m.rotation.set(.4 + i, .3, .2); s.g.add(m); s.crates.push({ m, p: m.position, ax: V3(.3, 1, i).normalize(), id: i }); });
 };
 export const rodsLeft = () => 4 - F.cut.filter(i => i > 0 && i < 5).length;
@@ -46,7 +46,7 @@ function updTug(dt) {
   const W = G.world, s = W.site, tug = s?.type === 'tug';
   if (!tug) { if (F.here && !G.burn) F.here = 0; R.rad = 0; } else {
     F.here = s.leave ? 0 : 1; if (!F.seen) { F.seen = 1; G.goal('tug'); G.note('The nuclear tug', 'Its reactor is radioactive on the open side. Stay behind the round shield when you can.', 'warn'); }
-    if (s.under.length && !s.nodes.some(n => n.id === 0)) { s.nodes.push(...s.under); s.under = []; G.note('The reactor is open', 'Cut the four fuel elements. Do not stay long.', 'info'); }
+    if (s.under.length && !s.nodes.some(n => n.id === 0)) { s.under.forEach(n => { n.m.visible = true; }); s.nodes.push(...s.under); s.under = []; G.note('The reactor is open', 'Cut the four fuel elements. Do not stay long.', 'info'); }
     if (s.nodes.length + s.under.length !== s.cn) { s.cn = s.nodes.length + s.under.length; const have = new Set([...s.nodes, ...s.under].map(n => n.id)); F.cut = Array.from({ length: NODES }, (_, i) => i).filter(i => !have.has(i)); }
     for (const c of s.crates) if (c.open && !F.crates.includes(c.id)) F.crates.push(c.id);
     const I = R.rad = field(G.pl.p); if (I > 0) { if (G.dose !== undefined) G.dose += I * D.dose * dt; if (R0() < dt * (1.2 + I * I * 34)) G.snd.play('geiger', .5 + R0() * .6); } else if (R0() < dt * .25 && G.pl.p.distanceTo(s.g.position) < 16) G.snd.play('geiger', .4);
@@ -135,7 +135,7 @@ MACH.bigtank = { size: [1.42, 1.42, 7.6], use: (g, e, r) => ({ s: e.hp <= 0 ? r.
 MACH.engine = {
   size: EQUIP.engine === stand.engine ? [1.15, 1.15, 7] : [1.5, 1.5, 12.4],
   place: (st, c, d) => { if (d !== 4) return 'Mount it on the back, so that it pushes the station forward'; if (st.eqs.some(e => e.type === 'engine')) return 'One engine is enough'; for (const q of st.cells.values()) if (q.z > c.z && Math.abs(q.x - c.x) < 2 && Math.abs(q.y - c.y) < 2) return 'The exhaust would hit the station'; return ''; },
-  anim: (st, e, dt, t) => { const p = e.p, k = e.id === R?.eid ? R.rx : 0, h = e.id === R?.eid ? R.hot : 0; p.drums?.forEach((o, i) => { o.rotation.z = PI * (1 - k * (.92 + .03 * Math.sin(t * 2 + i))); }); if (p.pump) p.pump.rotation.y += dt * (R?.eid === e.id ? R.pump : 0); if (p.gimbal) { p.gimbal.rotation.x = k * .012 * Math.sin(t * .9); p.gimbal.rotation.y = k * .012 * Math.sin(t * .73 + 1); } if (p.bell?.emissiveMap) p.bell.emissiveIntensity = 2.6 * h ** 1.7; else if (p.bell) { const c = p.bell.emissive || p.bell.color; if (!p.lit) { p.lit = 1; glowBell(p.bell, e); } c.setRGB(2.6 * h ** 1.6, .72 * h ** 2.8, .13 * h ** 5); } },
+  anim: (st, e, dt, t) => { const p = e.p, k = e.id === R?.eid ? R.rx : 0, h = e.id === R?.eid ? R.hot : 0; p.drums?.forEach((o, i) => { o.rotation.z = PI * (1 - k * (.92 + .03 * Math.sin(t * 2 + i))); }); if (p.pump) p.pump.rotation.y += dt * (R?.eid === e.id ? R.pump : 0); if (p.gimbal) { p.gimbal.rotation.x = k * .012 * Math.sin(t * .9); p.gimbal.rotation.y = k * .012 * Math.sin(t * .73 + 1); } if (p.bell?.emissiveMap) p.bell.emissiveIntensity = 1.7 * h ** 1.7; else if (p.bell) { const c = p.bell.emissive || p.bell.color; if (!p.lit) { p.lit = 1; glowBell(p.bell, e); } c.setRGB(2.6 * h ** 1.6, .72 * h ** 2.8, .13 * h ** 5); } },
   use: (g, e, r) => { if (e.hp <= 0) return { s: r.s }; const m = missing(), d = F.dep; return { s: d?.gone ? 'Shut down. Its work is done.' : d?.burn ? `Running. ${num(g.st.prop)} kg propellant.` : R.hot > .12 ? 'Hot. It cools slowly.' : d ? `Ready. It starts by itself in ${mmss(nextBurn())}.` : !eqOf('guidance') ? 'Shut down. Build a guidance computer to start it.' : m.length ? `Shut down. ${m[0].h}` : 'Shut down. The guidance computer can start it.' }; },
 };
 MACH.guidance = {
@@ -274,7 +274,7 @@ const FIN = {
   },
   frame(g, dt, t) {
     if (!R) return; const d = F.dep; if (d) { if (!R.o) setOrbit(); const p = place(g.time); g.st.alt = p.r - plan().R; g.world.quiet = d.x >= .999; const f = g.fx.far, k = g.world.quiet ? 0 : 1 - sm(d.x, .55, .98); f.count = Math.round(g.fx.F * k); f.visible = k > 0; if (g.world.quiet && !d.burn) g.fx.drift = 0; }
-    engineFx(dt, t); if (g.playing) hud(dt); if (R.cine) { g.black = damp(g.black || 0, 0, 1.5, dt); g.sky.earthLit = Math.max(g.sky.earthLit, .36 * (1 - sm(R.cine.s - R.cine.cut, 14, 22))); } // starlight and ring light
+    engineFx(dt, t); if (R.vis > .01) g.sky.earthLit = Math.max(g.sky.earthLit, .15 * R.vis); if (g.playing) hud(dt); if (R.cine) { g.black = damp(g.black || 0, 0, 1.5, dt); g.sky.earthLit = Math.max(g.sky.earthLit, .36 * (1 - sm(R.cine.s - R.cine.cut, 14, 22))); } // starlight and ring light
   },
   warn() {
     const o = []; if (R.rad > 0) o.push([R.rad > .55 ? 'bad' : 'warn', 'Radiation']); const d = F.dep; if (d && !d.gone && !R.cine) { const s = nextBurn(); if (R.cd) o.push(['bad', `Engine start in ${mmss(Math.max(0, s))}`]); else if (d.burn && G.st.ambient(G.pl.p) < .5) o.push(['warn', 'You are outside. Hold on']); else if (!d.burn && (s < 150 || d.x > 2 + 1e-4)) { const m = missing(); if (m.length) o.push(['bad', m[0].n.replace(/,.*/, '') + ': not ready']); } } return o;
