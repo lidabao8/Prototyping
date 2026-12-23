@@ -1,6 +1,6 @@
 // Everything outside the station: drifting debris, wrecks, boulders, and debris showers.
 import * as THREE from 'three';
-import { CELL, DRIFT, CAN_LOOT, CRATE_LOOT, SITES, pick, BUILDS } from './data.js';
+import { CELL, DRIFT, CAN_LOOT, CRATE_LOOT, SITES, pick, BUILDS, ITEMS } from './data.js';
 import { V3 } from './geo.js';
 import { prop, boulder, oreNode, wreckNode, satBody } from './props.js';
 import { Hull, DIRS, faceN, faceX, faceY, pressurized, key } from './station.js';
@@ -15,6 +15,7 @@ export class World {
     const p = V3(5 + Math.cos(a) * r, Math.sin(a) * r, z); if (Math.abs(z) < 14 && r < 11) p.x += 13; m.position.copy(p); m.rotation.set(R() * 6, R() * 6, R() * 6); const s = k === 'can' ? 1.05 : 1.15; m.scale.setScalar(s); this.g.scene.add(m);
     this.items.push({ k, m, p: m.position, v: V3((R() - .5) * .16, (R() - .5) * .16, 2.1 + R() * 1.1), b: 2.1 + R() * 1.1, ax: V3(R() - .5, R() - .5, R() - .5).normalize(), w: .15 + R() * .7, r: .42 }); }
   drop(it) { this.g.scene.remove(it.m); it.m.traverse(o => o.geometry?.dispose()); const i = this.items.indexOf(it); if (i >= 0) this.items.splice(i, 1); it.gone = 1; }
+  name(k) { return World.names[k] || ITEMS[k].n; }
   loot(it) { return it.k === 'can' ? pick(CAN_LOOT)[1] : World.loot[it.k]?.() || { [it.k]: 1 }; }
   update(dt, t) {
     const G = this.g, S = G.st, P = G.pl; this.spawnT -= dt; if (this.spawnT <= 0 && this.items.length < 58 && !this.quiet) { this.spawnT = 1.15 + R() * .9; this.spawn(); }
@@ -34,7 +35,7 @@ export class World {
   // --- wrecks and boulders
   makeSite(type, near = false) {
     const G = this.g, M = G.mats, s = { type, g: new THREE.Group(), nodes: [], crates: [], r: SITES[type].r, hold: false, seed: (this.seedN += 7.3) }; const node = (kind, p, n, y, mesh, r = .6) => { mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(V3(0, 1, 0), n); s.g.add(mesh); s.nodes.push({ kind, p: p.clone().addScaledVector(n, .2), n, r, hp: 1, y, m: mesh }); };
-    if (type === 'rock') { const { mesh, rad } = boulder(M.ext, s.seed, 6.2); s.g.add(mesh); s.rad = rad; const ks = G.st.W.rock || ['iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'ice', 'ice', 'core', 'core', 'core']; ks.forEach((k, i) => { const y = 1 - (i + .5) / ks.length * 2, a = i * 2.4 + s.seed, q = Math.sqrt(1 - y * y), d = V3(Math.cos(a) * q, y, Math.sin(a) * q); node(k, d.clone().multiplyScalar(rad(d) - .12), d, 2 + (R() * 2 | 0), oreNode(M.ext, k, i + 1), .75); }); }
+    if (type === 'rock') { const { mesh, rad } = boulder(M.ext, s.seed, 6.2, G.st.W.stone); s.g.add(mesh); s.rad = rad; const ks = G.st.W.rock || ['iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'ice', 'ice', 'core', 'core', 'core']; ks.forEach((k, i) => { const y = 1 - (i + .5) / ks.length * 2, a = i * 2.4 + s.seed, q = Math.sqrt(1 - y * y), d = V3(Math.cos(a) * q, y, Math.sin(a) * q); node(k, d.clone().multiplyScalar(rad(d) - .12), d, 2 + (R() * 2 | 0), oreNode(M.ext, k, i + 1), .75); }); }
     if (type === 'module') {
       const H = s.hull = new Hull(s.g, M.wreck, M.wreckOut), L = 2 + (R() * 2 | 0); for (let i = 0; i < L; i++) { const c = { x: 0, y: 0, z: i, type: 'module', torn: {} }; if (i === 0) c.torn[5] = 1; if (i === L - 1) { c.torn[R() < .5 ? 0 : 2] = 1; } if (R() < .5) c.torn[1] = 1; H.cells.set(key(0, 0, i), c); } if (R() < .6) H.cells.set(key(0, 1, 0), { x: 0, y: 1, z: 0, type: 'truss' }); H.rebuild(); s.hc = V3(0, 0, -(L - 1) * CELL / 2); H.g.position.copy(s.hc);
       const cs = [...H.cells.values()].filter(c => c.type === 'module'); cs.forEach(c => { for (let i = 0; i < 2; i++) { const m = prop('crate', M.ext); m.position.set((R() - .5) * 2.2, (R() - .5) * 2.2, c.z * CELL + (R() - .5) * 2).add(s.hc); m.rotation.set(R() * 6, R() * 6, R() * 6); s.g.add(m); s.crates.push({ m, p: m.position, ax: V3(R() - .5, R() - .5, R() - .5).normalize() }); }
@@ -77,5 +78,5 @@ export class World {
 }
 // Other modules add kinds of wreck here: World.make.NAME = (world, s, node) => { fill s.g, s.hull or s.rad or s.box, s.nodes, s.crates }
 World.make = {};
-// Kinds of debris that hold more than one item: World.loot.NAME = () => ({ item: count }). worlds.js fills it.
-World.loot = {};
+// Kinds of debris that hold more than one item: World.loot.NAME = () => ({ item: count }). worlds.js fills it. World.names: their names in the prompts.
+World.loot = {}; World.names = { can: 'Canister' };

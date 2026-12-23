@@ -41,7 +41,7 @@ void main(){
   float h=-.0052*low+(fbm(p*5.+w*.6,8)-.5)*.0060*rough+(fbm(p*2.+9.,4)-.5)*.006;
   float bulge=smoothstep(.62,.12,length(p-ll(2.,-108.))); h+=bulge*.0045;
   // basins
-  float x=length(p-ll(-42.,70.)+w2*.05)/.34; h+=x<1.?-.0085*(1.-pow(x,5.)):.0022*exp(-(x-1.)*7.); x=length(p-ll(-50.,-43.)+w2*.03)/.145; h+=x<1.?-.0070*(1.-pow(x,4.)):.0026*exp(-(x-1.)*6.); x=length(p-ll(13.,87.)+w2*.04)/.17; h+=x<1.?-.0048*(1.-pow(x,4.)):0.;
+  float x=length(p-ll(-42.,70.)+w2*.05)/.34; h+=-.0085*smoothstep(1.12,.62,x)+.0020*exp(-abs(x-1.12)*9.); x=length(p-ll(-50.,-43.)+w2*.03)/.145; h+=-.0070*smoothstep(1.12,.58,x)+.0024*exp(-abs(x-1.12)*8.); x=length(p-ll(13.,87.)+w2*.04)/.17; h+=-.0048*smoothstep(1.15,.5,x);
   float young=max(low*.8,bulge); vec2 c=vec2(0.); float dn=mix(.62,.13,young);
   c+=crat(p+w2*.006,3.6,dn*.8,1.,.17); c+=crat(p+w2*.004,7.5,dn,2.,.20); c+=crat(p+w2*.0025,15.,dn,3.,.22); c+=crat(p,30.,dn*.9,4.,.24); c+=crat(p,58.,dn*.8+.06,5.,.26); c+=crat(p,104.,dn*.7+.10,6.,.26); h+=c.x;
   // valleys of old rivers in the highlands
@@ -69,7 +69,7 @@ void main(){
   float dk=smoothstep(.505,.625,k+(streak-.48)*.16+(fbm(p*31.,4)-.48)*.07);
   vec3 dust=mix(vec3(.475,.240,.110),vec3(.560,.330,.175),fbm(p*4.3+20.,5)*1.3-.12); dust=mix(dust,vec3(.420,.175,.075),smoothstep(.5,.72,fbm(p*3.1+51.,5))*.7);
   vec3 rock=mix(vec3(.150,.083,.053),vec3(.215,.128,.082),fbm(p*17.,5)); vec3 c=mix(dust,rock,dk*.86);
-  c*=.80+.40*fbm(p*38.+w*2.,6); c=mix(c,rock*1.15,smoothstep(.22,.55,sl)*.55*(1.-bulge*.5));                           // steep walls lose their dust
+  c*=.62+.76*fbm(p*38.+w*2.,6); c*=.80+.42*fbm(vec3(lon*26.,lat*110.,2.)*vec3(max(cos(lat),.1),1.,1.)+w2*2.,5); c=mix(c,rock*1.15,smoothstep(.16,.42,sl)*.5*(1.-bulge*.5)); c*=1.-.22*smoothstep(-.0004,-.0016,h-(texelFetch(tH,(ivec2(uv*vec2(S))+ivec2(5,0))%S,0).r+texelFetch(tH,(ivec2(uv*vec2(S))+ivec2(0,5))%S,0).r+texelFetch(tH,(ivec2(uv*vec2(S))+ivec2(S.x-5,0))%S,0).r+texelFetch(tH,(ivec2(uv*vec2(S))+ivec2(0,S.y-5))%S,0).r)*.25);                           // steep walls lose their dust
   float ca=smoothstep(-.0068,-.0100,h-(-.0052*low))*smoothstep(.45,.2,length(p-ll(-10.,-64.))); c=mix(c,vec3(.33,.155,.075),ca*.45);   // canyon floor
   vec3 bas=vec3(length(p-ll(-42.,70.))); c=mix(c,vec3(.60,.40,.23),smoothstep(.30,.12,bas.x)*.6);
   float sp=sin(lon*sign(lat)*-1.+log(max(cl,.004))*5.2+w.x*3.), e=cl+(fbm(p*13.,5)-.48)*.13+w.y*.05; float cap=lat>0.?smoothstep(.205,.186,e):smoothstep(.150,.131,length(p-ll(-86.5,-40.))+(e-cl));
@@ -87,9 +87,12 @@ const int NF=${FRACTURES.length}; const vec3 FA[NF]=vec3[NF](${FRACTURES.map(f =
 // Distance to the nearest of the long fractures. Each is a bundle of parallel stripes. x: distance to a stripe, y: distance to the bundle
 vec2 frac(vec3 p){ vec2 r=vec2(9.); vec3 q=normalize(p+warp(p,5.)*.050+warp(p,19.)*.010);
   for(int i=0;i<NF;i++){ vec3 a=FA[i], b=FB[i], n=normalize(cross(a,b)), t=normalize(cross(n,a)); float d=dot(q,n), l=atan(dot(q,t),dot(q,a)), L=acos(dot(a,b)), e=max(max(-l,l-L),0.), en=smoothstep(-.02,.10,min(l,L-l));
-    if(abs(d)>.30) continue; float s=1e3; for(int j=-2;j<=2;j++){ float k=float(j), len=1.-abs(k)*.18; float o2=k*.052*(.8+.4*n3(a*9.+k)), g=max(abs(l-L*.5)-L*.5*len,0.); s=min(s,length(vec2(d-o2,g))+(1.-en)*.004*abs(k)); } r.x=min(r.x,s); r.y=min(r.y,length(vec2(d*.8,e))); }
+    if(abs(d)>.30) continue; float s=1e3; for(int j=-1;j<=2;j++){ float k=float(j), r1=h13(a*31.+k*5.), r2=h13(b*31.+k*9.); if(r1<.12&&j!=0) continue; float o2=k*(.040+.030*r2)+(j==0?0.:(r1-.5)*.5*(l-L*.5)), le=L*.5*(j==0?1.:.45+.5*r2), g=max(abs(l-L*(j==0?.5:.38+.24*r1))-le,0.), br=(j==0?0.:.0035); float t2=smoothstep(le,le*.5,abs(l-L*.5)); s=min(s,length(vec2(d-o2,g))+br+.003*(1.-t2)); } r.x=min(r.x,s); r.y=min(r.y,length(vec2(d*.8,e))); }
   return r; }
-float crack(vec3 p,float f,float s){ vec3 q=p*f+warp(p,f*.7+1.)*1.1; return abs(n3(q+s)-.5)/f; } // about the distance to a line, in radii
+// Long cracks: arcs from the table tA. Tides open them, so most are smooth curves. Returns the distance to the nearest, and how strong it is.
+uniform sampler2D tA; vec2 arcs(vec3 q,int i0,int i1){ vec2 r=vec2(9.,0.);
+  for(int i=i0;i<i1;i++){ vec4 c=texelFetch(tA,ivec2(i,0),0); if(dot(q,c.xyz)<c.w) continue; vec4 n=texelFetch(tA,ivec2(i,1),0), t=texelFetch(tA,ivec2(i,2),0); float l=dot(q,t.xyz), e=abs(l)/t.w; if(e>1.) continue; float d=abs(dot(q,n.xyz)-n.w*l*l)/mix(1.,.12,e*e*e*e); if(d<r.x) r=vec2(d,(1.-e*e)*(.45+.55*fract(float(i)*.618))); }
+  return r; }
 `;
 const iceH = head + iceLib + /* glsl */`
 void main(){
@@ -98,29 +101,35 @@ void main(){
   // old ground keeps its craters. They are soft, because the ice flows
   float dn=.62*old+.03; h+=crat(p,4.5,dn*.6,11.,.13).x+crat(p,9.,dn,12.,.16).x+crat(p,19.,dn,13.,.20).x+crat(p,39.,dn,14.,.24).x+crat(p,78.,dn*.9,15.,.26).x;
   // ridges and bands on young ground
-  float a=crack(p,1.9,3.), b=crack(p,4.1,8.), c=crack(p,8.3,15.), d=crack(p,17.,27.), y=1.-old*.75;
-  h+=y*(.0030*(exp(-pow((a-.0068)/.0030,2.))-1.5*exp(-pow(a/.0034,2.)))+.0021*(exp(-pow((b-.0048)/.0022,2.))-1.4*exp(-pow(b/.0024,2.)))+.0013*(exp(-pow((c-.0034)/.0016,2.))-1.3*exp(-pow(c/.0017,2.)))-.0009*exp(-pow(d/.0014,2.)));
+  vec3 aq=normalize(p+warp(p,6.)*.022+warp(p,23.)*.005); vec2 a=arcs(aq,0,22), b=arcs(aq,22,82), c=arcs(aq,82,232); float y=1.-old*.75;
+  h+=y*(.0036*a.y*(exp(-pow((a.x-.0075)/.0032,2.))-1.5*exp(-pow(a.x/.0036,2.)))+.0024*b.y*(exp(-pow((b.x-.0048)/.0022,2.))-1.4*exp(-pow(b.x/.0024,2.)))+.0015*c.y*(exp(-pow((c.x-.0032)/.0015,2.))-1.3*exp(-pow(c.x/.0016,2.))));
   float gr=n3(vec3(dot(p,vec3(.6,.5,-.62)),dot(p,vec3(-.3,.8,.5))*.25,1.)*vec3(210.,30.,1.)+w*7.); h+=(gr-.5)*.0011*smoothstep(.55,.7,fbm(p*2.7+77.,4))*y;           // grooved bands
   h+=.0060*exp(-pow((f.x-.0095)/.0050,2.))-.0105*exp(-pow(f.x/.0052,2.))-.0022*smoothstep(.17,.03,f.y);
-  o=vec4(h,0.,0.,1.); }`;
+  float bl=y*max(a.y*exp(-pow(a.x/.0085,2.)),max(b.y*exp(-pow(b.x/.0054,2.))*.9,c.y*exp(-pow(c.x/.0032,2.))*.8)); o=vec4(h,bl*(.55+.8*fbm(p*9.+13.,4)),y*a.y*exp(-pow(a.x/.030,2.)),min(f.x,1.)); }`; // the lines are slow to find, so the second pass reads them here
 const iceC = head + slope + iceLib + /* glsl */`uniform float uPart;
 void main(){
-  float h; vec2 g=slopes(h); vec3 p=P(); vec3 w=warp(p,2.); vec2 f=frac(p); float old=smoothstep(.46,.60,fbm(p*1.55+31.+w*.5,4)+.10*p.y)*smoothstep(.10,.30,f.y);
-  float a=crack(p,1.9,3.), b=crack(p,4.1,8.), c=crack(p,8.3,15.), d=crack(p,17.,27.), y=1.-old*.75, snow=smoothstep(.34,.05,f.y+(fbm(p*6.,5)-.5)*.2);
+  float h; vec2 g=slopes(h); vec3 p=P(); vec3 w=warp(p,2.); vec4 X=texelFetch(tH,ivec2(uv*vec2(S)),0); vec2 f=vec2(X.w,frac(p).y); float old=smoothstep(.46,.60,fbm(p*1.55+31.+w*.5,4)+.10*p.y)*smoothstep(.10,.30,f.y);
+  float snow=smoothstep(.34,.05,f.y+(fbm(p*6.,5)-.5)*.2);
   vec3 k=mix(vec3(.74,.77,.79),vec3(.62,.62,.60),old*.8); k=mix(k,vec3(.60,.545,.48),smoothstep(.48,.74,fbm(p*2.2+w*1.2+5.,6))*.55);   // light from the giant's radiation belts darkens part of it
   k*=.88+.24*fbm(p*26.,6); vec3 blue=vec3(.20,.47,.63), pale=vec3(.50,.70,.80);
-  float bl=y*max(max(exp(-pow(a/.0075,2.)),exp(-pow(b/.0050,2.))*.85),max(exp(-pow(c/.0034,2.))*.7,exp(-pow(d/.0022,2.))*.45)); bl*=.45+.75*fbm(p*9.+13.,4);
-  k=mix(k,pale,clamp(bl*1.1,0.,1.)); k=mix(k,blue,clamp(bl*bl*.75,0.,1.)); k=mix(k,vec3(.88,.91,.93),snow*.75);
+  float bl=X.y, wide=X.z;
+  k=mix(k,vec3(.60,.66,.68),wide*.4); k=mix(k,pale,clamp(bl*1.15,0.,1.)); k=mix(k,blue,clamp(bl*bl*.75,0.,1.)); k=mix(k,vec3(.88,.91,.93),snow*.75);
   float fx=exp(-pow(f.x/.0125,2.)); k=mix(k,pale,fx*.9); k=mix(k,vec3(.085,.33,.50),exp(-pow(f.x/.0062,2.))*.93);
   k=mix(k,mix(k,pale,.5)*.9,smoothstep(.25,.7,length(g))*.6);
   if(uPart<.5){ o=vec4(sqrt(clamp(k,0.,1.)),clamp(h*30.+.5,0.,1.)); return; }
   o=vec4(clamp(g*.5+.5,0.,1.),clamp(.25+.6*old+.3*fx,0.,1.),clamp(snow,0.,1.)); }`;
+// The table of arcs: center, direction across with its bend, direction along with its half length.
+function arcTable() {
+  let q = 7; const R = () => { q = Math.imul(q ^ q >>> 15, 2246822519) + 0x9E3779B9 | 0; return (q >>> 0) / 4294967296; }, N = 232, d = new Float32Array(N * 12), U = () => { const z = R() * 2 - 1, a = R() * 6.2832, k = Math.sqrt(1 - z * z); return new THREE.Vector3(k * Math.cos(a), z, k * Math.sin(a)); };
+  for (let i = 0; i < N; i++) { const L = (i < 22 ? 1 : i < 82 ? .55 : .26) * (.4 + R()), l = Math.min(L, .95), c = U(), n = U().cross(c).normalize(), t = n.clone().cross(c), w = (R() - .5) * 1.1; d.set([c.x, c.y, c.z, Math.sqrt(1 - l * l) - Math.abs(w) * l * l * .9 - .06], i * 4); d.set([n.x, n.y, n.z, w], (N + i) * 4); d.set([t.x, t.y, t.z, l], (2 * N + i) * 4); }
+  const t = new THREE.DataTexture(d, N, 3, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+}
 // r: renderer. N: width of the maps.
 function bake(r, N, fh, fc) {
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const cam = new THREE.Camera(), S = new THREE.Scene(), was = r.getRenderTarget();
-  const m = new THREE.Mesh(tri); m.frustumCulled = false; S.add(m); const U = { tH: { value: null }, uPart: { value: 0 } }, mat = f => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, vertexShader: 'precision highp float; in vec3 position; out vec2 uv; void main(){ uv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false });
-  const hi = new THREE.WebGLRenderTarget(N, N / 2, { depthBuffer: false, format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), A = mat(fh), B = mat(fc);
+  const m = new THREE.Mesh(tri); m.frustumCulled = false; S.add(m); const U = { tH: { value: null }, uPart: { value: 0 }, tA: { value: fh === iceH ? arcTable() : null } }, mat = f => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, vertexShader: 'precision highp float; in vec3 position; out vec2 uv; void main(){ uv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false });
+  const hi = new THREE.WebGLRenderTarget(N, N / 2, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), A = mat(fh), B = mat(fc);
   const out = [0, 1].map(() => new THREE.WebGLRenderTarget(N, N / 2, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, anisotropy: 8 }));
-  const go = (t, mt) => { m.material = mt; r.setRenderTarget(t); r.render(S, cam); }; go(hi, A); U.tH.value = hi.texture; go(out[0], B); U.uPart.value = 1; go(out[1], B); r.setRenderTarget(was); A.dispose(); B.dispose(); hi.dispose(); tri.dispose(); return { day: out[0].texture, night: out[1].texture, rt: out };
+  const go = (t, mt) => { m.material = mt; r.setRenderTarget(t); r.render(S, cam); }; go(hi, A); U.tH.value = hi.texture; go(out[0], B); U.uPart.value = 1; go(out[1], B); r.setRenderTarget(was); A.dispose(); B.dispose(); hi.dispose(); tri.dispose(); U.tA.value?.dispose(); return { day: out[0].texture, night: out[1].texture, rt: out };
 }
 export const bakeMars = (r, N = 4096) => bake(r, N, marsH, marsC), bakeIce = (r, N = 4096) => bake(r, N, iceH, iceC);
