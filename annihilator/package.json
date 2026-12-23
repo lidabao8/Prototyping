@@ -1,0 +1,12 @@
+{
+  "name": "annihilator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=esm --outfile=dist/annihilator.js",
+    "glyphs": "node tools/glyphs.cjs",
+    "test": "node tools/test.mjs",
+    "balance": "tools/balance.sh"
+  },
+  "devDependencies": { "@fontsource/dm-serif-display": "^5.0.0", "esbuild": "^0.25.0", "opentype.js": "^1.3.4", "three": "^0.188.0" }
+}

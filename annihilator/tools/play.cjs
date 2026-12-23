@@ -1,0 +1,25 @@
+// Plays with real pointer and key input.
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const p=await b.newPage({viewport:{width:1100,height:700}});let bad=0;const ok=(c,m)=>{console.log(c?'ok  ':'FAIL',m);if(!c)bad++};p.on('pageerror',e=>{bad++;console.log('PAGEERR',e.stack.slice(0,500))});
+await p.goto('http://localhost:8123/annihilator/index.html?test');await p.waitForFunction(()=>window.__app?.ui,null,{timeout:40000});
+const run=s=>p.evaluate(s=>{for(let i=0;i<s*30;i++)__app.advance(1/30)},s),q=f=>p.evaluate(f),at=(x,z,y=0)=>p.evaluate(([x,z,y])=>__app.project(x,__app.view.h(x,z)+y,z),[x,z,y]);
+await run(.2);await p.click('.maps button');await run(3);ok(await q(()=>!__app.demo&&__app.game.towers.length===0),'map starts');
+await p.click('#note button');
+let c=await p.locator('#tray button').first().boundingBox(),s=await at(-4,-3.5);
+await p.mouse.move(c.x+40,c.y+60);await run(.1);ok(await p.isVisible('#tip'),'tray tip');
+await p.mouse.down();await p.mouse.up();await p.mouse.move(s.x,s.y);await run(.1);ok(await q(()=>__app.spot?.ok&&!!__app.view.ghost),'ghost follows the pointer');
+await p.mouse.down();await p.mouse.up();await run(.3);ok(await q(()=>__app.game.towers.length===1&&__app.game.chalk===120),'click places a tower');
+ok(await p.isVisible('#panel'),'panel opens');await p.keyboard.press('e');await p.click('#dial [data-d="1"]');ok(await q(()=>__app.game.towers[0].k===3),'dial works');
+s=await at(3,-3.5);c=await p.locator('#tray button').first().boundingBox();await p.mouse.move(c.x+40,c.y+60);await p.mouse.down();await p.mouse.move(s.x-40,s.y,{steps:4});await run(.1);await p.mouse.move(s.x,s.y);await p.mouse.up();await run(.1);ok(await q(()=>__app.game.towers.length===2),'drag from the tray places a tower');
+s=await at(0,-5.5);await p.keyboard.press('1');await p.mouse.move(s.x,s.y);await run(.1);ok(await q(()=>__app.spot&&!__app.spot.ok),'path is blocked');await p.mouse.down();await p.mouse.up();ok(await q(()=>__app.game.towers.length===2),'no tower on the path');await p.keyboard.press('Escape');
+await p.keyboard.press('Space');await run(3.2);ok(await q(()=>__app.game.active&&__app.game.enemies.length>1),'wave starts');
+const e=await q(()=>{const e=__app.game.enemies[0],v=__app.view.vis.get(e.id);return{...__app.project(v.sx,v.sy,v.sz),n:e.n}});await p.mouse.move(e.x,e.y);await run(.034);ok(await p.isVisible('#hover'),'enemy tip');await p.screenshot({path:'/tmp/annihilator-hover.png'});
+const t0=await q(()=>__app.game.ticks);await p.mouse.down();await p.mouse.up();ok(await q(t=>0,0)===0&&await q(()=>__app.game.ticks)<t0-.5,'click hits an enemy');
+const g0=await q(()=>({...__app.rig.goal}));await p.mouse.move(700,560);await p.mouse.down();await p.mouse.move(600,500,{steps:4});await p.mouse.up();ok(await q(()=>__app.rig.goal.x)>g0.x,'drag pans');await p.mouse.wheel(0,-300);await p.waitForTimeout(100);ok(await q(()=>__app.rig.goal.d)<g0.d,'wheel zooms');
+await p.mouse.down({button:'right'});await p.mouse.move(700,500,{steps:3});await p.mouse.up({button:'right'});ok(await q(()=>__app.rig.goal.yaw)!==0,'right drag turns');await p.keyboard.press('r');
+await run(45);ok(await q(()=>__app.game.wave===1&&!__app.game.active),'wave 1 clears');ok(await q(()=>__app.game.lives>=18),'at most two lives lost: '+await q(()=>__app.game.lives));
+s=await at(3,-3.5,.7);await p.mouse.move(s.x,s.y);await run(.1);await p.mouse.down();await p.mouse.up();ok(await q(()=>__app.view.selected===__app.game.towers[1]),'tower can be selected');const n0=await q(()=>__app.game.chalk);await p.keyboard.press('x');ok(await q(()=>__app.game.chalk)===n0+50,'full refund between waves');
+await p.keyboard.press('f');ok(await q(()=>__app.speed===2),'speed key');await p.keyboard.press('Escape');ok(await p.isVisible('.modal'),'menu opens');await p.click('.modal .go');ok(await q(()=>!__app.held&&!__app.ui.veil),'menu closes');
+await q(()=>{const g=__app.game;g.lives=1;const e=g.spawn({kind:'num',n:50,f:null});e.s=g.paths[0].len-.3});await run(1);await p.waitForTimeout(1700);ok(await p.locator('.modal h2').textContent()==='The origin fell','loss sheet');await p.click('.modal .go');await run(.2);ok(await q(()=>__app.game.lives===20),'try again');
+await q(()=>{const g=__app.game;g.wave=9;g.preview=[{kind:'num',n:1,f:null,at:0,path:0}];g.startWave();__app.advance(.03);__app.advance(.03);const e=g.enemies[0];e.s=5;g.tick(e)});await run(.3);await p.waitForTimeout(1700);ok(await p.locator('.modal h2').textContent()==='Q.E.D.','win sheet');await p.evaluate(()=>__app.draw());await p.screenshot({path:'/tmp/annihilator-win.png'});await p.click('[data-a=on]');ok(await q(()=>__app.game.endless&&!__app.game.over),'endless continues');
+await b.close();console.log(bad?bad+' failures':'All play tests passed')})().catch(e=>{console.log('ERR',e.message.slice(0,600));process.exit(1)});
