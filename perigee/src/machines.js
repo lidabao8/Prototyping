@@ -24,6 +24,6 @@ export const MACH = {};
 //   warn(g)                 caution lamps: [['bad' | 'warn', text]]
 //   lights(g, cam)          lights inside: [[x, y, z, [r, g, b], strength]]. Six are drawn, the nearest first.
 //   mark(g)                 markers in the view: { key: [Vector3, text] }
-//   noSleep(g)              a reason why the player can not sleep now, or nothing
+//   noSleep(g)              text that says why the player can not sleep now, or nothing
 //   sleep(g, seconds)       the player slept, so this much time passed. The station already ran.
 export const SYS = [];
