@@ -7,7 +7,7 @@ export class Music {
   constructor(snd, out) {
     const C = this.C = snd.ctx, G = v => { const n = C.createGain(); n.gain.value = v; return n; }; this.s = snd; this.bank = snd.bank; this.on = 1; this.gap = 3; this.last = []; this.t = 0; this.bad = 0; this.built = null; this.made = []; this.buildT = 0; this.st = { mode: 'title', danger: 0 };
     // dry and wet meet in a slow tape: the pitch moves by about two cents, and loud notes round off
-    this.dry = G(1); this.wet = G(.62); const mix = this.mix = G(.9), tape = C.createDelay(.05), sat = C.createWaveShaper(); tape.delayTime.value = .012; for (const [f, d] of [[.47, .00034], [6.1, .000014]]) { const o = C.createOscillator(), g = G(d); o.frequency.value = f; o.connect(g).connect(tape.delayTime); o.start(); }
+    this.dry = G(1); this.wet = G(.62); const mix = this.mix = G(1), tape = C.createDelay(.05), sat = C.createWaveShaper(); tape.delayTime.value = .012; for (const [f, d] of [[.47, .00034], [6.1, .000014]]) { const o = C.createOscillator(), g = G(d); o.frequency.value = f; o.connect(g).connect(tape.delayTime); o.start(); }
     const cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) cv[i] = Math.tanh((i / 512 - 1) * 1.6) / 1.44; sat.curve = cv; const pre = G(1 / 1.6); // tanh(.9 x) / .9, as in tools/audio.cjs
     this.dry.connect(mix); this.wet.connect(mix); mix.connect(tape).connect(pre).connect(sat).connect(out); this.hall = C.createConvolver(); this.hall.normalize = false; this.hall.connect(this.wet); this.ch = {}; this.room();
   }
@@ -25,7 +25,7 @@ export class Music {
   note(P, t, e, k) {
     const C = this.C, [sm, sp] = sampleOf(e.i, e.m), b = this.bank.get('note', [e.i, sm], 4); if (!b || !P.out) return; const v = voiceOf(e, P.spb), now = C.currentTime; if (t < now) { if (!v.long || t + v.t < now + .3) return; v.t -= now + .02 - t; t = now + .02; }
     const s = C.createBufferSource(), f = C.createBiquadFilter(), g = C.createGain(), p = C.createStereoPanner(), G = v.g * k, end = t + v.t + v.r * 1.7; s.buffer = b; s.loop = !!v.long; s.playbackRate.value = sp; f.type = 'lowpass'; f.frequency.value = v.cut; f.Q.value = -3; p.pan.value = v.p;
-    if (v.a) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(G, t + v.a); } else g.gain.setValueAtTime(G, t); g.gain.setTargetAtTime(0, t + v.t, v.r / 3); s.connect(f).connect(g).connect(p).connect(this.chan(e.i, P)); if (v.long) s.start(t, R() * 3); else s.start(t); s.stop(end); P.src.push({ n: s, end }); this.notes = (this.notes || 0) + 1; }
+    if (v.a) { g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(G, t + v.a); } else g.gain.value = G; g.gain.setTargetAtTime(0, t + v.t, v.r / 3); s.connect(f).connect(g).connect(p).connect(this.chan(e.i, P)); if (v.long) s.start(t, R() * 3); else s.start(t); s.stop(end); P.src.push({ n: s, end }); this.notes = (this.notes || 0) + 1; }
   play() { // called each frame
     const P = this.p, C = this.C; if (!P) return; const now = C.currentTime;
     if (!P.at) { const ok = this.want(P.bars[0].ev, 4) & (P.bars[1] ? this.want(P.bars[1].ev, 3) : 1); if (!ok && now - P.wait0 < 4 || !this.hasRoom && now - P.wait0 < 4) return; P.at = now + .15; }
