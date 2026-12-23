@@ -62,6 +62,16 @@ export const BUILDS = {
   window:   { kind: 'face', g: 'Structure', n: 'Window', d: 'Replaces a clear wall. It lets sunlight and heat in.', cost: { glass: 3, alloy: 1 }, need: ['glass'] },
   shield:   { kind: 'face', g: 'Structure', n: 'Debris shield', d: 'A spaced plate outside the hull. It stops most small hits.', cost: { alloy: 1, foil: 2 }, need: ['alloy'] },
 
+  // Rooms, paint, and things for the walls. The rules are in cells.js and rooms.js.
+  tunnel:     { kind: 'cell', g: 'Structure', n: 'Tunnel', d: 'Cheap and narrow. It joins rooms on all six sides, holds little air, and loses little heat. No machines fit inside.', cost: { scrap: 3, polymer: 2, foil: 1 } },
+  quarters:   { kind: 'cell', g: 'Rooms', n: 'Crew quarters', d: 'A soft room with thick walls. It is warm and quiet, and a bunk is included. Sleep heals you more here.', cost: { polymer: 9, foil: 8, alloy: 2 }, need: ['alloy'] },
+  storage:    { kind: 'cell', g: 'Rooms', n: 'Storage bay', d: 'A drum full of cargo nets. It holds 960 items, as much as four lockers. The cargo router can use it.', cost: { alloy: 5, polymer: 6, foil: 3 }, need: ['alloy'] },
+  workshop:   { kind: 'cell', g: 'Rooms', n: 'Workshop', d: 'Clamps, cutters, and good light. Parts that you make by hand here use 30% less material. Furnaces in it work 60% faster.', cost: { steel: 5, alloy: 4, polymer: 3, wire: 4 }, need: ['steel', 'alloy'] },
+  greenhouse: { kind: 'cell', g: 'Rooms', n: 'Greenhouse', d: 'Glass on every free side, and two planting beds. It warms the station in sunlight and cools it in the dark. The glass has no debris shield.', cost: { glass: 8, alloy: 4, polymer: 8, wire: 2 }, proj: 'light' },
+  dome:       { kind: 'cell', g: 'Rooms', n: 'Observation dome', d: 'Seven windows in one frame. The view is good for the crew. It points away from the wall that you build it on.', cost: { glass: 8, steel: 2, alloy: 4 }, proj: 'optics' },
+  bed:        { kind: 'rack', g: 'Food', n: 'Planting bed', d: 'It goes under a window in a greenhouse. Crops need no lamp in sunlight, grow faster, and give half again as much.', cost: { polymer: 4, alloy: 1, wire: 1 }, proj: 'light', load: .25 },
+  hold:       { kind: 'rack', g: '', n: 'Storage bay', d: '', cost: {}, fixed: 1 },
+
   solar:    { kind: 'ext', g: 'Power', n: 'Solar wing', d: 'Up to 3 kW in sunlight. It turns on one axis, so mount it across the path of the Sun.', cost: { foil: 4, wire: 4, scrap: 4 }, reach: 2, max: 3 },
   battery:  { kind: 'rack', g: 'Power', n: 'Battery', d: 'Stores 1.5 kWh for the dark side.', cost: { lithium: 2, wire: 3, scrap: 2 }, need: ['lithium'] },
   rtg:      { kind: 'ext', g: 'Power', n: 'Isotope generator', d: '1.8 kW, day and night. It also makes heat.', cost: { steel: 5, titanium: 4, chip: 2, lithium: 2 }, need: ['steel', 'titanium', 'chip', 'lithium'], reach: 1 },
@@ -106,7 +116,7 @@ export const BUILDS = {
   guidance: { kind: 'rack', g: 'Departure', n: 'Guidance computer', d: 'Plans the escape and flies it. It needs three star sightings.', cost: { chip: 5, lithium: 2, glass: 2, super: 2 }, proj: 'trajectory', load: .5 },
   engine:   { kind: 'ext', g: 'Departure', n: 'Nuclear engine', d: 'Heats hydrogen in a reactor. Mount it on the back of the station, facing away from the direction of flight.', cost: { super: 8, composite: 6, chip: 3, fuelrod: 3 }, proj: 'nuclear', reach: 3 },
 };
-export const GROUPS = ['Structure', 'Power', 'Water and air', 'Heat', 'Food', 'Work', 'Science', 'Safety', 'Automation', 'Orbit', 'Departure'];
+export const GROUPS = ['Structure', 'Rooms', 'Power', 'Water and air', 'Heat', 'Food', 'Work', 'Science', 'Safety', 'Automation', 'Orbit', 'Departure'];
 
 // Research. Materials you study open the first designs. Projects cost data, some material, and time at a powered bench.
 // data: what it costs. t: seconds of bench work. needs: finished projects. study: studied materials. x, y: place in the research chart.
@@ -114,9 +124,9 @@ export const GROUPS = ['Structure', 'Power', 'Water and air', 'Heat', 'Food', 'W
 export const PROJECTS = {
   heatpipe:   { n: 'Heat pipes', d: 'Radiators shed 35% more heat.', data: 20, cost: { alloy: 2 }, t: 45, study: ['alloy'], mod: { rad: 1.35 }, x: 0, y: 0 },
   cells:      { n: 'Cell balancing', d: 'Batteries hold 40% more.', data: 20, cost: { lithium: 1 }, t: 45, study: ['lithium'], mod: { bat: 1.4 }, x: 0, y: 1 },
-  light:      { n: 'Grow lights', d: 'Crops grow 40% faster.', data: 25, cost: { glass: 1 }, t: 45, study: ['glass'], mod: { crop: 1.4 }, x: 0, y: 2 },
+  light:      { n: 'Grow lights', d: 'Crops grow 40% faster. Opens the greenhouse.', data: 25, cost: { glass: 1 }, t: 45, study: ['glass'], mod: { crop: 1.4 }, x: 0, y: 2 },
   logistics:  { n: 'Duct logistics', d: 'Opens the cargo router.', data: 25, cost: { chip: 1 }, t: 60, study: ['chip'], x: 0, y: 3 },
-  optics:     { n: 'Optics', d: 'Opens the telescope.', data: 20, cost: { glass: 1 }, t: 60, study: ['glass', 'chip'], x: 0, y: 4 },
+  optics:     { n: 'Optics', d: 'Opens the telescope and the observation dome.', data: 20, cost: { glass: 1 }, t: 60, study: ['glass', 'chip'], x: 0, y: 4 },
   suppress:   { n: 'Fire suppression', d: 'Opens automatic fire suppression.', data: 25, cost: { alloy: 1 }, t: 45, study: ['alloy', 'chip'], x: 2, y: 2 },
   tether:     { n: 'Electrodynamic tether', d: 'Opens the tether.', data: 60, cost: { wire: 6 }, t: 75, study: ['steel'], needs: ['cells'], x: 1, y: 1 },
   agronomy:   { n: 'Garden robotics', d: 'Opens the garden arm.', data: 50, cost: { alloy: 2 }, t: 75, needs: ['light', 'logistics'], x: 1, y: 2 },

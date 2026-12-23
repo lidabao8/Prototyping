@@ -1,5 +1,6 @@
 // The end of the game: the lost nuclear tug, the engine and guidance computer, the departure in three burns, and the ending.
 import * as THREE from 'three';
+import { isStore } from './cells.js';
 import { SYS, MACH } from './machines.js';
 import { BUILDS, ITEMS, DEPART as D, ORBIT, SITES, CELL, BODY } from './data.js';
 import { V3, Kit, box, cyl, plate, ngon, torus } from './geo.js';
@@ -67,7 +68,7 @@ export const nextBurn = () => start_() - G.time;
 const kmh = () => speedAt(R.o, place(G.time).r);
 
 // What the plan needs. Each row: { ok, n: name, v: value, h: what to do }.
-export function meals() { const val = { meal: 1, ration: .5, potato: .25, lettuce: .25 }; let s = 0; for (const inv of [G.pl.inv, ...G.st.eqs.filter(e => e.type === 'locker').map(e => e.st.inv || {})]) for (const k in val) s += (inv[k] || 0) * val[k]; return s; }
+export function meals() { const val = { meal: 1, ration: .5, potato: .25, lettuce: .25 }; let s = 0; for (const inv of [G.pl.inv, ...G.st.eqs.filter(isStore).map(e => e.st.inv || {})]) for (const k in val) s += (inv[k] || 0) * val[k]; return s; }
 const sights = () => Array.isArray(G.sights) ? G.sights.length : +G.sights || 0, hatch = () => [...G.st.cells.values()].some(c => c.type === 'airlock' && ((c.st?.outer || 0) > 0 || c.st?.ph));
 export function checks() {
   const S = G.st, e = eqOf('engine'), kg = D.burns * D.kg, m = meals(), s = sights(), h = hatch(), f = F.dep;
@@ -126,7 +127,7 @@ function updWait(dt) {
   G.black = 1.05; R.hot = R.rx = 0; if (G.time < w.to && !why) return; const s = G.time - w.from, W = G.world; R.w = null; P.hp = Math.min(100, P.hp + s * .2); P.v.set(0, 0, 0); W.leakT -= s / 2; W.showerT = Math.max(W.showerT - s, 65); W.nextSite -= s; for (const y of SYS) y.sleep?.(G, s); G.ui.dirty = 1; const n = Math.round(s / 60);
   G.note(why ? 'An alarm woke you' : `${n < 1 ? 'Less than a minute' : n === 1 ? 'One minute' : n + ' minutes'} passed`, why || (w.ate ? `You ate ${w.ate} ${w.ate === 1 ? 'time' : 'times'}.` : ''), why ? 'bad' : 'info'); if (why) G.snd.play('alarm'); G.saveGame();
 }
-function eat() { for (const inv of [...G.st.eqs.filter(e => e.type === 'locker').map(e => e.st.inv || {}), G.pl.inv]) for (const k of ['meal', 'ration', 'lettuce', 'potato']) if (inv[k] > 0) { inv[k]--; return k; } return ''; }
+function eat() { for (const inv of [...G.st.eqs.filter(isStore).map(e => e.st.inv || {}), G.pl.inv]) for (const k of ['meal', 'ration', 'lettuce', 'potato']) if (inv[k] > 0) { inv[k]--; return k; } return ''; }
 
 // ------------------------------------------------------------------ machines
 MACH.bigtank = { size: [1.42, 1.42, 7.6], use: (g, e, r) => ({ s: e.hp <= 0 ? r.s : `${num(g.st.prop)} of ${g.st.propCap} kg propellant` }) };

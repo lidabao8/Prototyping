@@ -102,7 +102,7 @@ function sample(S, k) { const o = prop(k, S.mats.int); o.traverse(q => { q.castS
 // The model for a project is the first thing it opens, or the machine that it makes better.
 const SHOW = { heatpipe: 'radiator', cells: 'battery', light: 'hydro', survey: 'dish', keeping: 'nav' };
 function model(e, id) {
-  const k = opens(id)[0]?.[0] || SHOW[id] || 'research', B = BUILDS[k], o = B ? buildEquip(k) : prop(k, G.mats.int), p = o.userData.p || {};
+  const k = opens(id).find(q => !/^(cell|decor|paint)$/.test(BUILDS[q[0]]?.kind))?.[0] || SHOW[id] || 'research', B = BUILDS[k], o = B ? buildEquip(k) : prop(k, G.mats.int), p = o.userData.p || {};
   if (p.leaves) { let y = 0, z = p.rot ? .92 : .3; p.leaves.forEach((q, i) => { const a = (i % 2 ? -1 : 1) * .12; q.position.set(0, y, z); q.rotation.x = a; y -= Math.sin(a) * .9; z += Math.cos(a) * .9; q.visible = i < 4; }); if (p.boom) p.boom.scale.z = 3; } p.plants?.forEach(q => q.scale.setScalar(.8)); if (p.fire) p.fire.visible = false; if (p.scr) { p.scr.t.dispose(); p.scr.m.removeFromParent(); p.scr.m.geometry.dispose(); }
   const u = { uInv: { value: new THREE.Matrix4().copy(e.g.matrix).invert() }, uP: { value: 0 }, uI: { value: 1 }, uY: { value: new THREE.Vector2() } }, m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: 'uniform mat4 uInv; varying vec3 n,v; varying float y; void main(){ vec4 p=modelMatrix*vec4(position,1.); y=(uInv*p).y; n=normalize(mat3(uInv)*mat3(modelMatrix)*normal); v=normalize(mat3(uInv)*(cameraPosition-p.xyz)); gl_Position=projectionMatrix*viewMatrix*p; }',
