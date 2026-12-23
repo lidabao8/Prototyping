@@ -1,85 +1,99 @@
-// Point defense: four turrets that track small rocks, real rounds in flight, and debris with physics.
+// Point defense: two rotary cannons that fold out and track small rocks, real rounds in flight, and debris with physics.
 import * as T from 'three';
 const V = () => new T.Vector3(), a = V(), b = V(), c = V(), d = V(), n0 = V(), hv = V(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), S = V(), X = V();
-const MUZZLE = 420, RANGE = 235, RATE = 30, SMALL = 6.5, ROUNDS = 420, CHUNKS = 540, KINDS = 3, CAPC = 240, COST = 0.02;
+const MUZZLE = 420, RANGE = 400, RATE = 65, SMALL = 6.5, ROUNDS = 420, CHUNKS = 540, KINDS = 3, CAPC = 240, UNFOLD = 1.9, STAGES = [0.02, 0.17, 0.4, 0.74, 0.9];
 const rnd = () => Math.random() - 0.5, ball = (o, s) => o.set(rnd(), rnd(), rnd()).normalize().multiplyScalar(s);
-export const tough = r => 3 + r * r * 0.75; // hits that a rock takes
+export const tough = r => r <= SMALL ? 3 + r * r * 0.75 : 35 * (r / SMALL) ** 1.35; // hits that a rock takes: 35 at 6.5 units, about 215 at 25, 550 at 50
 
 export class Pdc {
   constructor(x, hits) {
     this.x = x; this.hits = hits; const { scene, field } = x; this.i = this.ci = 0;
     this.R = Array.from({ length: ROUNDS }, () => ({ l: 0, p: V(), v: V(), o: V() })); this.C = Array.from({ length: CHUNKS }, () => ({ l: 0, p: V(), v: V(), ax: V(), s: V(), q: new T.Quaternion(), near: [] }));
-    this.G = x.ship.guns.map(g => ({ g, dir: V().set(0, 0, -1), aim: V(), err: V(), k: null, on: 0, t: 0, side: 1 }));
+    this.G = x.ship.guns.map(g => ({ g, dir: V().set(0, 0, -1), aim: V(), err: V(), k: null, on: 0, t: 0, dep: 0, turn: 0, rate: 0, hot: 0 }));
     // Tracers: a quad between two points of the flight path, always turned to the camera
     const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position);
     this.aA = new T.InstancedBufferAttribute(new Float32Array(ROUNDS * 3), 3); this.aB = new T.InstancedBufferAttribute(new Float32Array(ROUNDS * 4), 4); g.setAttribute('A', this.aA); g.setAttribute('B', this.aB);
     this.m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
       vertexShader: `attribute vec3 A;attribute vec4 B;varying vec2 v;varying float k;void main(){v=vec2(position.x*2.,position.y+.5);k=B.w;vec4 a=viewMatrix*vec4(A,1.),b=viewMatrix*vec4(B.xyz,1.);if(b.z>-.4&&a.z>-.4){gl_Position=vec4(2.,2.,2.,1.);return;}
-        if(b.z>-.4)b=mix(a,b,(a.z+.4)/(a.z-b.z));if(a.z>-.4)a=mix(b,a,(b.z+.4)/(b.z-a.z));vec4 p=mix(a,b,v.y);vec3 s=normalize(cross(b.xyz-a.xyz+vec3(1e-4),p.xyz));p.xyz+=s*position.x*(.15-p.z*.006);gl_Position=projectionMatrix*p;}`,
+        if(b.z>-.4)b=mix(a,b,(a.z+.4)/(a.z-b.z));if(a.z>-.4)a=mix(b,a,(b.z+.4)/(b.z-a.z));vec4 p=mix(a,b,v.y);vec3 s=normalize(cross(b.xyz-a.xyz+vec3(1e-4),p.xyz));p.xyz+=s*position.x*(.1-p.z*.0055);gl_Position=projectionMatrix*p;}`,
       fragmentShader: `varying vec2 v;varying float k;void main(){float w=1.-v.x*v.x;float e=smoothstep(0.,.75,v.y)*smoothstep(1.,.96,v.y);vec3 c=mix(vec3(3.2,.85,.16),vec3(6.,4.,2.),w*w*v.y);gl_FragColor=vec4(c*w*w*e*k,1.);}` }));
     this.m.frustumCulled = false; this.m.renderOrder = 6; scene.add(this.m);
     // Debris uses the rock material, so a piece looks like the rock that it came from
     this.D = Array.from({ length: KINDS }, (_, i) => { const m = field.chunkMesh([1, 3, 5][i], CAPC); scene.add(m); return m; });
     this.clear();
   }
-  clear() { for (const r of this.R) r.l = 0; for (const k of this.C) k.l = 0; this.log = []; this.brk = []; this.level = 0; this.near = []; this.kills = 0; for (const g of this.G) { g.k = null; g.on = 0; g.dir.set(0, 0, -1); g.err.set(0, 0, 0); } }
+  clear() { for (const r of this.R) r.l = 0; for (const k of this.C) k.l = 0; this.log = []; this.brk = []; this.level = 0; this.near = []; this.kills = 0; for (const g of this.G) { g.k = null; g.on = g.dep = g.rate = g.hot = g.t = 0; g.dir.set(0, 0, -1); g.err.set(0, 0, 0); g.g.pose(0, g.dir, 0, 0); } }
+  get ready() { return this.G.some(g => g.dep >= 1); }
+  state() { return this.G.flatMap(g => [g.dep, g.dir.x, g.dir.y, g.dir.z, g.turn % 6.2832]); }
+  // Sounds and gas when a gun passes the next stage of the movement
+  stages(g, was, now) {
+    const { audio, fx, P } = this.x; STAGES.forEach((s, i) => { if ((was < s) === (now < s)) return; audio.servo(i, now < was); if (i > 0 || now < was) return;
+      const out = X.set(g.g.s, 0, 0).applyQuaternion(P.q).clone(), o = g.g.pos.clone().applyQuaternion(P.q).add(P.p); for (let k = 0; k < 14; k++) { ball(hv, 2).addScaledVector(out, 1 + Math.random() * 2).add(P.v); fx.emit(o, hv, 0.2 + Math.random() * 0.3, 0.12, [0.16, 0.165, 0.18], { a: 0.12, grow: 0.9, stretch: 0 }); } });
+  }
   // ---- aiming
   solve(k, o) { // where to point so that a round and the rock meet; null when out of range
     const { P } = this.x; a.copy(k.p).sub(o); b.copy(k.v).sub(P.v); const A = b.lengthSq() - MUZZLE * MUZZLE, B = 2 * a.dot(b), C = a.lengthSq(), D = B * B - 4 * A * C; if (D < 0) return null;
-    const t = (-B - Math.sqrt(D)) / (2 * A); if (!(t > 0) || t * MUZZLE > RANGE * 1.15) return null; this.tof = t; return c.copy(a).addScaledVector(b, t);
+    const t = (-B - Math.sqrt(D)) / (2 * A); if (!(t > 0) || t * MUZZLE > RANGE * 1.1) return null; this.tof = t; return c.copy(a).addScaledVector(b, t);
   }
   blocked(o, k) { a.copy(k.p).sub(o); const L = a.length(); a.divideScalar(L); for (const q of this.near) { if (q === k || q.r <= SMALL) continue; b.copy(q.p).sub(o); const s = b.dot(a); if (s > 0 && s < L && b.lengthSq() - s * s < (q.r * 1.02) ** 2) return true; } return false; }
-  threat(k) { // time until the rock is nearest, for rocks that come close to the path of the ship
-    const { P } = this.x; a.copy(k.p).sub(P.p); b.copy(P.v).sub(k.v); const s = b.lengthSq(); if (s < 25) return a.length() < 60 + k.r ? 1 : 99; const t = a.dot(b) / s; if (t < 0.05) return 99; return a.addScaledVector(b, -t).length() - k.r < 26 ? t : 99;
+  // How important a rock is; the lowest number is first. It is the gap between the rock and the path that the ship is on now.
+  // Rocks at the same gap (all rocks that will hit have gap 0) go by time. 99: not a target.
+  threat(k) {
+    const { P } = this.x; a.copy(k.p).sub(P.p); b.copy(P.v).sub(k.v); const s = b.lengthSq(); if (s < 25) return a.length() < 60 + k.r ? a.length() / 10 : 99; const t = a.dot(b) / s; if (t < 0.05 || t > 7) return 99; const gap = Math.max(0, a.addScaledVector(b, -t).length() - k.r - 2.4); if (gap > (k.r > SMALL ? 5 : 26)) return 99;
+    return gap + t * 0.8 + (k.r > SMALL && tough(k.r) - (k.dmg || 0) > t * RATE * 1.6 ? 12 : 0); // a large rock that cannot break in time waits
   }
-  arc(g, dir) { const y = dir.y * g.g.k; return y > -0.06 && (dir.z < 0.35 || y > 0.35) && !(this.haul && g.g.k < 0 && y > 0.3); }
-  shoot(dt, on) {
-    const { P, ship, fx, audio } = this.x, inv = Q.copy(P.q).invert().clone(), sp = P.v.length(), loose = 1 + (sp / 100) ** 2.6; let firing = 0, spent = 0;
-    const list = on ? this.near.filter(k => k.r <= SMALL && k.r > 0.7 && !k.gone).map(k => [this.threat(k), k]).filter(e => e[0] < 6).sort((p, q) => p[0] - q[0]) : []; const taken = new Set(this.G.map(g => g.k).filter(Boolean));
-    for (const g of this.G) {
-      const o = g.g.pos.clone().applyQuaternion(P.q).add(P.p); g.wait = (g.wait || 0) - dt; let k = g.k; const see = k => { const s = this.solve(k, o); return s && this.arc(g, d.copy(s).normalize().applyQuaternion(inv)) && !this.blocked(o, k); };
-      if (k && (!on || k.gone || this.threat(k) > 6 || !see(k))) { taken.delete(k); k = g.k = null; }
-      if (!k && list.length && g.wait <= 0) {
-        g.wait = 0.08; const e = list.find(e => !taken.has(e[1]) && see(e[1])) || list.find(e => see(e[1])); if (e) {
+  arc(g, dir) { return dir.x * g.g.s > (dir.z < 0 ? -0.17 : 0.1) && !(this.haul && dir.y < -0.6); }
+  shoot(dt, all) {
+    const { P, ship, fx, audio } = this.x, inv = Q.copy(P.q).invert().clone(), sp = P.v.length(), loose = 1 + (sp / 100) ** 2.6; let firing = 0;
+    const list = all ? this.near.filter(k => k.r > 0.7 && !k.gone).map(k => [this.threat(k), k]).filter(e => e[0] < 99).sort((p, q) => p[0] - q[0]) : []; const taken = new Set(this.G.map(g => g.k).filter(Boolean));
+    for (const [n, g] of this.G.entries()) {
+      const fit = this.health ? this.health[n] : 1, on = all && fit > 0.04, jam = fit < 0.5 && (this.x.field.T * 1.7 + n * 0.4) % 1 > 0.3 + fit; // a damaged gun is less exact, then it jams, then it stops
+      // Fold out or in. The right gun starts a moment after the left one. The barrels stop before the gun folds.
+      const was = g.dep, first = this.G[1 - n].dep, hold = on && n === 0 && g.dep === 0 && first < 0.1; if (on && !hold) g.dep = Math.min(1, g.dep + dt / UNFOLD); else if (!on && g.rate < 12 && g.dir.z < -0.97) g.dep = Math.max(0, g.dep - dt / UNFOLD * 1.15); if (was !== g.dep) this.stages(g, was, g.dep);
+      const armed = on && g.dep >= 1; g.hot = Math.max(0, g.hot - dt); g.warm = Math.max(0, (g.warm || 0) - dt); const o = g.g.pos.clone().applyQuaternion(P.q).add(P.p); g.wait = (g.wait || 0) - dt; let k = g.k; const see = k => { const s = this.solve(k, o); return s && this.arc(g, d.copy(s).normalize().applyQuaternion(inv)) && !this.blocked(o, k); };
+      if (k && (!armed || k.gone || this.threat(k) > 98 || !see(k))) { taken.delete(k); k = g.k = null; }
+      // Change the target when another rock is clearly nearer to the path
+      if (k && g.wait <= 0) { g.wait = 0.25; const now = this.threat(k), e = list.find(e => e[0] < now - 8 && !taken.has(e[1]) && see(e[1])); if (e) { taken.delete(k); k = g.k = null; } }
+      if (!k && armed && list.length) {
+        g.wait = 0.25; const e = list.find(e => !taken.has(e[1]) && see(e[1])) || list.find(e => see(e[1])); if (e) {
           k = g.k = e[1]; taken.add(k); g.on = 0; const L = k.p.distanceTo(o);
           // The first solution is wrong: too little lead against the motion of the rock, plus a random part
-          ball(g.err, 1); a.copy(k.p).sub(o).normalize(); g.err.addScaledVector(a, -g.err.dot(a)).normalize(); b.copy(k.v).sub(P.v); b.addScaledVector(a, -b.dot(a)); if (b.length() > 1) g.err.addScaledVector(b.normalize(), -1.3).normalize(); g.err.multiplyScalar((k.r * 1.5 + 2 + L * 0.026) * (0.8 + Math.random() * 0.5));
+          ball(g.err, 1); a.copy(k.p).sub(o).normalize(); g.err.addScaledVector(a, -g.err.dot(a)).normalize(); b.copy(k.v).sub(P.v); b.addScaledVector(a, -b.dot(a)); if (b.length() > 1) g.err.addScaledVector(b.normalize(), -1.3).normalize(); g.err.multiplyScalar((k.r * 1.3 + 2 + L * 0.026) * (0.8 + Math.random() * 0.5) * (g.warm > 0 ? 0.45 : 1)); // a gun that already fires has a better first solution
         }
       }
-      const want = d.set(0, 0.04 * g.g.k, -1); let far = 100;
+      const want = d.set(0.02 * g.g.s, 0, -1); let far = 100;
       if (k) {
         const s = this.solve(k, o); far = s.length(); g.on += dt; // the crew sees the first rounds pass, then corrects. High speed makes this slow.
-        if (g.on > this.tof * 0.7 + 0.12) g.err.multiplyScalar(Math.exp(-dt / (0.2 * loose))); want.copy(s).add(g.err).normalize().applyQuaternion(inv);
+        if (g.on > this.tof * 0.7 + 0.12) g.err.multiplyScalar(Math.exp(-dt / (0.16 * loose))); want.copy(s).add(g.err).normalize().applyQuaternion(inv);
       }
-      const an = g.dir.angleTo(want), mx = (k ? 7 : 2) * dt; if (an > 1e-4) g.dir.lerp(want, Math.min(1, mx / an)).normalize(); g.g.point(g.dir);
-      if (k && an < 0.05 + mx && far < RANGE) {
-        firing++; g.t -= dt; let q = 0; while (g.t <= 0 && q++ < 4) { g.t += 1 / RATE; g.side = -g.side; const w = 0.0036 * loose; a.copy(g.dir).applyQuaternion(P.q); a.x += (rnd() + rnd()) * w; a.y += (rnd() + rnd()) * w; a.z += (rnd() + rnd()) * w; a.normalize(); g.g.muzzle(g.side, b).applyQuaternion(P.q).add(P.p); spent += COST; const v = a.clone().multiplyScalar(MUZZLE).add(P.v); this.fire(b, v, -g.t); this.log.push([this.x.field.T, b.clone(), v]); }
+      const an = g.dir.angleTo(want), mx = (k ? 7 : 2) * dt; if (an > 1e-4) g.dir.lerp(want, Math.min(1, mx / an)).normalize(); g.rate += ((k ? 58 : armed ? 16 : 0) - g.rate) * (1 - Math.exp(-dt * (k ? 7 : 3))); g.turn += g.rate * dt; g.g.pose(g.dep, g.dir, g.turn, g.hot);
+      if (k && an < 0.05 + mx && far < RANGE && g.rate > 34 && !jam) {
+        firing++; g.hot = 0.05; g.warm = 1; g.t -= dt; let q = 0; while (g.t <= 0 && q++ < 4) { g.t += 1 / RATE; const w = 0.0025 * loose * (1 + 2.5 * (1 - fit)); a.copy(g.dir).applyQuaternion(P.q); a.x += (rnd() + rnd()) * w; a.y += (rnd() + rnd()) * w; a.z += (rnd() + rnd()) * w; a.normalize(); const v = a.clone().multiplyScalar(MUZZLE).add(P.v), late = Math.min(dt, Math.max(0, -g.t)); g.g.muzzle(b).addScaledVector(P.v, -late); /* where the muzzle was when this round left */ this.log.push([this.x.field.T - late, b.clone(), v]); this.fire(b, v, late, dt); }
       } else g.t = 0;
     }
     while (this.log.length && this.log[0][0] < this.x.field.T - 13) this.log.shift(); while (this.brk.length && this.brk[0][0] < this.x.field.T - 13) this.brk.shift();
-    this.level += ((firing ? 0.55 + firing * 0.12 : 0) - this.level) * (1 - Math.exp(-dt * 30)); audio.pdc(this.level); return spent;
+    this.level += ((firing ? 0.55 + firing * 0.16 : 0) - this.level) * (1 - Math.exp(-dt * 30)); audio.pdc(this.level);
   }
-  fire(p, v, late = 0) {
-    const { P, fx } = this.x, r = this.R[this.i = (this.i + 1) % ROUNDS]; r.p.copy(p); r.o.copy(p); r.v.copy(v); r.l = 1.1; r.born = 0; r.late = Math.max(0, late); r.k = this.i % 3 === 0 ? 1.25 : 0.6;
-    if (this.quiet) return; a.copy(v).sub(P.v).normalize(); // flash: a short star that moves with the ship
-    fx.emit(b.copy(p).addScaledVector(a, 0.25), P.v, 0.04, 0.9 + Math.random() * 0.6, [8, 4.8, 1.9], { stretch: 0, drag: 0 }); fx.emit(b.copy(p).addScaledVector(a, 0.5), hv.copy(a).multiplyScalar(26).add(P.v), 0.05, 0.22, [5, 2.2, 0.6], { stretch: 0.03 });
-    if (Math.random() < 0.25) fx.emit(p, hv.copy(a).multiplyScalar(9 + Math.random() * 5).add(P.v), 0.35, 0.18, [0.11, 0.1, 0.1], { a: 0.2, grow: 1.6, stretch: 0 });
+  // p: the muzzle at the moment of the shot, late: how long ago that was. The round then moves only by that time in this frame, so it leaves the barrel and not a point ahead of it.
+  fire(p, v, late = 0, dt = 0) {
+    const { P, fx } = this.x, r = this.R[this.i = (this.i + 1) % ROUNDS]; r.p.copy(p); r.o.copy(p); r.v.copy(v); r.l = 1.35; r.born = 0; r.late = late; r.fresh = true; r.k = this.i % 3 === 0 ? 1.3 : 0.6;
+    if (Math.random() < 0.3) { a.copy(v).sub(P.v).normalize(); fx.emit(b.copy(p).addScaledVector(P.v, late - dt), hv.copy(a).multiplyScalar(9 + Math.random() * 7).add(P.v), 0.4, 0.2, [0.12, 0.11, 0.11], { a: 0.2, grow: 1.9, stretch: 0 }); }
   }
   // ---- rounds
   rounds(dt, live) {
     const { field, haz, fx, P } = this.x;
     for (const r of this.R) {
-      if (r.l <= 0) continue; const h = dt + r.late; r.late = 0; r.l -= h; r.born += h; r.o.copy(r.p); const L = r.v.length() * h; a.copy(r.v).normalize(); let best = L, hit = null, wreck = null;
+      if (r.l <= 0) continue; const h = r.fresh ? r.late : dt; r.fresh = false; if (h <= 0) continue; r.l -= h; r.born += h; r.o.copy(r.p); const L = r.v.length() * h; a.copy(r.v).normalize(); let best = L, hit = null, wreck = null;
       for (const k of this.near) {
         if (k.gone) continue; b.copy(k.p).sub(r.p); const s = b.dot(a), R = k.r * 1.35, m = b.lengthSq() - s * s; if (m > R * R) continue; const w = Math.sqrt(R * R - m), t0 = Math.max(0, s - w), t1 = Math.min(best, s + w); if (t0 >= t1) continue;
-        const N = Math.min(14, Math.ceil((t1 - t0) / Math.max(0.35, k.r * 0.3))); for (let i = 0; i <= N; i++) { const t = t0 + (t1 - t0) * i / N; if (field.surface(k, c.copy(r.p).addScaledVector(a, t)) < 0.12) { best = t; hit = k; wreck = null; break; } }
+        for (let i = 0, t = t0; i < 26 && t <= t1; i++) { const g = field.surface(k, c.copy(r.p).addScaledVector(a, t)); if (g < 0.12) { best = t; hit = k; wreck = null; break; } t += Math.max(0.2, Math.min(g, 60) * 0.75); } // steps as long as the free distance, so the hit is on the surface
       }
       for (const z of haz.list) { if (z.gone || z.k === 'crate' || z.held || z.k === 'vent' || z.p.distanceTo(r.p) > z.R + L + 4) continue; for (let t = 0; t < best; t += 0.8) if (haz.surface(z, c.copy(r.p).addScaledVector(a, t)) < 0.1) { best = t; wreck = z; hit = null; break; } }
       let piece = null; if (!hit && !wreck) for (const k of this.big) { b.copy(k.p).sub(r.p); const s = b.dot(a); if (k.l > 0 && s > 0 && s < best && b.lengthSq() - s * s < k.r * k.r) { best = s; piece = k; } }
       const e = a.clone(); r.p.addScaledVector(e, best); if (!hit && !wreck && !piece) continue; r.l = 0; const at = r.p.clone();
       if (hit) {
         field.surface(hit, at, n0); const n = n0.clone(), col = this.dust(hit); fx.sparks(at, n, hit.v, 8, 30, [8, 4, 1.4]); fx.dustPuff(at, n, hit.v, 2, 0.6 + Math.min(1.4, hit.r * 0.2), col.map(x => x * 1.7)); this.bits(hit, at, n, 1 + (Math.random() < 0.4));
-        if (hit.r <= SMALL && live) { hit.dmg = (hit.dmg || 0) + 1; hit.w += rnd() * 0.5 / hit.r; if (hit.dmg >= tough(hit.r)) this.kill(hit, e); }
+        if (live) { hit.dmg = (hit.dmg || 0) + 1; hit.w += rnd() * 0.5 / (hit.r * Math.max(1, hit.r / 6)); { const f = hit.dmg / tough(hit.r); hit.heat0 ??= hit.heat; hit.heat = Math.max(hit.heat, 0.75 * f * f); } /* the cracks begin to glow */ if (hit.dmg >= tough(hit.r)) this.kill(hit, e); }
       } else if (wreck) { haz.surface(wreck, at, n0, hv); fx.sparks(at, n0.clone(), hv.clone(), 9, 34, [7, 4, 1.8]); }
       else { fx.sparks(at, n0.copy(e).negate(), piece.v, 6, 20); this.split(piece, e); }
     }
@@ -87,17 +101,17 @@ export class Pdc {
   dust(k) { return k.ice ? [0.34, 0.42, 0.47] : k.heat ? [0.34, 0.15, 0.08] : [0.23, 0.185, 0.15]; }
   // ---- breaking
   kill(k, dir) {
-    const { field } = this.x; k.gone = k.broke = 1; k.goneT = field.T; field.old.rocks.push(k); this.kills++; const o = { p: k.p.clone(), v: k.v.clone(), r: k.r, s: k.s, sd: k.sd, heat: k.heat, ice: k.ice, ax: k.ax.clone(), w: k.w, dir: dir.clone() }; this.brk.push([field.T, o]); this.shatter(o); this.onKill?.(k);
+    const { field } = this.x; k.gone = k.broke = 1; k.goneT = field.T; field.old.rocks.push(k); this.kills++; const o = { p: k.p.clone(), v: k.v.clone(), r: k.r, s: k.s, sd: k.sd, heat: k.heat0 ?? k.heat, ice: k.ice, ax: k.ax.clone(), w: k.w, dir: dir.clone() }; this.brk.push([field.T, o]); this.shatter(o); this.onKill?.(k);
   }
   shatter(k) {
-    const { fx, audio, P, field } = this.x, near = field.rocks.filter(q => !q.gone && q.p.distanceTo(k.p) < q.r * 1.35 + 45), col = this.dust(k), n = Math.round(11 + k.r * 3), g = Math.round(16 + k.r * 7), pw = 7 + k.r * 1.1;
+    const { fx, audio, P, field } = this.x, near = field.rocks.filter(q => !q.gone && q.p.distanceTo(k.p) < q.r * 1.35 + k.r + 42), col = this.dust(k), B = k.r > SMALL, n = Math.min(64, Math.round(11 + k.r * 3)), g = Math.min(130, Math.round(16 + k.r * 7)), pw = Math.min(26, 7 + k.r * 1.1), R = Math.min(k.r, 16);
     // Large pieces first: they start inside the rock and keep its motion and turn. The far side gets more of the push.
     const push = (s, r, v) => { ball(s, k.r * (0.25 + 0.55 * Math.cbrt(Math.random()))); v.copy(s).normalize().multiplyScalar(pw * (0.35 + Math.random() * 0.9) * (0.55 / (0.3 + r / k.r))); v.addScaledVector(k.dir, pw * (0.25 + Math.random() * 0.5)); v.add(a.copy(k.ax).multiplyScalar(k.w).cross(s)).add(k.v); s.add(k.p); };
-    const s = V(), v = V(); for (let i = 0; i < n; i++) { const r = k.r * (i < 4 ? 0.5 - i * 0.05 : 0.14 + 0.24 * Math.random() ** 1.5); push(s, r, v); this.chunk(s, v, r, k, near, 6 + Math.random() * 4); } for (let i = 0; i < g; i++) { const r = 0.05 + Math.random() ** 2 * 0.05 * k.r; push(s, r + k.r * 0.03, v); this.chunk(s, v, r, k, near, 3 + Math.random() * 4); }
-    n0.copy(k.dir).negate(); fx.emit(k.p, k.v, 0.16, k.r * 2.2, [5, 2.6, 1.1], { stretch: 0, grow: k.r * 12 }); const D = Math.round(16 + k.r * 4), lit = col.map(x => x * 1.5);
-    for (let i = 0; i < D; i++) { ball(a, k.r * 0.6 * Math.random()); ball(b, 3 + Math.random() * pw).addScaledVector(k.dir, 3).add(k.v); fx.emit(a.add(k.p), b, 0.9 + Math.random() * 1.5, k.r * (0.45 + Math.random() * 0.6), lit, { a: 0.32, grow: k.r * 1.9, stretch: 0, drag: 1.7 }); }
-    const N = 40 + k.r * 9 | 0; for (let i = 0; i < N; i++) { ball(b, 12 + Math.random() * 34).add(k.v); fx.emit(k.p, b, 0.5 + Math.random() * 1.1, 0.14 + Math.random() * 0.16, k.heat ? [7, 1.8, 0.3] : k.ice ? [1.6, 2.6, 3.4] : [6, 2.4, 0.7], { stretch: 0.03, near }); }
-    a.copy(k.p).sub(P.p); audio.crumble(Math.max(0.12, 1 - a.length() / 300) * Math.min(1, 0.4 + k.r * 0.12), Math.max(-1, Math.min(1, a.applyQuaternion(Q.copy(P.q).invert()).x / 60)));
+    const s = V(), v = V(); for (let i = 0; i < n; i++) { const r = Math.min(k.r, 11 + k.r * 0.08) * (i < 4 ? 0.5 - i * 0.05 : 0.14 + 0.24 * Math.random() ** 1.5); push(s, r, v); this.chunk(s, v, r, k, near, (B ? 8 : 6) + Math.random() * 4); } for (let i = 0; i < g; i++) { const r = 0.05 + Math.random() ** 2 * 0.05 * R; push(s, r + k.r * 0.03, v); this.chunk(s, v, r, k, near, 3 + Math.random() * 4); }
+    n0.copy(k.dir).negate(); fx.emit(k.p, k.v, B ? 0.24 : 0.16, k.r * (B ? 1.3 : 2.2), [5, 2.6, 1.1], { stretch: 0, grow: R * 12 }); const D = Math.min(90, Math.round(16 + k.r * 4)), lit = col.map(x => x * 1.5);
+    for (let i = 0; i < D; i++) { ball(a, k.r * 0.6 * Math.random()); ball(b, 3 + Math.random() * pw).addScaledVector(k.dir, 3).add(k.v); fx.emit(a.add(k.p), b, (B ? 0.6 : 0.9) + Math.random() * (B ? 1 : 1.5), k.r * (0.45 + Math.random() * 0.6) * (B ? 0.6 : 1), B ? col.map(x => x * 0.55) : lit, { a: B ? 0.13 : 0.32, grow: k.r * (B ? 0.9 : 1.9), stretch: 0, drag: 1.7 }); }
+    const N = Math.min(240, 40 + k.r * 9 | 0); for (let i = 0; i < N; i++) { ball(b, 12 + Math.random() * 34); a.copy(b).setLength(B ? k.r * 0.7 : 0).add(k.p); b.add(k.v); fx.emit(a, b, 0.5 + Math.random() * 1.1, 0.14 + Math.random() * 0.16, k.heat ? [7, 1.8, 0.3] : k.ice ? [1.6, 2.6, 3.4] : [6, 2.4, 0.7], { stretch: 0.03, near }); }
+    a.copy(k.p).sub(P.p); audio.crumble(Math.max(0.12, 1 - a.length() / 300) * Math.min(1.5, 0.4 + k.r * 0.12), Math.max(-1, Math.min(1, a.applyQuaternion(Q.copy(P.q).invert()).x / 60)));
   }
   bits(k, at, n, count) { const { field } = this.x, s = V(), v = V(); if (!k.nb || k.nbT < field.T - 1) { k.nb = field.rocks.filter(q => q !== k && q.p.distanceTo(k.p) < q.r * 1.35 + 40); k.nbT = field.T; } for (let i = 0; i < count; i++) { s.copy(at).addScaledVector(n, 0.15); ball(v, 5).addScaledVector(n, 5 + Math.random() * 9).add(k.v); this.chunk(s, v, 0.05 + Math.random() * 0.13, k, k.nb, 2 + Math.random() * 2); } }
   split(k, dir) { const s = V(), v = V(); for (let i = 0; i < 4; i++) { const r = k.r * (0.3 + Math.random() * 0.3); ball(s, k.r * 0.5); ball(v, 6 + Math.random() * 7).add(k.v).addScaledVector(dir, 4); this.chunk(s.add(k.p), v, r, k, k.near, 4 + Math.random() * 2); } this.x.fx.dustPuff(k.p, n0.set(0, 0, 0), k.v, 4, k.r * 0.8, this.dust(k)); k.l = 0; }
@@ -123,14 +137,17 @@ export class Pdc {
     this.D.forEach((m, i) => { m.count = cnt[i]; m.visible = cnt[i] > 0; m.instanceMatrix.needsUpdate = m.geometry.attributes.aI.needsUpdate = true; }); if (this.tick > 0.12 && !(this.tk > field.T)) { this.tk = field.T + 0.07; this.x.audio.tick(this.tick); }
   }
   // live: the run. film: the replay, which fires the recorded rounds again.
-  update(dt, cam, { live = false, film = false, haul = false, from = 0, to = 0 } = {}) {
-    const { field, P } = this.x; this.haul = haul; let cost = 0; this.big ??= []; this.near = field.rocks.filter(k => k.p.distanceToSquared(P.p) < (RANGE + 90 + k.r) ** 2);
-    if (film) { let n = 0; for (const [t, p, v] of this.log) if (t > from && t <= to) { this.fire(p, v, to - t); n++; const g = this.G[0]; a.copy(v).sub(P.v).normalize().applyQuaternion(Q2.copy(P.q).invert()); let best = null, bd = 9; for (const g of this.G) { const L = g.g.pos.distanceTo(b.copy(p).sub(P.p).applyQuaternion(Q2)); if (L < bd) { bd = L; best = g; } } if (best) best.g.point(best.dir.copy(a)); } for (const [t, k] of this.brk) if (t > from && t <= to) this.shatter(k); this.level += ((n ? 0.8 : 0) - this.level) * Math.min(1, dt * 14); this.x.audio.pdc(this.level); }
-    else cost = this.shoot(dt, live);
-    if (dt > 0) this.rounds(dt, live); this.debris(dt, cam); this.draw(dt); return cost;
+  update(dt, cam, { live = false, film = false, haul = false, from = 0, to = 0, guns = null, health = null } = {}) {
+    const { field, P } = this.x; this.haul = haul; this.health = health; this.big ??= []; this.near = field.rocks.filter(k => k.p.distanceToSquared(P.p) < (RANGE + 90 + k.r) ** 2);
+    if (film) {
+      let n = 0; if (guns) this.G.forEach((g, i) => { const [dep, x, y, z, turn] = guns.slice(i * 5, i * 5 + 5); if (dep !== g.dep && this.shown) this.stages(g, g.dep, dep); g.dep = dep; g.dir.set(x, y, z).normalize(); g.turn = turn; g.hot = Math.max(0, g.hot - dt); }); this.shown = true;
+      for (const [t, p, v] of this.log) if (t > from && t <= to) { this.fire(p, v, to - t, dt); n++; a.copy(p).sub(P.p).applyQuaternion(Q2.copy(P.q).invert()); this.G[a.x > 0 ? 0 : 1].hot = 0.05; }
+      for (const g of this.G) g.g.pose(g.dep, g.dir, g.turn, g.hot); for (const [t, k] of this.brk) if (t > from && t <= to) this.shatter(k); this.level += ((n ? 0.8 : 0) - this.level) * Math.min(1, dt * 14); this.x.audio.pdc(this.level);
+    } else { this.shown = false; this.shoot(dt, live); }
+    if (dt > 0) this.rounds(dt, live); this.debris(dt, cam); this.draw(dt);
   }
   draw() {
-    let n = 0; const { P } = this.x; for (const r of this.R) { if (r.l <= 0 || r.born <= 0) continue; a.copy(r.v).sub(P.v); const V0 = a.length(), L = Math.min(13, r.born * V0); a.multiplyScalar(L / V0); this.aA.setXYZ(n, r.p.x - a.x, r.p.y - a.y, r.p.z - a.z); this.aB.setXYZW(n, r.p.x, r.p.y, r.p.z, r.k * Math.min(1, r.l * 5)); n++; }
+    let n = 0; const { P } = this.x; for (const r of this.R) { if (r.l <= 0 || r.born <= 0) continue; a.copy(r.v).sub(P.v); const V0 = a.length(), L = Math.min(4.2, r.born * V0); a.multiplyScalar(L / V0); this.aA.setXYZ(n, r.p.x - a.x, r.p.y - a.y, r.p.z - a.z); this.aB.setXYZW(n, r.p.x, r.p.y, r.p.z, r.k * Math.min(1, r.l * 5)); n++; }
     this.m.geometry.instanceCount = n; this.m.visible = n > 0; this.aA.needsUpdate = this.aB.needsUpdate = true;
   }
 }

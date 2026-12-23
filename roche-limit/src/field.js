@@ -137,7 +137,14 @@ export class Field {
     this.cellG = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ uniforms: this.cellU, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
       vertexShader: `varying vec2 v;varying float d;void main(){v=uv*2.-1.;vec4 p=viewMatrix*modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);d=-p.z;p.xy+=position.xy*(15.+d*.034);gl_Position=projectionMatrix*p;}`,
       fragmentShader: `varying vec2 v;varying float d;uniform vec3 uCol;void main(){float r=length(v);float a=pow(max(0.,1.-r),3.)*.5+.5*pow(max(0.,1.-r),12.);gl_FragColor=vec4(uCol*a*smoothstep(1500.,700.,d),1.);}` }), 160); this.cellG.frustumCulled = false;
-    this.scene.add(this.cellM, this.cellR, this.cellG);
+    this.scene.add(this.cellM, this.cellR, this.cellG); this.kinds = [[this.cellM, this.cellR, this.cellG]];
+    // Two more pickups, with their own shape and color: three cannon shells, and a hull plate
+    const join = gs => { const o = new T.BufferGeometry(), L = gs.map(g => g.toNonIndexed()); for (const k of ['position', 'normal']) o.setAttribute(k, new T.Float32BufferAttribute(L.flatMap(g => [...g.attributes[k].array]), 3)); return o; };
+    const shell = x => new T.LatheGeometry([[0, -1.05], [0.27, -1.05], [0.27, -0.93], [0.21, -0.9], [0.27, -0.84], [0.27, 0.25], [0.2, 0.36], [0.2, 0.5], [0.13, 0.85], [0, 1.1]].map(p => new T.Vector2(...p)), 12).translate(x, Math.abs(x) > 0.1 ? -0.12 : 0.1, 0);
+    const slab = (r, h, z) => new T.CylinderGeometry(r, r, h, 6).rotateX(Math.PI / 2).translate(0, 0, z), bolts = Array.from({ length: 6 }, (_, i) => new T.CylinderGeometry(0.09, 0.09, 0.42, 6).rotateX(Math.PI / 2).translate(Math.cos(i * 1.0472 + 0.5236) * 0.72, Math.sin(i * 1.0472 + 0.5236) * 0.72, 0));
+    for (const [g, col] of [[join([-0.6, 0, 0.6].map(shell)), [1, 0.4, 0.05]], [join([slab(1.12, 0.2, 0), slab(0.52, 0.34, 0), ...bolts]), [0.62, 0.76, 1]]]) {
+      const uniforms = { ...this.cellU, uCol: { value: new T.Color(...col) } }; this.kinds.push([[g, cm], [rg, this.cellR.material], [this.cellG.geometry, this.cellG.material]].map(([g, m]) => { const M = m.clone(); M.uniforms = uniforms; const o = new T.InstancedMesh(g, M, 24); o.frustumCulled = false; o.count = 0; this.scene.add(o); return o; }));
+    }
     this.buildGate();
   }
   chunkMesh(shape, cap) {
@@ -252,10 +259,13 @@ export class Field {
       this.rand = old;
     }
   }
-  // One cell at a time, always the same distance apart in a sector. Every fifth cell is a large one.
+  // One energy cell at a time, always the same distance apart in a sector. Every fifth cell is a large one.
   cellGroup() {
     const R = this.rand, d = this.nextCell, { sec, i } = sectorAt(d), big = ++this.cellN % 5 === 0, a0 = R() * 6.28, off = big ? 0 : R() * Math.min(sec.clear * 0.5, 6);
-    this.line(d, c); c.x += Math.cos(a0) * off; c.y += Math.sin(a0) * off; this.cells.push({ p: c.clone(), val: big ? 3 : 1, t: R() * 6, got: 0 }); this.nextCell += 240 * (1 + i * 0.07);
+    this.line(d, c); c.x += Math.cos(a0) * off; c.y += Math.sin(a0) * off; this.cells.push({ p: c.clone(), val: big ? 3 : 1, t: R() * 6, got: 0 }); const gap = 240 * (1 + i * 0.07), n = this.cellN;
+    // Between the energy cells, a little off the line: gun ammunition and hull plates
+    for (const [kind, at, every] of [[1, 2, 7], [2, 5, 7]]) if (n % every === at) { const an = R() * 6.28, q = 10 + R() * 12; this.line(d + gap / 2, c); c.x += Math.cos(an) * q; c.y += Math.sin(an) * q * 0.8; this.clearAround(c, 6); this.note(c, 7); this.cells.push({ p: c.clone(), val: 1, kind, t: R() * 6, got: 0 }); }
+    this.nextCell += gap;
   }
   // Surface distance of a point to a rock, using the same function as the mesh.
   surface(k, p, n) {
@@ -302,15 +312,15 @@ export class Field {
     }
     if (ch) this.peb.instanceMatrix.needsUpdate = true;
     // cells
-    w = 0; let n = 0;
+    w = 0; const n = [0, 0, 0];
     for (let i = 0; i < this.cells.length; i++) {
       const k = this.cells[i]; if (k.got || !this.frozen && k.p.z > ship.z + 40) { k.goneT = this.T; O.cells.push(k); continue; } this.cells[w++] = k;
       k.t += dt; const s = (k.val > 1 ? 3.4 : 2.4) * (1 + 0.06 * Math.sin(k.t * 4));
-      M.compose(k.p, Q.setFromEuler(E.set(0.35, k.t * 1.6, 0.2)), S.setScalar(s)); this.cellM.setMatrixAt(n, M); this.cellG.setMatrixAt(n, M);
-      M.compose(k.p, Q.setFromEuler(E.set(k.t * 0.9, k.t * 0.7, 0)), S); this.cellR.setMatrixAt(n, M); n++;
+      M.compose(k.p, Q.setFromEuler(E.set(0.35, k.t * 1.6, 0.2)), S.setScalar(s)); const K = this.kinds[k.kind || 0], j = n[k.kind || 0]; if (j >= K[0].instanceMatrix.count) continue; n[k.kind || 0]++; K[0].setMatrixAt(j, M); K[2].setMatrixAt(j, M);
+      M.compose(k.p, Q.setFromEuler(E.set(k.t * 0.9, k.t * 0.7, 0)), S); K[1].setMatrixAt(j, M);
     }
     this.cells.length = w;
-    for (const m of [this.cellM, this.cellR, this.cellG]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    this.kinds.forEach((K, i) => { for (const m of K) { m.count = n[i]; m.visible = n[i] > 0; m.instanceMatrix.needsUpdate = true; } });
     const g = this.gates.find(g => g.d > d - 90); this.gate = g && g.d > d ? g : null;
     this.gateG.visible = !!g && g.d < d + 1300; if (g) { this.gateG.position.copy(g.p); this.gateG.rotation.z = time * 0.05; }
     if (this.gates.length && this.gates[0].d < d - 200) this.gates.shift();

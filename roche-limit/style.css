@@ -93,7 +93,7 @@ body[data-screen=play] #hud{opacity:var(--ho,1)}
 .lab{display:flex;justify-content:space-between;font-weight:600;font-size:.98rem;line-height:1;margin-bottom:.4rem}.lab b{font-variant-numeric:tabular-nums}
 .en{position:relative;height:13px;background:rgb(10 6 10/.6);box-shadow:0 0 0 1.5px rgb(246 239 230/.5)}.en i{position:absolute;inset:0;transform-origin:0 0}#h-en{background:var(--energy)}#h-elag{background:var(--paper)}
 #cluster.low #h-en{background:var(--harm)}#cluster.low .lab{color:#ffb09e}
-.hull{font-weight:600;font-size:.98rem;line-height:1;display:grid;gap:.4rem}.hull{grid-template-columns:1fr auto auto}.hull div{display:flex;gap:4px;order:2;grid-column:1/-1}#h-sas{margin-left:.8rem}#h-pdc{margin-left:.6rem}#h-pdc.hot{color:#ffb45e}#h-sas.off,#h-pdc.off{opacity:.45;text-decoration:line-through}.hull i{width:15px;height:13px;background:var(--paper);clip-path:polygon(0 0,100% 0,100% 68%,72% 100%,0 100%)}.hull i.off{background:rgb(246 239 230/.24)}.hull.one i:not(.off){background:var(--harm)}
+.hull{font-weight:600;font-size:.98rem;line-height:1;display:grid;gap:.4rem}.hull{grid-template-columns:1fr auto auto}.hull div{display:flex;gap:4px;order:2;grid-column:1/-1}#h-sas{margin-left:.8rem}#h-pdc{margin-left:.6rem}#h-pdc.hot{color:#ffb45e}#h-sas.off,#h-pdc.off{opacity:.45;text-decoration:line-through}.hull #h-hull{display:block;height:13px;background:rgb(246 239 230/.24)}.hull i{display:block;height:100%;width:100%;background:var(--paper);transition:width .25s}.hull.one i{background:var(--harm)}.hull.one b{color:var(--harm)}#h-hlab{white-space:nowrap;font-variant-numeric:tabular-nums}#h-hnum{display:inline-block;min-width:2.7rem;margin-left:.2rem}
 #h-call{left:50%;top:62%;transform:translateX(-50%);font-size:1.75rem;font-weight:700;line-height:1.05;text-align:center;white-space:nowrap}#h-call p{animation:call 1.3s both}
 #h-call p.bad{color:#ff9a82}
 @keyframes call{0%{opacity:0;transform:translateY(10px)}10%,65%{opacity:1;transform:none}100%{opacity:0}}
@@ -116,7 +116,7 @@ body[data-screen=play] #hud{opacity:var(--ho,1)}
 }
 @media(max-width:600px){
   .row{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:.4rem;padding:.2rem .5rem}.row .val{grid-template-columns:34px minmax(0,1fr) 34px}.row .val.one{padding:0}#tabs{gap:0 1rem}
-  .t-v,.t-p{top:148px}#cluster{grid-template-columns:auto minmax(0,1fr) auto;gap:.8rem}.speed b{font-size:2.8rem}.score b{font-size:2.5rem}.depth{top:92px;width:70vw}#h-title{top:26%}#h-call{white-space:normal;width:90vw;font-size:1.4rem}.hull i{width:10px}.list button{font-size:2rem}
+  .t-v,.t-p{top:148px}#cluster{grid-template-columns:auto minmax(0,1fr) auto;gap:.8rem}.speed b{font-size:2.8rem}.score b{font-size:2.5rem}.depth{top:92px;width:70vw}#h-title{top:26%}#h-call{white-space:normal;width:90vw;font-size:1.4rem}.list button{font-size:2rem}
 }
 @media(max-height:560px){.list button{font-size:1.55rem;min-height:38px;padding-block:.2rem}h1{font-size:4.6rem}#touch .t-l,#touch .t-r{bottom:190px}#e-score{font-size:4rem}.info{padding-block:.35rem .5rem}#s-end{gap:.2rem}}
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
@@ -127,3 +127,7 @@ body.touch #h-hint{bottom:auto;top:27%}
 }
 @media(max-height:560px){#emenu{grid-auto-flow:column;justify-content:start;column-gap:1.8rem}#e-title{font-size:2.3rem}#e-score{font-size:3.2rem}#e-ring{height:20px;margin:.3rem 0}#e-stats{margin-bottom:.3rem;gap:.1rem 1.6rem}}
 @media(max-width:600px){body.touch #h-hint{top:33%}}
+#h-pdc.none{opacity:.45}#h-pdc{white-space:nowrap;font-variant-numeric:tabular-nums}
+#h-plan{left:clamp(16px,3vw,44px);bottom:clamp(14px,4vh,42px);transform:scale(var(--hs));transform-origin:0 100%}body.cockpit #h-plan{bottom:auto;top:clamp(130px,22vh,190px);transform-origin:0 0}#h-plan svg{width:58px;display:block;overflow:visible}#h-plan p{margin:.45rem 0 0;font-weight:620;font-size:.9rem;white-space:nowrap;font-variant-numeric:tabular-nums}#h-plan path{fill:rgb(246 239 230/.4);stroke:rgb(8 5 9/.6);stroke-width:1}#h-plan .mid{fill:#ffb545}#h-plan .bad{fill:var(--harm)}#h-plan .out{fill:none;stroke:var(--harm);stroke-width:2.5;stroke-dasharray:4 3}
+#marks.blind .warn,#marks.blind .rv,#marks.blind #m-gate,#marks.blind #m-job,#marks.blind #m-cell{opacity:0!important}
+@media(max-width:600px){#h-plan svg{width:40px}#h-plan{bottom:118px}body.cockpit #h-plan{top:170px}#h-sas{display:none}#h-hnum{min-width:0}}@media(max-height:480px){#h-plan svg{width:36px}body.cockpit #h-plan{top:92px}}

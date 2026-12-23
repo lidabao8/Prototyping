@@ -90,9 +90,9 @@ export class Cockpit {
     plan(382, 170, 32, p => p.x, p => -p.y, [[-2.15, -0.5], [-1.5, -0.7], [-0.9, -1.2], [0.9, -1.2], [1.5, -0.7], [2.15, -0.5], [2.15, 0.5], [1.5, 0.7], [0.9, 1.2], [-0.9, 1.2], [-1.5, 0.7], [-2.15, 0.5]]); x.restore();
     // Right: energy and hull
     x.save(); x.translate(1140, 0); const low = st.energy < st.tank * 0.22; F(40); tx('Energy', 22, 44, low ? red : dim); F(94, 800); tx(String(Math.ceil(st.energy)), 478, 100, low ? red : paper, 'right'); x.fillStyle = '#26302f'; x.fillRect(22, 122, 456, 44); x.fillStyle = low ? red : en; x.fillRect(22, 122, 456 * st.energy / st.tank, 44); x.fillStyle = '#0a0f10'; for (let n = 1; n < 10; n++) x.fillRect(22 + n * 45.6 - 2, 122, 4, 44);
-    F(40); tx('Hull', 22, 222, dim); const n = st.hullMax, w = (456 - (n - 1) * 10) / n; for (let q = 0; q < n; q++) { x.fillStyle = q < st.hull ? (st.hull === 1 ? red : paper) : '#26302f'; x.fillRect(22 + q * (w + 10), 238, w, 40); } F(36); tx(st.sector, 22, 326, dim); x.restore();
+    F(40); tx('Hull', 22, 222, dim); if (st.ammo > 0) { F(40, 700); tx(`PDC ${Math.ceil(st.ammo)} s`, 478, 222, amber, 'right'); } F(40, 700); tx(`${st.hull}%`, 122, 222, st.hull < 25 ? red : paper); x.fillStyle = '#26302f'; x.fillRect(22, 238, 456, 40); x.fillStyle = st.hull < 25 ? red : paper; x.fillRect(22, 238, 4.56 * st.hull, 40); F(36); tx(st.sector, 22, 326, dim); x.restore();
     // Status lights
-    const L = [['RCS', st.level > 0.15, green], ['MAIN', st.thr > 0.05, '#8cc8ff'], ['RETRO', st.retro, amber], ['ENERGY', low, red], ['HULL', st.hull === 1, red], ['TIDE', st.tide, amber], ['HAZARD', st.hazard, red]]; F(23, 700); L.forEach(([t, on, c], q) => { x.fillStyle = on ? c : '#1b2222'; x.fillRect(q * 91.5 + 3, H0 + 6, 86, H1 - 12); tx(t, q * 91.5 + 46, H0 + 39, on ? '#0a0f10' : '#5d6665', 'center'); });
+    const L = [['RCS', st.level > 0.15, green], ['MAIN', st.thr > 0.05, '#8cc8ff'], ['RETRO', st.retro, amber], ['ENERGY', low, red], ['HULL', st.hull < 25, red], ['TIDE', st.tide, amber], ['HAZARD', st.hazard, red]]; F(23, 700); L.forEach(([t, on, c], q) => { x.fillStyle = on ? c : '#1b2222'; x.fillRect(q * 91.5 + 3, H0 + 6, 86, H1 - 12); tx(t, q * 91.5 + 46, H0 + 39, on ? '#0a0f10' : '#5d6665', 'center'); });
     this.tex.needsUpdate = true;
   }
   ball(st, cx, cy, R) { // attitude ball: world directions seen from the ship, nose in the middle

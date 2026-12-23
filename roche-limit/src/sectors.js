@@ -39,7 +39,7 @@ export function sectorAt(d) {
 }
 
 export const DIFFICULTY = {
-  Cadet: { hull: 6, drain: 0.7, dens: 0.72, speed: 0.86, score: 0.7, note: 'Six hull plates, slower ship, thinner field.' },
-  Pilot: { hull: 4, drain: 1, dens: 1, speed: 1, score: 1, note: 'Four hull plates. The intended run.' },
-  Ace: { hull: 2, drain: 1.25, dens: 1.25, speed: 1.14, score: 1.6, note: 'Two hull plates, a fast ship, and a dense field. Scores 1.6 times as much.' },
+  Easy: { harm: 0.65, drain: 0.7, dens: 0.72, speed: 0.86, score: 0.7, note: 'Hits do 35% less damage. Slower ship, thinner field.' },
+  Medium: { harm: 1, drain: 1, dens: 1, speed: 1, score: 1, note: 'Normal damage. The intended run.' },
+  Hard: { harm: 1, parts: true, drain: 1.25, dens: 1.25, speed: 1.14, score: 1.6, note: 'Each hit also damages a part of the ship: engine, jets, sensors, tank or guns. Faster ship, dense field. Scores 1.6 times as much.' },
 };

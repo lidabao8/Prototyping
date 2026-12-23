@@ -48,7 +48,7 @@ export const TABS = [
     ['resetKeys', 'Reset all keys', 'action', 'Puts every key back to its first setting.'],
   ]],
   ['Game', [
-    ['pdc', 'Point defense', 'bool', 'Four turrets shoot small rocks that come near your path. They need time to find the range, and at high speed they mostly miss.'],
+    ['pdc', 'Point defense', 'bool', 'Two rotary cannons shoot the rocks nearest to your path while they have ammunition. Off keeps them folded in and saves the ammunition.'],
     ['rivals', 'Rival ships', 'bool', 'Other pilots fly the same lane and take some of the energy cells. Races and the daily run always have them.'],
     ['replay', 'Crash replay', 'bool', 'Shows the last ten seconds from outside cameras after you lose the ship. Press any key to skip it.'],
   ]],
@@ -87,6 +87,8 @@ export function load() {
     const touch = matchMedia('(pointer:coarse)').matches; if (touch) Object.assign(s, PRESETS.Medium, { quality: 'Medium', sas: 'Follow lane' });
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) s.calm = true;
   }
-  return { s, rec: { best: {}, far: 0, runs: 0, sector: 0, diff: 'Pilot', cr: 0, up: {}, paint: 'Grey', paints: ['Grey'], jobSeed: 0, daily: {}, ...(d.rec || {}) } };
+  const NAMES = { Cadet: 'Easy', Pilot: 'Medium', Ace: 'Hard' }, old = d.rec; // difficulty names from earlier versions
+  if (old) { if (NAMES[old.diff]) old.diff = NAMES[old.diff]; if (!['Easy', 'Medium', 'Hard'].includes(old.diff)) delete old.diff; for (const k in NAMES) if (old.best?.[k] != null) { old.best[NAMES[k]] = Math.max(old.best[NAMES[k]] || 0, old.best[k]); delete old.best[k]; } }
+  return { s, rec: { best: {}, far: 0, runs: 0, sector: 0, diff: 'Medium', cr: 0, up: {}, paint: 'Grey', paints: ['Grey'], jobSeed: 0, daily: {}, ...(d.rec || {}) } };
 }
 export function save(s, rec) { try { localStorage.setItem(KEY, JSON.stringify({ s, rec })); } catch {} }
