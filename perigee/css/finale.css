@@ -1,1 +1,20 @@
-/* finale */
+/* ---- in play: the burn panel, a printed scale like the edge meters ---- */
+#dep { position: absolute; left: 50%; top: 26px; width: 270px; margin-left: -135px; font-size: 13px; }
+#dep .r { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; } #dep b { font-size: 17px; line-height: 1.3; } #dep .r:first-child { align-items: baseline; }
+#dep svg { display: block; overflow: visible; margin: 3px 0 1px; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .9)); } #dep polygon { transition: transform .12s linear; }
+
+/* ---- departure plan ---- */
+.fin { display: grid; grid-template-columns: 1fr 476px; gap: 38px; align-items: start; }
+.ck { display: grid; grid-template-columns: 21px 1fr auto; gap: 13px; align-items: center; padding: 8px 2px 8px 0; border-bottom: 1px solid var(--rule); font-size: 15px; } .cks .ck:first-child { border-top: 1px solid var(--rule); }
+.ck svg { width: 21px; height: 21px; overflow: visible; } .ck rect { fill: none; stroke: var(--ink); stroke-width: 2; } .ck path { fill: none; stroke: var(--blue); stroke-width: 3.4; opacity: 0; } .ck.ok path { opacity: 1; } .ck b { font-weight: 700; }
+.fin .say.one { min-height: 78px; padding-top: 14px; } .fin .rowb { margin: 6px 0 0; } .fin .st { margin-top: 12px; }
+.plot { display: block; width: 100%; height: auto; background: var(--leaf); box-shadow: inset 0 0 0 1px var(--rule); }
+.plot path, .plot ellipse { fill: none; stroke: var(--ink); stroke-width: 1.4; } .plot .next { stroke-dasharray: 5 4; } .plot .old { stroke: #87928f; } .plot .now { stroke: var(--blue); stroke-width: 3; } .plot .mark { stroke-width: 1.2; } .plot .ring { stroke: #b49a68; stroke-width: 4; }
+.plot .day { fill: var(--card); stroke: var(--ink); stroke-width: 1.4; } .plot .dark { fill: #59656a; stroke: none; } .plot .air { fill: none; stroke: var(--blue); stroke-width: 1; } .plot .me { fill: var(--red); stroke: var(--leaf); stroke-width: 2; }
+.plot text { font: 12px B612; fill: var(--soft); } .plot .n { font-weight: 700; fill: var(--ink); } .plot .tag { fill: var(--leaf); }
+.ot { font-size: 13px; margin-top: 9px; } .ot th { font-weight: 400; color: var(--soft); text-align: right; font-size: 12px; padding: 2px 0 4px 6px; } .ot td { padding: 4px 0 4px 6px; text-align: right; font-weight: 400; white-space: nowrap; } .ot td:first-child { text-align: left; padding-left: 0; } .ot .cur td { font-weight: 700; } .why { font-size: 12.5px; line-height: 1.4; color: var(--soft); margin-top: 9px; border-top: 1px solid var(--rule); padding-top: 8px; }
+
+/* ---- the ending ---- */
+.pan.end .book.slim { width: min(470px, calc(100 * var(--vw) - 60px)); } .pan.end .page h2 { font-size: 46px; letter-spacing: -.04em; } .lead { font-size: 17px; margin-bottom: 14px; } .log table { font-size: 15px; } .log td { padding: 6px 0; } .log tr:last-child td { border-bottom: 1px solid var(--rule); } .cr { font-size: 12.5px; color: var(--soft); margin-top: 13px; }
+.title .won { font-size: 15px; line-height: 1.3; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .6); }
+@media (max-width: 900px) { .fin { grid-template-columns: 1fr; } }

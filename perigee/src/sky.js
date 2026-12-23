@@ -27,35 +27,37 @@ vec3 stars(vec3 d){
   if(w>.02){ float f=fbm(d*5.), f2=fbm(d*13.+3.); float dust=smoothstep(.42,.66,fbm(d*7.+9.))*exp(-b*b*90.);
     c+=w*(vec3(.95,.86,.78)*pow(f*f2*3.1,2.2)*.085)*(1.-dust*.85); }
   return c; }
+int gN=0; vec2 gDx,gDy; float gW=0., gP=0.; // gP: size of one pixel in planet radii. gW: size of one pixel at the rings. It hides ringlets that are too thin to draw. gN: more than 0 in extra samples of one pixel, which use the texture size of the first
 // Ring opacity at radius r, in planet radii. Gaps and ringlets are fixed noise in one dimension.
 float ringD(float r){
   if(r<1.24||r>2.36) return 0.;
   float a=n3(vec3(r*26.,1.,0.)), b=n3(vec3(r*95.,2.,0.)), c=n3(vec3(r*420.,3.,0.));
+  if(gW>0.){ a=mix(a,.5,smoothstep(.012,.05,gW)); b=mix(b,.5,smoothstep(.003,.012,gW)); c=mix(c,.5,smoothstep(.0007,.003,gW)); }
   float d=smoothstep(1.24,1.5,r)*mix(.22,.92,smoothstep(1.46,1.60,r))*(.55+.75*a)*(.72+.5*b)*(.88+.24*c);
   d*=1.-.93*smoothstep(.030,.022,abs(r-2.02)); d*=mix(1.,.62,smoothstep(2.05,2.07,r)); d*=1.-.85*smoothstep(.007,.004,abs(r-2.24)); d*=1.-.6*smoothstep(.010,.004,abs(r-1.72));
   return clamp(d*smoothstep(2.36,2.34,r),0.,.97); }
 vec4 ringAt(vec3 ro, vec3 rd, float tmax){
   float dn=dot(rd,uPole); if(abs(dn)<1e-4) return vec4(0); float t=-dot(ro,uPole)/dn; if(t<0.||t>tmax) return vec4(0);
-  vec3 p=ro+rd*t; float r=length(p), d=ringD(r); if(d<=0.) return vec4(0);
+  vec3 p=ro+rd*t; float r=length(p), d=ringD(r); if(uAlt>.4) d*=smoothstep(.004,.034,t); if(d<=0.) return vec4(0);
   float cosS=dot(uSun,uPole), side=sign(cosS)*sign(-dn), op=1.-pow(1.-d,1./max(abs(dn),.14));
   float sb=dot(p,uSun), sd=sqrt(max(dot(p,p)-sb*sb,0.)); float sh=sb<0.?smoothstep(.993,1.012,sd):1.;
   float ph=dot(rd,uSun), lit=side>0.?(.62+.5*pow(max(-ph,0.),6.)):.34*(1.-d*.8)+.9*pow(max(ph,0.),10.)*(1.-d);
   vec3 col=mix(vec3(.62,.52,.42),vec3(.93,.86,.76),n3(vec3(r*33.,9.,0.))); col=mix(col,vec3(.55,.60,.68),smoothstep(1.6,1.3,r)*.6);
   return vec4(col*vec3(1.06,1.,.92)*(lit*sh*1.75+.004),op); }
-void main(){
-  vec3 rd=normalize(vDir); float D=1.+uAlt; vec3 ro=vec3(0,D,0);
-  float b=dot(ro,rd), c=D*D-1., disc=b*b-c;
+vec3 shade(vec3 rd){
+  float D=1.+uAlt; vec3 ro=vec3(0,D,0); float L1=smoothstep(5.,1.5,uAlt), L2=smoothstep(1.2,.2,uAlt); // fine detail fades with distance
+  float b=dot(ro,rd), pd=D*length(rd.xz), disc=1.-pd*pd;   // pd: closest approach to the center. This form stays exact far away
   vec3 col=vec3(0); float sunVis=1.;
-  float tca=-b, pd=sqrt(max(D*D-b*b,0.));   // closest approach to the center
+  float tca=-b;
   bool hit=disc>0.&&b<0.;
   vec3 sunCol=vec3(1.,.96,.9);
   if(hit){
    if(uGiant>.5){
     float t=-b-sqrt(max(disc,0.)); vec3 n=ro+rd*t, e=uEarth*n, v=-rd;
-    vec2 uv=uvOf(e); vec2 dx=dFdx(uv), dy=dFdy(uv);
-    if(abs(dx.x)>.5) dx.x-=sign(dx.x); if(abs(dy.x)>.5) dy.x-=sign(dy.x);
+    vec2 uv=uvOf(e); vec2 dx=gN>0?gDx:dFdx(uv), dy=gN>0?gDy:dFdy(uv);
+    if(abs(dx.x)>.5) dx.x-=sign(dx.x); if(abs(dy.x)>.5) dy.x-=sign(dy.x); gDx=dx; gDy=dy;
     float mu=dot(n,uSun), day=smoothstep(-.10,.14,mu);
-    vec3 q=e*vec3(210.,360.,210.); float d1=uLow>.5?.5:fbm(q), d2=uLow>.5?.5:fbm(q*3.7+d1*2.);
+    vec3 q=e*vec3(210.,360.,210.); float d1=uLow>.5?.5:mix(.5,fbm(q),L1), d2=uLow>.5?.5:mix(.5,fbm(q*3.7+d1*2.),L2);
     vec2 wu=uv+vec2(d1-.5,(d2-.5)*.35)*.0016; vec4 T=samp(tDay,wu,dx,dy);
     vec3 so=uEarth*normalize(n+(uSun-n*mu)*.0032/max(mu+.14,.14)); float hs=samp(tDay,uvOf(so)+vec2(d1-.5,(d2-.5)*.35)*.0016,dx,dy).a;
     float h=T.a+(d2-.5)*.20+(d1-.5)*.16, rel=clamp((h-hs-(d1-.5)*.1)*2.6,-.55,.6);
@@ -76,17 +78,17 @@ void main(){
     vec4 R=ringAt(ro,rd,t); col=mix(col,R.rgb,R.a);
    } else {
     float t=-b-sqrt(max(disc,0.)); vec3 n=ro+rd*t; vec3 e=uEarth*n;
-    vec2 uv=uvOf(e); vec2 dx=dFdx(uv), dy=dFdy(uv);
-    if(abs(dx.x)>.5) dx.x-=sign(dx.x); if(abs(dy.x)>.5) dy.x-=sign(dy.x);
+    vec2 uv=uvOf(e); vec2 dx=gN>0?gDx:dFdx(uv), dy=gN>0?gDy:dFdy(uv);
+    if(abs(dx.x)>.5) dx.x-=sign(dx.x); if(abs(dy.x)>.5) dy.x-=sign(dy.x); gDx=dx; gDy=dy;
     float mu=dot(n,uSun), day=smoothstep(-.09,.16,mu);
     vec3 alb=samp(tDay,uv,dx,dy).rgb; alb*=alb;
     float ocean=smoothstep(.02,.09,alb.b-alb.r*1.05)*smoothstep(.5,.2,alb.r);
-    float det=uLow>.5?.5:fbm(e*230.); float det2=uLow>.5?.5:fbm(e*900.);
+    float det=uLow>.5?.5:mix(.5,fbm(e*230.),L1); float det2=uLow>.5?.5:mix(.5,fbm(e*900.),L2);
     alb=mix(alb*mix(.62,1.42,det)*mix(.78,1.22,det2), vec3(.006,.026,.062)+alb*.55, ocean);
     // clouds, with their shadow on the ground
     vec3 warp=vec3(det-.5,det2-.5,det-det2)*.0032;
     vec2 cu=uvOf(normalize(e+warp)); float cl=samp(tCloud,cu,dx,dy).r;
-    float edge=uLow>.5?.5:fbm(e*vec3(420.,520.,420.)+2.);
+    float edge=uLow>.5?.5:mix(.5,fbm(e*vec3(420.,520.,420.)+2.),L2);
     cl=smoothstep(.05,.8,cl*1.25+(edge-.5)*.55*smoothstep(.0,.25,cl)*(1.-cl*.55)); 
     vec3 se=uEarth*normalize(n+ (uSun-n*mu)*.0035/max(mu+.12,.12)); float sh=samp(tCloud,uvOf(normalize(se+warp)),dx,dy).r;
     vec3 warm=mix(vec3(1.,.36,.12),vec3(1.,.97,.93),smoothstep(-.02,.3,mu));
@@ -129,7 +131,7 @@ void main(){
       float ag=exp(-pow((a-.0145)/.0013,2.));           // airglow
       at+=ag*mix(vec3(.10,.24,.10),vec3(.20,.12,.30),uGiant)*.16*(1.-lit*.9);
       at+=exp(-x*.8)*vec3(.002,.004,.01);
-      col=s+at;
+      at*=min(1.,.012/max(gP,1e-5)); col=s+at;           // far away the air is thinner than a pixel
     } else col=s;
   }
   if(uNoSun<.5&&sunVis>0.){
@@ -137,6 +139,13 @@ void main(){
     float disk=smoothstep(.0078,.0068,ang);
     col+=sunCol*sunVis*(disk*900.+exp(-ang*95.)*5.+exp(-ang*24.)*.45);
   }
+  return col; }
+void main(){
+  vec3 rd=normalize(vDir), dx=dFdx(rd), dy=dFdy(rd); float px=max(length(dx),length(dy)); gW=px*max(uAlt-.3,0.); gP=px*(1.+uAlt); gDx=vec2(px,0.); gDy=vec2(0.,px);
+  vec3 col=shade(rd);
+  // Far away the edge of the planet and the rings are thinner than a pixel, so take more samples there.
+  if(uAlt>.4&&uLow<.5&&rd.y<0.){ float D=1.+uAlt, pd=D*length(rd.xz), w=px*D*1.5; bool edge=abs(pd-1.)<w+.03;
+    if(edge||(uAlt>3.&&pd<1.)||(uGiant>.5&&uAlt>1.4&&pd>1.&&pd<2.5)){ gN=1; for(int i=1;i<4;i++){ vec2 j=vec2(i==1?.5:i==2?-.25:.25,i==1?.12:i==2?.5:-.45); col+=shade(normalize(rd+dx*j.x+dy*j.y)); } col*=.25; } }
   o=vec4(col,1.);
 }`;
 // Cloud bands for the giant, baked once. RGB is color and A is cloud height.
@@ -197,7 +206,7 @@ export class Sky {
   }
   // t: seconds since the start. Sets the attitude of the sky relative to the station.
   update(t) {
-    const th = this.th = t / ORBIT * Math.PI * 2 - 1.12;
+    if (this.orb) this.alt = this.orb.alt(t); const th = this.th = this.angle(t);
     const a = new THREE.Vector3(1, 0, 0), b = new THREE.Vector3(0, Math.sin(INC), -Math.cos(INC));
     const up = a.clone().multiplyScalar(Math.cos(th)).addScaledVector(b, Math.sin(th));
     const fwd = a.multiplyScalar(-Math.sin(th)).addScaledVector(b, Math.cos(th));
@@ -210,15 +219,17 @@ export class Sky {
     this.u.uEarth.value.set(c, 0, s, 0, 1, 0, -s, 0, c).multiply(M);
     const el = Math.asin(this.sun.y), dip = -Math.acos(1 / (1 + this.alt)), x = el - dip; this.u.uAlt.value = this.alt;
     this.vis = THREE.MathUtils.smoothstep(x, -.004, .05); this.warm = 1 - THREE.MathUtils.smoothstep(x, .0, .13);
-    this.earthLit = THREE.MathUtils.smoothstep(this.sun.y, -.3, .75);
+    this.earthLit = THREE.MathUtils.smoothstep(this.sun.y, -.3, .75) * Math.min(1, ((1 + ALT) / (1 + this.alt)) ** 2);
     this.u.uT.value = t;
   }
   setWorld(maps) { this.u.tDay.value = maps.day; this.u.tNight.value = maps.night || maps.day; this.u.tCloud.value = maps.cloud || maps.day; this.u.uGiant.value = maps.giant ? 1 : 0; }
   // Fraction of the orbit, and where the dark part lies. For the orbit strip in the HUD.
+  // Place on the orbit, in radians. orb replaces the circle when the station leaves: { angle(t), alt(t), svg(), dot(t), text(t) }. See finale.js.
+  angle(t) { return this.orb ? this.orb.angle(t) : t / ORBIT * Math.PI * 2 - 1.12; }
   phase(t) { return ((t / ORBIT) % 1 + 1) % 1; }
   visAt(t) {
-    const th = t / ORBIT * Math.PI * 2 - 1.12, s = this.sunI;
+    const th = this.angle(t), s = this.sunI, alt = this.orb ? this.orb.alt(t) : this.alt;
     const y = Math.cos(th) * s.x + Math.sin(th) * (Math.sin(INC) * s.y - Math.cos(INC) * s.z);
-    return Math.asin(y) > -Math.acos(1 / (1 + this.alt));
+    return Math.asin(y) > -Math.acos(1 / (1 + alt));
   }
 }
