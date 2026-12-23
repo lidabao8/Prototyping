@@ -26,7 +26,7 @@ export class Input {
     const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected), was = this.pad; this.pad = {}; this.nav.length = 0; this.g2 = null;
     if (gp) {
       const dz = S.deadzone / 100, ax = v => Math.abs(v) < dz ? 0 : (Math.abs(v) - dz) / (1 - dz) * Math.sign(v), b = i => gp.buttons[i]?.value > 0.3; let gx = ax(gp.axes[0] || 0), gy = ax(gp.axes[1] || 0); this.g2 = [ax(gp.axes[2] || 0), ax(gp.axes[3] || 0)];
-      const P = this.pad = { a: b(0), b: b(1), lb: b(4), rb: b(5), lt: b(6), rt: b(7), x: b(2), y: b(3), r3: b(11), l3: b(10), start: b(9), up: b(12) || gy < -0.6, down: b(13) || gy > 0.6, left: b(14) || gx < -0.6, right: b(15) || gx > 0.6 };
+      const P = this.pad = { a: b(0), b: b(1), lb: b(4), rb: b(5), lt: b(6), rt: b(7), x: b(2), y: b(3), r3: b(11), l3: b(10), start: b(9), sel: b(8), up: b(12) || gy < -0.6, down: b(13) || gy > 0.6, left: b(14) || gx < -0.6, right: b(15) || gx > 0.6 };
       if (this.playing) { this.look.x += ((b(14) ? 1 : 0) - (b(15) ? 1 : 0)) * dt * 1.6; this.look.y += ((b(12) ? 1 : 0) - (b(13) ? 1 : 0)) * dt * 1.2; }
       for (const n in P) if (P[n] && !was[n]) this.nav.push(n); if (Object.values(P).some(Boolean) || Math.abs(gx) + Math.abs(gy) > 0.2) this.device = 'pad'; this.gp = gp; x = gx * Math.abs(gx) ** 0.4; y = gy * Math.abs(gy) ** 0.4;
     }
@@ -38,7 +38,7 @@ export class Input {
     const P = this.pad, t = c => this.tap.has(c), hold = on(K.boost) || this.mb.has(0) || P.a || P.rt || this.held.boost;
     this.thrUp = !!hold; this.thrDn = !!(on(K.brake) || this.mb.has(2) || P.b || P.lt || this.held.brake); this.full = t(K.full); this.cut = t(K.cut);
 const ax = (a, b) => (on(K[b]) ? 1 : 0) - (on(K[a]) ? 1 : 0), H = this.held, g2 = this.g2 || [0, 0], f = 1 - Math.exp(-dt * 14), to = (n, v) => (this[n] += (clamp1(v) - this[n]) * f, Math.abs(this[n]) < 0.01 && (this[n] = 0));
-    to('r', ax('rollL', 'rollR') + (P.rb ? 1 : 0) - (P.lb ? 1 : 0)); to('tx', ax('slideL', 'slideR') + g2[0] + (H.slideR ? 1 : 0) - (H.slideL ? 1 : 0)); to('ty', ax('slideD', 'slideU') - g2[1]); to('tz', ax('slideB', 'slideF')); this.sas = t(K.sas); this.pdc = t(K.pdc) || t('Tpdc') || this.nav.includes('l3'); this.view = t(K.view) || t('Tview') || this.nav.includes('y'); this.quit = t('Enter') || t('NumpadEnter') || this.nav.includes('x'); this.center = t(K.center) || this.nav.includes('r3');
+    to('r', ax('rollL', 'rollR') + (P.rb && !P.lb ? 1 : 0) - (P.lb && !P.rb ? 1 : 0)); to('tx', ax('slideL', 'slideR') + g2[0] + (H.slideR ? 1 : 0) - (H.slideL ? 1 : 0)); to('ty', ax('slideD', 'slideU') - g2[1]); to('tz', ax('slideB', 'slideF')); this.sas = t(K.sas); this.rail = t(K.rail) || t('Trail') || !!(P.lb && P.rb && (this.nav.includes('lb') || this.nav.includes('rb'))); this.decoy = t(K.decoy) || t('Tdecoy') || this.nav.includes('sel'); this.pdc = t(K.pdc) || t('Tpdc') || this.nav.includes('l3'); this.view = t(K.view) || t('Tview') || this.nav.includes('y'); this.quit = t('Enter') || t('NumpadEnter') || this.nav.includes('x'); this.back = !!(on(K.back) || this.pad.x || this.held.back); this.center = t(K.center) || this.nav.includes('r3');
     this.pause = t(K.pause) || t('Escape') || this.nav.includes('start'); this.tap.clear();
   }
   rumble(k, ms) { if (this.S().rumble && this.device === 'pad') this.gp?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, k), weakMagnitude: Math.min(1, k * 0.7) }).catch?.(() => {}); }
