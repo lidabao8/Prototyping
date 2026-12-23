@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Perspective</title>
-<meta name="description" content="A 3D puzzle game. Turn the view until separate buildings line up, then roll across.">
+<meta name="description" content="A 3D puzzle game. Turn the view until separate buildings meet, then roll across.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f55b5'/%3E%3Cpath d='M8 27V15a8 8 0 0 1 16 0v12z' fill='%23ffe3a3'/%3E%3C/svg%3E">
 </head>
 <body data-screen="title">
@@ -17,6 +17,7 @@
 </section>
 
 <header id="name"></header>
+<div id="lights" role="img" hidden></div>
 <p id="hint" role="status"></p>
 <nav id="bar" aria-label="Game">
   <button id="help">Hint</button><button id="restart">Start again</button><button data-levels>Levels</button><button id="sound" aria-pressed="true">Sound on</button>
@@ -31,13 +32,14 @@
     <div><dt>Turn the view</dt><dd>Drag, or arrow keys</dd></div>
     <div><dt>Roll the marble</dt><dd>W A S D, or the stick on a touch screen</dd></div>
     <div><dt>Turn a bridge</dt><dd>Drag the bridge, or Q and E</dd></div>
+    <div><dt>Open the gate</dt><dd>Find every light</dd></div>
     <div><dt>Zoom</dt><dd>Wheel, or pinch</dd></div>
   </dl>
 </section>
 
 <section id="finale" role="dialog" aria-label="The end" hidden>
   <h2>The day is complete</h2>
-  <p>You crossed fifteen gaps that were never closed.</p>
+  <p>You crossed every gap, and not one of them was ever closed.</p>
   <div><button id="again">Play from dawn</button></div>
 </section>
 

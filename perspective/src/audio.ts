@@ -61,6 +61,10 @@ export class Sound {
     this.note(88 + Math.random() * 2, c.currentTime, 0.07, g, 'sine', 0.001, 0.15); this.note(95 + Math.random() * 2, c.currentTime, 0.04, g * 0.5, 'sine', 0.001, 0.1); this.note(50, c.currentTime, 0.06, g, 'triangle', 0.001, 0.05);
   }
   pad() { [0, 2, 4, 7].forEach((d, i) => this.bell(this.deg(d), 0.11, i * 0.13)); }
+  /** A light is found. Each one is higher than the one before. */
+  light(n: number) { [6, 9, 11].forEach((d, i) => this.bell(this.deg(d + n), 0.12, i * 0.09)); }
+  spring() { const c = this.ctx; if (c) { [0, 4, 7, 12, 16].forEach((d, i) => this.note(52 + d, c.currentTime + i * 0.035, 0.35, 0.1, 'triangle', 0.004, 0.5)); } }
+  crack() { const c = this.ctx; if (c) for (let i = 0; i < 4; i++) this.note(40 + Math.random() * 22, c.currentTime + i * 0.03 + Math.random() * 0.03, 0.09, 0.07, 'triangle', 0.001, 0.2); }
   goal() { [5, 7, 9, 10, 12, 14].forEach((d, i) => this.bell(this.deg(d), 0.12, i * 0.16)); }
   no() { const c = this.ctx; if (c) this.note(43, c.currentTime, 0.25, 0.1, 'triangle', 0.004, 0.2); }
   grind(speed: number) { if (this.ctx) this.stone.gain.setTargetAtTime(Math.min(0.5, speed * 0.3), this.ctx.currentTime, 0.08); }

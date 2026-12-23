@@ -19,6 +19,9 @@ h1, h2, #name { font-family: Marcellus, 'Optima', serif; font-weight: 400; }
 #begin:hover { background: var(--brass); }
 
 #name { position: fixed; left: 24px; top: 18px; font-size: clamp(24px, 3vw, 36px); line-height: 1.1; color: var(--white); text-shadow: 0 1px 16px rgb(13 26 69 / .7); pointer-events: none; }
+#lights { position: fixed; left: 26px; top: calc(28px + clamp(24px, 3vw, 36px)); display: flex; gap: 8px; pointer-events: none; }
+#lights i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--white); background: rgb(13 26 69 / .45); transition: background .3s, box-shadow .3s; }
+#lights .on { background: #ffd98a; box-shadow: 0 0 12px #ffc766; }
 #hint { position: fixed; left: 50%; bottom: 78px; translate: -50% 0; width: max-content; max-width: min(620px, calc(100vw - 32px)); padding: 10px 20px; background: var(--ink); color: var(--white); font-size: 19px; text-align: center; text-wrap: balance; opacity: 0; transition: opacity .7s; pointer-events: none; }
 #hint.show { opacity: 1; }
 #bar { position: fixed; left: 50%; bottom: 0; translate: -50% 0; display: flex; gap: 4px; }
@@ -26,7 +29,7 @@ h1, h2, #name { font-family: Marcellus, 'Optima', serif; font-weight: 400; }
 #stick { display: none; position: fixed; left: 18px; bottom: 64px; width: 124px; height: 124px; border-radius: 50%; background: rgb(20 36 90 / .45); touch-action: none; place-items: center; }
 #stick i { width: 54px; height: 54px; border-radius: 50%; background: var(--white); }
 @media (pointer: coarse) { #stick { display: grid; } #hint { bottom: 200px !important; } }
-body[data-screen=title] :is(#name, #hint, #bar, #stick), body[data-screen=play] #title { display: none; }
+body[data-screen=title] :is(#name, #lights, #hint, #bar, #stick), body[data-screen=play] #title { display: none; }
 
 #levels, #finale { position: fixed; inset: 0; z-index: 5; background: var(--deep); color: var(--white); overflow-y: auto; padding: clamp(20px, 4vw, 48px) max(20px, calc(50vw - 540px)); }
 .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 26px; }

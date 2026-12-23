@@ -2,11 +2,11 @@ import {
   NeutralToneMapping, AdditiveBlending, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, GreaterDepth, Group, HemisphereLight,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, PlaneGeometry, PMREMGenerator, BackSide, SphereGeometry, Points, Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { clamp, dirOf, type Body, type World } from '../logic/world';
+import { clamp, CRUMBLE, dirOf, DOOR, type Body, type World } from '../logic/world';
 import { DEG } from '../logic/view';
 import { applyHour, makeBackdrop, Sky, skyUniforms } from './backdrop';
 import { Post } from './post';
-import { buildBody, ring, type BodyView } from './builder';
+import { buildBody, buildDoor, buildSpring, ring, type BodyView } from './builder';
 import { material, makeKit } from './materials';
 import { hourAt } from './palette';
 import { Marble } from './marble';
@@ -32,6 +32,9 @@ export class Stage {
   private level = new Group();
   private bodies: BodyView[] = [];
   private pads: { mesh: Mesh<BufferGeometry, MeshStandardMaterial>; sink: number }[] = [];
+  private doors: Group[] = [];
+  private springs: { plate: Group; y: number }[] = [];
+  private lights: { mesh: Group; gone: number }[] = [];
   private portal!: Mesh<BufferGeometry, ShaderMaterial>;
   private motes!: Points<BufferGeometry, ShaderMaterial>;
   private birds: Mesh[] = [];
@@ -110,12 +113,26 @@ vA = (.25 + .75 * pow(.5 + .5 * sin(uTime * (.6 + seed) + seed * 50.), 2.)) * sm
       this.bodies[p.body.index].group.add(m, r);
       this.pads.push({ mesh: m, sink: 0 });
     }
+    this.doors = world.doors.map(d => {
+      const m = buildDoor(this.kit, d.x1 - d.x0, d.z1 - d.z0, DOOR);
+      m.position.set((d.x0 + d.x1) / 2, d.y, (d.z0 + d.z1) / 2); this.bodies[d.body.index].group.add(m); return m;
+    });
+    this.springs = world.springs.map(s => {
+      const { base, plate } = buildSpring(this.kit), to = s.body.toLocal(s.to, new Vector3());
+      base.position.copy(s.p); plate.position.copy(s.p); plate.rotation.y = Math.atan2(to.x - s.p.x, to.z - s.p.z);
+      this.bodies[s.body.index].group.add(base, plate); return { plate, y: s.p.y };
+    });
+    this.lights = world.lights.map(l => {
+      const mesh = new Group();
+      mesh.add(new Mesh(new SphereGeometry(0.23, 24, 16), this.kit.lamp), new Mesh(ring(0.42, 0.045).translate(0, -0.02, 0), this.kit.brass), new Mesh(ring(0.42, 0.045).translate(0, -0.02, 0).rotateX(Math.PI / 2), this.kit.brass));
+      this.bodies[l.body.index].group.add(mesh); return { mesh, gone: 0 };
+    });
     const face = dirOf[world.def.goal.face];
     this.portal = new Mesh(new PlaneGeometry(1, 1.95).translate(0, 0.99, 0), new ShaderMaterial({
-      transparent: true, side: DoubleSide, depthWrite: false, toneMapped: false, uniforms: { uTime: skyUniforms.uTime, uOpen: { value: 0 } },
+      transparent: true, side: DoubleSide, depthWrite: false, toneMapped: false, uniforms: { uTime: skyUniforms.uTime, uOpen: { value: 0 }, uLit: { value: world.lit ? 1 : 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec2 vUv; uniform float uTime, uOpen; void main(){ vec2 p = vec2((vUv.x - .5), vUv.y * 1.95 + .015); float r = p.y > 1.46 ? length(vec2(p.x, p.y - 1.46)) : abs(p.x); if (r > .49) discard;
-float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., .82, .45), vec3(1., .98, .9), smoothstep(.5, 0., r) + uOpen); gl_FragColor = vec4(c * c * (1.5 + w * .5), .6 + .2 * w * smoothstep(.52, 0., r) + .25 * smoothstep(.5, 0., r) + uOpen); }`,
+      fragmentShader: `varying vec2 vUv; uniform float uTime, uOpen, uLit; void main(){ vec2 p = vec2((vUv.x - .5), vUv.y * 1.95 + .015); float r = p.y > 1.46 ? length(vec2(p.x, p.y - 1.46)) : abs(p.x); if (r > .49) discard;
+float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., .82, .45), vec3(1., .98, .9), smoothstep(.5, 0., r) + uOpen); gl_FragColor = vec4(c * c * (1.5 + w * .5), .6 + .2 * w * smoothstep(.52, 0., r) + .25 * smoothstep(.5, 0., r) + uOpen); gl_FragColor = mix(vec4(.1, .14, .3, .82), gl_FragColor, uLit); }`,
     }));
     this.portal.position.copy(world.goal.p); this.portal.rotation.y = Math.atan2(face[0], face[1]);
     this.bodies[world.goal.body.index].group.add(this.portal);
@@ -184,10 +201,11 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
   private shownPosition(real: Vector3): Vector3 {
     const w = this.world, c = w.view.c;
     let pull = 0;
-    if (!w.ball.lost) for (const l of w.links) {
-      const o = (real.x - l.a.worldMid.x) * l.a.worldOut.x + (real.z - l.a.worldMid.z) * l.a.worldOut.z;
-      const side = Math.abs((real.x - l.a.worldMid.x) * l.a.worldOut.z - (real.z - l.a.worldMid.z) * l.a.worldOut.x);
-      if (o > -0.8 && side < l.a.hw + 0.5) pull = Math.max(pull, (l.b.worldMid.dot(c) - l.a.worldMid.dot(c)) + 0.6);
+    if (!w.ball.lost) for (const l of w.links) if (l.q || l.far) {
+      if (l.q) {
+        const m = l.p.worldMid, n = l.p.worldOut, o = (real.x - m.x) * n.x + (real.z - m.z) * n.z, side = Math.abs((real.x - m.x) * n.z - (real.z - m.z) * n.x);
+        if (o > -0.8 && side < l.p.hw + 0.5) pull = Math.max(pull, (l.q.worldMid.dot(c) - m.dot(c)) + 0.6);
+      } else pull = Math.max(pull, w.shift(l, tmp2).length() + 0.6);
     }
     return tmp2.copy(real).addScaledVector(c, pull);
   }
@@ -220,7 +238,29 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
       const v = this.pads[i]; v.sink += ((p.down ? 1 : 0) - v.sink) * (1 - Math.exp(-dt * 4));
       v.mesh.position.y = p.p.y + 0.05 - v.sink * 0.06; v.mesh.material.emissiveIntensity = 0.25 + v.sink * 1.3;
     });
-    this.portal.material.uniforms.uOpen.value = open;
+    w.doors.forEach((d, i) => { this.doors[i].position.y = d.y - (d.open * d.open * (3 - 2 * d.open)) * (DOOR + 0.02); this.doors[i].visible = d.open < 1; });
+    w.springs.forEach((s, i) => { const v = this.springs[i]; v.plate.position.y = v.y + 0.06 + s.kick * 0.6; });
+    w.lights.forEach((l, i) => {
+      const v = this.lights[i]; v.gone = clamp(v.gone + (l.got ? dt * 2.2 : -dt * 4), 0, 1);
+      v.mesh.position.set(l.p.x, l.p.y + 0.72 + Math.sin(t * 1.6 + i) * 0.07 + v.gone * 1.6, l.p.z); v.mesh.rotation.y = t * 0.9 + v.gone * 9;
+      v.mesh.scale.setScalar(Math.max(0.001, 1 - v.gone ** 2)); v.mesh.visible = v.gone < 1;
+    });
+    for (const [i, b] of this.bodies.entries()) {
+      for (const k of b.tiles) {
+        const c = k.surface.crumble ?? 0, gone = c > CRUMBLE;
+        k.sink = gone ? Math.min(1, k.sink + dt * 1.6) : Math.max(0, k.sink - dt * 2);
+        // It shakes, then falls, and later rises again.
+        k.mesh.position.set(!gone && c > 0 ? Math.sin(t * 61 + k.surface.x0) * 0.018 : 0, (!gone && c > 0 ? -0.03 : 0) - k.sink * k.sink * 9, !gone && c > 0 ? Math.cos(t * 53 + k.surface.z0) * 0.018 : 0);
+        k.mesh.visible = k.sink < 1;
+      }
+      if (b.glass) {
+        const g = b.glass, there = w.glint(w.bodies[i]);
+        g.clear += (clamp(there >= 0 ? 0.62 + there * 0.03 : 0.32 + there * 0.002, 0.2, 0.88) - g.clear) * (1 - Math.exp(-dt * 14));
+        g.material.opacity = g.clear; g.material.emissiveIntensity = there >= 0 ? 0.35 : 0.22; g.material.depthWrite = there >= 0;
+        for (const m of g.mesh.children) { m.castShadow = there >= 0; m.renderOrder = 1; }
+      }
+    }
+    const u = this.portal.material.uniforms; u.uOpen.value = open; u.uLit.value += ((w.lit ? 1 : 0) - u.uLit.value) * (1 - Math.exp(-dt * 3));
     this.birds.forEach((b, i) => {
       const a = t * 0.13 + i * 0.16 + (i % 2) * 0.05, R = this.reach + 3 + (i % 3) * 0.9;
       b.position.set(this.center.x + Math.cos(a) * R, this.center.y + 5.5 + (i % 4) * 0.5 + Math.sin(t * 0.4 + i) * 0.4, this.center.z + Math.sin(a) * R);

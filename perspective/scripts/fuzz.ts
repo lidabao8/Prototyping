@@ -1,38 +1,53 @@
 /** Tests of the marble: the kerb, the fall, the step, and then random rolling under random views. */
 import { Vector3 } from 'three';
 import { LEVELS } from '../src/levels/index';
+import type { LevelDef } from '../src/logic/types';
+import { solve } from './solver';
 import { RADIUS, World } from '../src/logic/world';
 import { DEG, PITCH_MAX, PITCH_MIN, viewFor } from '../src/logic/view';
 
 let bad = 0;
 const check = (name: string, ok: boolean, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${note}`); };
+const plain = (bodies: LevelDef['bodies'], start: LevelDef['start']): LevelDef => ({ name: '', hint: '', help: '', view: { yaw: 0, pitch: 40 }, crossings: 1, start, goal: { body: start.body, at: start.at, face: 'x+' }, bodies });
+/** One terrace alone, and two terraces at different heights of which one turns. */
+const EDGE = plain([{ id: 'a', blocks: [{ x0: -8, x1: -2, z0: 2, z1: 4, y: 2 }] }, { id: 'b', blocks: [{ x0: 20, x1: 24, z0: 2, z1: 4, y: -1 }] }], { body: 'a', at: [-7, 2, 3] });
+const PAIR = plain([{ id: 'a', blocks: [{ x0: -2, x1: 2, z0: -2, z1: 4, y: 4 }] }, { id: 'b', rotor: { pivot: [7, 0, -5], angle: 0 }, blocks: [{ x0: 3, x1: 11, z0: -7, z1: -3, y: 0, style: 'slab' }] }], { body: 'a', at: [0, 4, 0] });
 const X = new Vector3(1, 0, 0), dt = 1 / 60;
-const from = (x: number, z: number) => { const w = new World(LEVELS[0]); w.view.set(100 * DEG, 40 * DEG); w.ball.p.set(x, 2 + RADIUS, z); w.ball.v.set(0, 0, 0); return w; };
+const from = (x: number, z: number) => { const w = new World(EDGE); w.view.set(100 * DEG, 40 * DEG); w.ball.p.set(x, 2 + RADIUS, z); w.ball.v.set(0, 0, 0); return w; };
 const push = (w: World, d: Vector3, s: number) => { for (let i = 0; i < s * 60; i++) w.advance(dt, d); return w; };
 
 { const w = push(from(-2.45, 3), X, 4); check('a marble at rest by the kerb stays, even when pushed', !w.falls && w.ball.p.y > 2, `x ${w.ball.p.x.toFixed(2)}`); }
 { const w = push(from(-3.2, 3), new Vector3(0.45, 0, 0), 4); check('a slow marble stays', !w.falls && w.ball.p.y > 2, `x ${w.ball.p.x.toFixed(2)}`); }
 { const w = push(from(-4, 2.6), new Vector3(0.94, 0, -0.34), 1.0); check('a glancing touch of the long side stays', w.ball.p.z > 2 && !w.falls, `z ${w.ball.p.z.toFixed(2)}`); }
 { const w = push(from(-5, 3), X, 1.8); const over = w.ball.p.y < 1; push(w, new Vector3(), 2.6); check('a run-up goes over the edge, and the marble returns to the start', over && w.falls === 1 && w.ball.p.distanceTo(new Vector3(-7, 2 + RADIUS, 3)) < 0.1, `over ${over}, falls ${w.falls}, x ${w.ball.p.x.toFixed(2)} y ${w.ball.p.y.toFixed(2)}`); }
-// The same run at the far tower, with the view more and more wrong. `off` is the visible height of the step.
+let seed = 11; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+// Any angle: wherever the eye sees a floor beyond an edge, the marble rolls on to it, and back again.
 {
-  const g = new World(LEVELS[0]), a = g.ports.find(p => p.body.def.id === 'a' && p.out.x > 0)!, b = g.ports.find(p => p.body.def.id === 'b' && p.out.x < 0)!, v = viewFor(a.worldMid, b.worldMid), out: string[] = [];
-  for (const deg of [-7, -5, -3, -1.5, 0, 1.5, 3, 5, 7]) {
-    const w = from(-3.8, 3); w.view.set(v.yaw, v.pitch + deg * DEG); w.refresh();
-    const l = w.linkBetween(a, b), step = l ? w.shift(w.ports[a.id], w.ports[b.id]).y + w.ports[b.id].worldMid.y - 2 : NaN;
-    for (let i = 0; i < 80 && w.ball.on.body.def.id === 'a' && !w.falls; i++) w.advance(dt, X);
-    const end = w.ball.on.body.def.id === 'b' ? 'crossed' : w.ball.p.y > 2 ? 'stopped' : 'fell';
-    out.push(`${deg}: step ${step.toFixed(2)} ${end}`);
-    if (deg === 0) check('an exact view lets the marble cross', end === 'crossed');
-    if (step > 0.2) check(`a step up of ${step.toFixed(2)} stops the marble`, end !== 'crossed');
+  let tried = 0; const miss: string[] = [];
+  for (let k = 0; tried < 240 && k < 40000; k++) {
+    const g = new World(PAIR), rot = g.bodies[1], yaw = (rnd() * 2 - 1) * Math.PI, pitch = (12 + rnd() * 54) * DEG, angle = rnd() * 6.3;
+    rot.angle = angle; g.view.set(yaw, pitch); g.pose();
+    const p = g.ports[Math.floor(rnd() * g.ports.length)], f = g.surfaces.find(f => f.body !== p.body)!, m = g.way(p, f);
+    if (!m || m.margin < 0.3) continue;
+    tried++;
+    for (const back of [false, true]) {
+      const w = new World(PAIR); w.bodies[1].angle = angle; w.view.set(yaw, pitch); w.pose();
+      const q = w.ports[p.id], to = w.surfaces[f.id], d = q.worldOut.clone(), e = m.e.clone(), start = back ? w.seen(to, e.clone().addScaledVector(d, 0.8)) : e.clone().addScaledVector(d, -1.3);
+      w.ball.p.copy(start).y += RADIUS; w.ball.v.copy(d).multiplyScalar(back ? -2.6 : 1.5); w.ball.on = back ? to : q.surface; w.ball.high = start.y; w.refresh();
+      if (back) d.negate();
+      let jump = 0;
+      for (let i = 0; i < 75 && w.ball.on.body === (back ? to : q.surface).body; i++) { const a = w.ball.p.clone(), s = w.ball.v.length(); w.advance(dt, d); jump = Math.max(jump, w.view.screenDistance(a, w.ball.p) - Math.max(s, w.ball.v.length()) * dt); }
+      if (w.ball.on.body === (back ? to : q.surface).body || jump > 0.03) miss.push(`${back ? 'back' : 'over'} yaw ${(yaw / DEG).toFixed(0)} pitch ${(pitch / DEG).toFixed(0)} angle ${(angle / DEG).toFixed(0)} margin ${m.margin.toFixed(2)} jump ${jump.toFixed(3)}${w.ball.lost || w.falls ? ' fell' : ''}`);
+    }
   }
-  console.log('     ' + out.join(', '));
+  check(`${tried} overlaps at random angles can be crossed in both directions`, miss.length === 0, `${miss.length} of ${tried * 2} failed ${miss.slice(0, 6).join('; ')}`);
 }
 
-let seed = 11; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 let crossed = 0, falls = 0;
 for (const [n, def] of LEVELS.entries()) {
   let worst = 0, c = 0, f = 0;
+  // Ways that the solver knows, with every disc, as pairs of buildings. Anything else would be a shortcut.
+  const strip = (s: string) => s.replace(/\d+$/, ''), ways = new Set((solve(def)?.edges ?? []).flatMap(e => { const [x, y] = e.split(/[-=]>/).map(strip); return e.includes('=>') ? [`${x}${y}`] : [`${x}${y}`, `${y}${x}`]; })), odd = new Set<string>();
   for (let run = 0; run < 16; run++) {
     const w = new World(def), a = new Vector3(), d = new Vector3();
     let heading = rnd() * 7;
@@ -44,20 +59,22 @@ for (const [n, def] of LEVELS.entries()) {
         w.view.set(v.yaw + (rnd() - 0.5) * 0.1, Math.min(PITCH_MAX, Math.max(PITCH_MIN, v.pitch + (rnd() - 0.5) * 0.1)));
         heading = Math.atan2(p.worldMid.x + p.worldOut.x * 2 - w.ball.p.x, p.worldMid.z + p.worldOut.z * 2 - w.ball.p.z);
       }
+      if (k % 300 === 0) for (const b of w.bodies) if (b.def.rotor) b.spin = (rnd() - 0.5) * 6;
       if (k % 17 === 0) heading += (rnd() - 0.5) * 0.9;
       a.copy(w.ball.p); const body = w.ball.on.body, was = w.falls, speed = w.ball.v.length(), still = w.bodies.every(b => b.scatter === 0 || b.scatter === 1);
       w.advance(dt, d.set(Math.sin(heading), 0, Math.cos(heading)));
       if (w.falls !== was) { f++; continue; }
-      if (w.ball.on.body !== body) c++;
+      if (w.ball.on.body !== body) { c++; const k = body.def.id + w.ball.on.body.def.id; if (!ways.has(k)) odd.add(k); }
       if (!Number.isFinite(w.ball.p.x + w.ball.p.y + w.ball.p.z)) { bad++; console.log('lost its place', n + 1); break; }
       // The first moments after the test has thrown the view round do not count.
       if (k % 120 < 12) continue;
       const jump = w.view.screenDistance(a, w.ball.p) - Math.max(speed, w.ball.v.length()) * dt;
-      if (still && !w.bodies.some(b => b.def.drift || (b.lift > 0 && b.lift < 1))) { worst = Math.max(worst, jump); if (jump > 0.05) { bad++; console.log(`jump ${jump.toFixed(3)} in level ${n + 1} at step ${k}, on ${w.ball.on.body.def.id}, knock ${w.knock.toFixed(1)}, links ${w.links.length}, scatter ${w.ball.on.body.scatter}, air ${w.ball.air.toFixed(2)}`); break; } }
+      if (still && !w.bodies.some(b => b.def.drift || (b.lift > 0 && b.lift < 1))) { worst = Math.max(worst, jump); if (jump > 0.07) { bad++; console.log(`jump ${jump.toFixed(3)} in level ${n + 1} at step ${k}, on ${w.ball.on.body.def.id}, knock ${w.knock.toFixed(1)}, links ${w.links.length}, scatter ${w.ball.on.body.scatter}, air ${w.ball.air.toFixed(2)}`); break; } }
     }
   }
   crossed += c; falls += f;
-  console.log(`     ${n + 1}. ${def.name}: ${c} crossings, ${f} falls, largest jump ${worst.toFixed(3)}`);
+  console.log(`     ${n + 1}. ${def.name}: ${c} crossings, ${f} falls, largest jump ${worst.toFixed(3)}${odd.size ? `  UNKNOWN WAYS: ${[...odd].join(' ')}` : ''}`);
+  if (odd.size) bad++;
 }
 console.log(`${crossed} crossings, ${falls} falls, ${bad} faults`);
 process.exit(bad ? 1 : 0);

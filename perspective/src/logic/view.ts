@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 
 export const DEG = Math.PI / 180;
-export const PITCH_MIN = 10 * DEG;
+export const PITCH_MIN = 14 * DEG;
 export const PITCH_MAX = 68 * DEG;
 
 /**

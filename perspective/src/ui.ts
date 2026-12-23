@@ -39,6 +39,11 @@ export class Interface {
     $('#name').textContent = def.name;
     this.say(def.hint, 11);
   }
+  /** Lights found so far, under the name of the level. */
+  lights(got: number, of: number) {
+    const e = $('#lights'); e.hidden = !of; e.setAttribute('aria-label', `${got} of ${of} lights`);
+    e.replaceChildren(...Array.from({ length: of }, (_, i) => { const s = document.createElement('i'); if (i < got) s.className = 'on'; return s; }));
+  }
   say(text: string, seconds = 5) {
     const e = $('#hint'); e.textContent = matchMedia('(pointer: coarse)').matches ? text.replace('W A S D', 'the stick') : text; e.classList.add('show');
     clearTimeout(this.timer); this.timer = window.setTimeout(() => e.classList.remove('show'), seconds * 1000);

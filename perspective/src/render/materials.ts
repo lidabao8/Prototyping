@@ -68,7 +68,10 @@ float round1(float x, float w){ float f = fract(x) - .5, e = abs(f), a = min(w, 
   return m;
 }
 
-export interface Kit { stone: MeshStandardMaterial; roof: MeshStandardMaterial; brass: MeshStandardMaterial; dark: MeshStandardMaterial; leaf: MeshStandardMaterial; lamp: MeshStandardMaterial }
+export interface Kit { stone: MeshStandardMaterial; roof: MeshStandardMaterial; brass: MeshStandardMaterial; dark: MeshStandardMaterial; leaf: MeshStandardMaterial; lamp: MeshStandardMaterial; ice: MeshStandardMaterial; clay: MeshStandardMaterial; glass: MeshStandardMaterial }
+
+/** Each glass building fades by itself, so each has its own. */
+export const glass = () => material('plain', { color: '#8fd0ff', roughness: 0.1, metalness: 0.1, emissive: new Color('#4aa8ff'), emissiveIntensity: 0.35, transparent: true });
 
 export function makeKit(): Kit {
   return {
@@ -78,5 +81,8 @@ export function makeKit(): Kit {
     dark: material('plain', { color: '#5d6a8c', roughness: 1 }),
     leaf: material('plain', { color: '#3c6e5a', roughness: 1 }),
     lamp: material('plain', { color: '#fff0c8', emissive: new Color('#ffc766'), emissiveIntensity: 3 }),
+    ice: material('plain', { color: '#a9dcf2', roughness: 0.12, metalness: 0.1, emissive: new Color('#2f8fc4'), emissiveIntensity: 0.12 }),
+    clay: material('stone', { color: '#d9906a' }),
+    glass: glass(),
   };
 }

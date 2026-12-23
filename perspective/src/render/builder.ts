@@ -4,8 +4,8 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Block, Deco, Stair } from '../logic/types';
-import { dirOf, LIP, STONE, type Body, type World } from '../logic/world';
-import type { Kit } from './materials';
+import { dirOf, LIP, STONE, type Body, type Surface, type World } from '../logic/world';
+import { glass, type Kit } from './materials';
 
 type Slot = keyof Kit;
 /** Collects geometry by material, so that each moving body is only a few draw calls. */
@@ -77,7 +77,7 @@ function openings(p: Pile, b: Plan, top: number, bottom: number, beside: Plan[],
 function block(p: Pile, b: Block, sharp = false, beside: Plan[] = []) {
   const { y } = b;
   // The walking edge is exactly the visible edge. Everything below steps in from it.
-  p.course('stone', b, 0, y - (sharp ? STONE : 0.34), y);
+  p.course(b.slick ? 'ice' : 'stone', b, 0, y - (sharp ? STONE : 0.34), y);
   if (sharp) return;
   p.course('stone', b, -0.1, y - 0.5, y - 0.34);
   if (b.style === 'slab') {
@@ -164,10 +164,14 @@ function gate(p: Pile, at: Vector3, face: [number, number]) {
   p.add('brass', new SphereGeometry(0.12, 12, 10), at.x, at.y + 2.36, at.z);
 }
 
-export interface BodyView { group: Group; shards: { mesh: Group; by: number }[] }
+/** Turns every material of a pile into one. */
+const all = (kit: Kit, m: Kit['stone']): Kit => Object.fromEntries(Object.keys(kit).map(k => [k, m])) as unknown as Kit;
+
+export interface BodyView { group: Group; shards: { mesh: Group; by: number }[]; tiles: { mesh: Group; surface: Surface; sink: number }[]; glass: { mesh: Group; material: Kit['glass']; clear: number } | null }
 
 export function buildBody(w: World, body: Body, kit: Kit): BodyView {
-  const d = body.def, group = new Group(), shards: BodyView['shards'] = [];
+  const d = body.def, group = new Group(), shards: BodyView['shards'] = [], tiles: BodyView['tiles'] = [];
+  let clear: BodyView['glass'] = null;
   // Geometry is authored in level coordinates. The group moves it.
   if (d.shards) {
     for (const f of w.surfaces) if (f.body === body) {
@@ -179,10 +183,18 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
       group.add(m);
     }
   } else {
-    const p = new Pile();
+    const p = new Pile(), g = d.mirage ? new Pile() : p;
     const plans: Plan[] = [...(d.blocks ?? []), ...(d.deco ?? []).map(footing)];
-    for (const b of d.blocks ?? []) block(p, b, false, plans);
-    for (const l of w.lips) if (l.surface.body === body) p.box('stone', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
+    for (const f of w.surfaces) if (f.body === body && f.crumble !== undefined) {
+      // Each tile falls by itself.
+      const t = new Pile();
+      t.box('clay', f.x0 + 0.015, f.x1 - 0.015, f.y0 - 0.2, f.y0, f.z0 + 0.015, f.z1 - 0.015);
+      t.box('clay', f.x0 + 0.12, f.x1 - 0.12, f.y0 - 0.34, f.y0 - 0.2, f.z0 + 0.12, f.z1 - 0.12);
+      for (const l of w.lips) if (l.surface === f) t.box('clay', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
+      const mesh = t.build(kit); tiles.push({ mesh, surface: f, sink: 0 }); group.add(mesh);
+    }
+    for (const b of d.blocks ?? []) if (!b.crumble) block(g, b, false, plans);
+    for (const l of w.lips) if (l.surface.body === body && l.surface.crumble === undefined) g.box('stone', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
     for (const s of d.stairs ?? []) ramp(p, s, plans);
     for (const t of d.deco ?? []) deco(p, t, plans);
     if (d.rotor) {
@@ -196,6 +208,7 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
     }
     if (w.goal.body === body) gate(p, w.goal.p, dirOf[w.def.goal.face]);
     group.add(p.build(kit));
+    if (d.mirage) { const m = glass(), mesh = g.build(all(kit, m)); group.add(mesh); clear = { mesh, material: m, clear: 0 }; }
   }
   if (d.rotor) {
     // The shaft does not need to turn, but it must rise and fall with the bridge.
@@ -205,7 +218,31 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
     for (let i = 0; i < 4; i++) p.add('stone', new CylinderGeometry(0.76, 0.76, 0.22, 32), v[0], v[1] - 1.6 - i * 3, v[2]);
     group.add(p.build(kit));
   }
-  return { group, shards };
+  return { group, shards, tiles, glass: clear };
+}
+
+/** A slab of stone across a path. Its foot is at y 0. */
+export function buildDoor(kit: Kit, w: number, d: number, h: number): Group {
+  const p = new Pile(), x = w / 2, z = d / 2;
+  p.box('roof', -x, x, -0.1, h - 0.12, -z, z);
+  p.box('brass', -x - 0.04, x + 0.04, h - 0.12, h, -z, z);
+  const long = w > d;
+  for (const e of [-0.6, 0, 0.6]) p.add('brass', new SphereGeometry(0.1, 12, 8).scale(long ? 1 : 0.5, 1, long ? 0.5 : 1), long ? e : x, h * 0.5, long ? z : e);
+  for (const e of [-0.6, 0, 0.6]) p.add('brass', new SphereGeometry(0.1, 12, 8).scale(long ? 1 : 0.5, 1, long ? 0.5 : 1), long ? e : -x, h * 0.5, long ? -z : e);
+  return p.build(kit);
+}
+/** A plate on a coil. The plate moves; the coil is drawn long enough to follow. */
+export function buildSpring(kit: Kit): { base: Group; plate: Group } {
+  const b = new Pile(), p = new Pile();
+  b.add('dark', new CylinderGeometry(0.5, 0.52, 0.03, 36), 0, 0.02, 0);
+  b.add('brass', new TorusGeometry(0.5, 0.045, 8, 40).rotateX(Math.PI / 2), 0, 0.03, 0);
+  p.add('roof', new CylinderGeometry(0.4, 0.4, 0.05, 36), 0, 0, 0);
+  p.add('brass', new TorusGeometry(0.4, 0.035, 8, 36).rotateX(Math.PI / 2), 0, 0.02, 0);
+  // An arrow shows where it throws. It points along +z.
+  const s = new Shape(); s.moveTo(-0.17, -0.12); s.lineTo(0, 0.2); s.lineTo(0.17, -0.12); s.lineTo(0, -0.03); s.closePath();
+  p.add('lamp', new ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false }).rotateX(Math.PI / 2), 0, 0.05, 0);
+  for (let i = 0; i < 5; i++) p.add('brass', new TorusGeometry(0.24, 0.03, 6, 24).rotateX(Math.PI / 2), 0, -0.1 - i * 0.12, 0);
+  return { base: b.build(kit), plate: p.build(kit) };
 }
 
 export const ring = (r: number, t: number) => { const s = new Shape(); s.absarc(0, 0, r, 0, Math.PI * 2, false); if (r > t) { const h = new Path(); h.absarc(0, 0, r - t, 0, Math.PI * 2, true); s.holes.push(h); } return new ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2); };

@@ -5,7 +5,7 @@ import './style.css';
 import { Vector3 } from 'three';
 import { Sound } from './audio';
 import { LEVELS } from './levels';
-import { clamp, RADIUS, World, type Body } from './logic/world';
+import { CRUMBLE, clamp, RADIUS, World, type Body } from './logic/world';
 import { DEG, PITCH_MAX, PITCH_MIN } from './logic/view';
 import { Stage } from './render/stage';
 import { Interface } from './ui';
@@ -28,7 +28,7 @@ class Game {
   private travel = 0; private pinch = 0;
   private grab: { body: Body; want: number; last: number } | null = null;
   private last = 0; private readonly push = new Vector3();
-  private lost = false; private leaving = 0; private open = 0;
+  private lost = false; private shown = -1; private leaving = 0; private open = 0;
   title = true;
 
   constructor() {
@@ -51,7 +51,7 @@ class Game {
   load(i: number) {
     this.index = i;
     this.world = new World(LEVELS[i]);
-    this.stage.load(this.world, i, LEVELS.length);
+    this.stage.load(this.world, i, LEVELS.length); this.shown = -1;
     this.sound.mood(i);
     const v = this.world.def.view;
     this.yaw = v.yaw * DEG; this.pitch = v.pitch * DEG; this.zoom = 1;
@@ -172,9 +172,14 @@ class Game {
       const rotors = w.bodies.filter(b => b.def.rotor).sort((a, b) => (w.carries(a) ? -1 : a.pivot.distanceTo(here)) - (w.carries(b) ? -1 : b.pivot.distanceTo(here)));
       if (rotors[0]) rotors[0].spin += (q * 0.8 - rotors[0].spin) * Math.min(1, dt * 14);
     }
-    const down = w.pads.filter(p => p.down).length;
+    const down = w.pads.filter(p => p.down).length, got = w.lights.filter(l => l.got).length, kick = Math.max(0, ...w.springs.map(s => s.kick)), broken = cracked(w);
     w.advance(dt, this.steer());
     if (w.pads.filter(p => p.down).length > down) this.sound.pad();
+    const now2 = w.lights.filter(l => l.got).length;
+    if (now2 > got) this.sound.light(now2);
+    if (now2 !== this.shown) this.ui.lights(this.shown = now2, w.lights.length);
+    if (Math.max(0, ...w.springs.map(s => s.kick)) > kick + 0.3) this.sound.spring();
+    if (cracked(w) > broken) this.sound.crack();
     this.sound.grind(Math.max(0, ...w.bodies.map(b => Math.abs(b.spin))));
 
     this.sound.roll(w.ball.air < 0.05 && !w.ball.lost ? Math.hypot(w.ball.v.x, w.ball.v.z) : 0);
@@ -207,6 +212,7 @@ class Game {
     return p.addScaledVector(v.right, x).addScaledVector(v.ahead, y / Math.max(0.5, v.c.y)).normalize().multiplyScalar(Math.min(1, Math.hypot(x, y)));
   }
 }
+const cracked = (w: World) => w.surfaces.filter(s => (s.crumble ?? 0) > CRUMBLE).length;
 const now = () => performance.now() / 1000;
 
 try { (window as unknown as { game: Game }).game = new Game(); }
