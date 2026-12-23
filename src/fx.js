@@ -4,7 +4,7 @@ const V = () => new T.Vector3(), t0 = V(), t1 = V();
 
 export class Fx {
   constructor(scene, env) {
-    const N = this.N = 900; this.i = 0; this.P = Array.from({ length: N }, () => ({ l: 0 }));
+    const N = this.N = 1800; this.i = 0; this.P = Array.from({ length: N }, () => ({ l: 0 }));
     const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position);
     this.aP = new T.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.aV = new T.InstancedBufferAttribute(new Float32Array(N * 3), 3); this.aC = new T.InstancedBufferAttribute(new Float32Array(N * 4), 4);
     g.setAttribute('iP', this.aP); g.setAttribute('iV', this.aV); g.setAttribute('iC', this.aC);
@@ -39,7 +39,7 @@ export class Fx {
     this.cloud.frustumCulled = false; this.cloud.renderOrder = 3; scene.add(this.cloud);
   }
   emit(p, v, life, size, col, o = {}) {
-    const k = this.P[this.i = (this.i + 1) % this.N]; k.p = (k.p || V()).copy(p); k.v = (k.v || V()).copy(v); k.l = k.L = life; k.s = size; k.c = col; k.a = o.a ?? 0; k.g = o.grow ?? 0; k.st = o.stretch ?? 0.03; k.d = o.drag ?? 0.8;
+    const k = this.P[this.i = (this.i + 1) % this.N]; k.p = (k.p || V()).copy(p); k.v = (k.v || V()).copy(v); k.l = k.L = life; k.s = size; k.c = col; k.a = o.a ?? 0; k.g = o.grow ?? 0; k.st = o.stretch ?? 0.03; k.d = o.drag ?? 0.8; k.b = o.near;
   }
   sparks(p, n, base, count, power, col = [6, 2.4, 0.7]) {
     for (let i = 0; i < count; i++) {
@@ -61,7 +61,7 @@ export class Fx {
     let n = 0;
     for (const k of this.P) {
       if (k.l <= 0) continue; k.l -= dt; if (k.l <= 0) continue;
-      k.p.addScaledVector(k.v, dt); const f = k.l / k.L; k.s += k.g * dt * f;
+      k.p.addScaledVector(k.v, dt); if (k.b && this.bounce) this.bounce(k, 0.06, k.b, dt, 0.55); const f = k.l / k.L; k.s += k.g * dt * f;
       this.aP.setXYZW(n, k.p.x, k.p.y, k.p.z, k.s); t0.copy(k.v).sub(vel).multiplyScalar(k.st); if (t0.length() > 6) t0.setLength(6); this.aV.setXYZ(n, t0.x, t0.y, t0.z); this.aC.setXYZW(n, k.c[0] * f, k.c[1] * f, k.c[2] * f, k.a * f); n++;
     }
     this.m.geometry.instanceCount = n; this.aP.needsUpdate = this.aV.needsUpdate = this.aC.needsUpdate = true;

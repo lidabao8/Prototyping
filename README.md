@@ -39,6 +39,10 @@ The title screen always uses the maximum graphics quality. Settings and flight u
 
 Full energy is 300. A normal cell gives 30 and every fifth cell gives 75. The cells are 720 m apart (more in the later sectors).
 
+### Point defense
+
+Four turrets (`src/pdc.js`) shoot rocks up to about 40 m in size that come near the path of the ship. Each round is a real object that flies at 1,260 m/s. A new target starts with a wrong lead, so the first rounds miss, and the aim then improves. High speed makes the correction slow and the spread wide. A broken rock becomes pieces, gravel and sparks that bounce off rocks, wrecks and the ship without damage. Key: F. The replay fires the same rounds again.
+
 ### Contracts, rivals, daily run and replay
 
 - **Contracts:** six types of job pay credits. Credits buy upgrades (tank, RCS, engine, hull, collector) and paint. The rules are in `src/jobs.js`.

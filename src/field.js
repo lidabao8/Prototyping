@@ -140,6 +140,9 @@ export class Field {
     this.scene.add(this.cellM, this.cellR, this.cellG);
     this.buildGate();
   }
+  chunkMesh(shape, cap) {
+    const g = rockGeometry(this.shapes[shape], 4); g.setAttribute('aI', new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(T.DynamicDrawUsage)); const m = new T.InstancedMesh(g, this.mat, cap); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; return m;
+  }
   buildGate() {
     // Relay ring at the end of each sector.
     const g = this.gateG = new T.Group(), R = 30;
@@ -237,7 +240,7 @@ export class Field {
     for (let k = f((cz - RZ) / CELL); k <= f((cz + RZ) / CELL); k++) for (let i = f((cx - RX) / CELL); i <= f((cx + RX) / CELL); i++) for (let j = f((cy - RY) / CELL); j <= f((cy + RY) / CELL); j++) {
       const x = (i + 0.5) * CELL, y = (j + 0.5) * CELL, z = (k + 0.5) * CELL; if (((x - cx) / RX) ** 2 + ((y - cy) / RY) ** 2 > 1) continue; const key = i + ',' + j + ',' + k; keep.add(key); if (!this.around.has(key)) want.push([Math.hypot(x - p.x, y - p.y, z - p.z), i, j, k, key]);
     }
-    let gone = false; for (const key of this.around) if (!keep.has(key)) { this.around.delete(key); gone = true; } if (gone) this.rocks = this.rocks.filter(q => { if (!q.cell || this.around.has(q.cell)) return true; if (q.p.distanceTo(p) < 500) { q.goneT = this.T; this.old.rocks.push(q); } return false; });
+    let gone = false; for (const key of this.around) if (!keep.has(key)) { this.around.delete(key); gone = true; } if (gone) this.rocks = this.rocks.filter(q => { if (q.gone) return false; if (!q.cell || this.around.has(q.cell)) return true; if (q.p.distanceTo(p) < 500) { q.goneT = this.T; this.old.rocks.push(q); } return false; });
     want.sort((a, b) => a[0] - b[0]);
     for (const [, i, j, k, key] of all ? want : want.slice(0, 30)) {
       this.around.add(key); const r = rng(((i * 73856093) ^ (j * 19349663) ^ (k * 83492791) ^ this.seed) >>> 0), old = this.rand, mid = -(k + 0.5) * CELL, { sec } = sectorAt(Math.max(0, mid)); this.rand = r;
@@ -274,7 +277,7 @@ export class Field {
     for (const L of this.meshes) for (const m of L) m.count = 0;
     let w = 0;
     for (let i = 0; i < this.rocks.length; i++) {
-      const k = this.rocks[i];
+      const k = this.rocks[i]; if (k.gone && !this.frozen) continue;
       if (!k.cell && k.p.z - k.r > cz) { k.goneT = this.T; O.rocks.push(k); continue; }
       this.rocks[w++] = k;
       k.p.addScaledVector(k.v, dt); k.an += k.w * dt; k.hit = Math.max(0, k.hit - dt);

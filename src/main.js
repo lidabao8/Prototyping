@@ -9,6 +9,7 @@ import { Hazards } from './hazards.js';
 import { Cockpit } from './cockpit.js';
 import { Rivals } from './rivals.js';
 import { Replay } from './replay.js';
+import { Pdc } from './pdc.js';
 import { stats, offers, today, daySeed, dayName, PAINTS } from './jobs.js';
 import { Audio } from './audio.js';
 import { Input, keyName } from './input.js';
@@ -19,7 +20,7 @@ import { noise3 } from './noise.js';
 const V = (x, y, z) => new T.Vector3(x, y, z), { clamp, lerp } = T.MathUtils, ease = (k, dt) => 1 - Math.exp(-k * dt);
 const { s: S, rec } = load();
 const audio = new Audio(), input = new Input($('gl'), () => S);
-let R, scene, cam, sky, post, field, ship, haz, deck, rivals, rep, fx, sun, bounce, hemi, pmrem, envRT;
+let R, scene, cam, sky, post, field, ship, haz, deck, rivals, rep, pdc, fx, sun, bounce, hemi, pmrem, envRT;
 const env = { uSkyT: { value: null }, uRes: { value: new T.Vector2(1, 1) }, uHaze: { value: 0.0008 }, uFar: { value: 1650 }, uDust: { value: new T.Color() }, uSunD: { value: V() } };
 
 // Ship body. q: attitude. w: turn rates about its own axes (x pitch up, y yaw left, z roll left), rad/s.
@@ -40,11 +41,11 @@ const game = {
   fly(i, o = {}) { audio.start(); audio.muffle(false); cut(() => startRun(i, o)); },
   offers: () => offers(rec), paint() { ship.hullM.color.setHex(PAINTS[rec.paint] ?? 0xffffff); },
   replay() { if (rep.ready) startReplay(); }, skip() { if (state === 'replay') endReplay(); },
-  pause() { if (state !== 'play') return; state = 'pause'; input.playing = false; audio.muffle(true); ui.pause(); },
+  pause() { if (state !== 'play') return; state = 'pause'; pdc.level = 0; audio.pdc(0); input.playing = false; audio.muffle(true); ui.pause(); },
   resume() { state = 'play'; input.playing = true; input.tap.clear(); last = 0; audio.muffle(false); ui.screen('play'); hudRefresh(); },
   toMenu() { if (run && !run.over) { record(); bank(); } cut(() => { rep.stop(); rep.clear(); run = null; ui.sel = Math.min(ui.sel ?? 0, rec.sector); resetWorld(ui.sel, true); state = 'menu'; input.playing = false; audio.muffle(false); audio.heat = 0; ui.menu(); }); },
 };
-const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, get haz() { return haz; }, get deck() { return deck; }, get M() { return M; }, get rivals() { return rivals; }, get rep() { return rep; }, rec, get post() { return post; }, get sun() { return sun; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
+const ui = new UI(game); window.roche = { game, P, C, get field() { return field; }, get run() { return run; }, get state() { return state; }, get ship() { return ship; }, get haz() { return haz; }, get deck() { return deck; }, get M() { return M; }, get rivals() { return rivals; }, get rep() { return rep; }, get pdc() { return pdc; }, rec, get post() { return post; }, get sun() { return sun; }, info: () => R.info.render, S, auto: false, dry: false, frame: (dt, n = 1) => { while (n--) frame(dt); } }; // small hook for automated tests
 function cut(f) { $('cut').classList.add('on'); setTimeout(() => { f(); $('cut').classList.remove('on'); }, 290); }
 
 // ---------------------------------------------------------------- set-up
@@ -65,7 +66,8 @@ async function boot() {
   if (!matchMedia('(pointer:fine)').matches && matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch'), input.device = 'touch';
   addEventListener('touchstart', () => { document.body.classList.add('touch'); input.device = 'touch'; }, { once: true, passive: true });
   await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]);
-  rep = new Replay({ P, cam, field, haz, ship, fx, rivals }); game.paint(); applySettings(); ui.sel = rec.sector; resetWorld(rec.sector, true);
+  pdc = new Pdc({ P, scene, field, haz, ship, fx, audio }, HITS); fx.bounce = (o, r, near, dt, e) => pdc.bounce(o, r, near, dt, e);
+  pdc.onKill = k => { run.shot = (run.shot || 0) + 1; gain((40 + 15 * k.r) * mult()); }; rep = new Replay({ P, cam, field, haz, ship, fx, rivals, pdc }); game.paint(); applySettings(); ui.sel = rec.sector; resetWorld(rec.sector, true);
   frame(1 / 60, true); await paint();
   state = 'menu'; ui.menu(); requestAnimationFrame(loop);
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.start(), { capture: true });
@@ -115,7 +117,7 @@ function resetWorld(i, calm, D = DIFFICULTY[rec.diff], seed = (Math.random() * 1
   const d0 = startOf(i) + (calm ? 1200 : 0); rep.stop(); rep.clear(); rivals.reset('off', d0, 1);
   field.reset(d0, D, calm ? 7 + i : seed, calm);
   field.line(d0, P.p); P.v.set(0, 0, -30); P.w.set(0, 0, 0); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0); P.q.identity(); C.cq.identity(); C.pull = C.trauma = 0;
-  menuReset(d0); look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0));
+  menuReset(d0); look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0)); pdc.clear();
   sky.update(cam, planetAng, time, innerHeight); bakeEnv(); C.t = 0; slow = 1;
 }
 
@@ -302,7 +304,7 @@ function finish(why, vn, txt) {
   const r = run; r.over = true; r.endT = 0; const isBest = record(), pay = bank(), d = -P.p.z, nm = r.past ? 'past the limit' : SECTORS[r.si].at;
   r.overT = field.T; if (r.job) jobEnd(false); if (why === 'hull') { { const p = P.p.clone(), v = P.v.clone().multiplyScalar(0.35), f = () => { fx.explode(p, v); audio.explode(); }; f(); rep.event(f); } if (r.haul) for (const h of haz.list) if (h.held) h.gone = 1; shake(1); ship.root.visible = false; r.shock = { p: P.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.22; slow = 0.16; slowT = 0.55; P.v.multiplyScalar(0.3); input.rumble(1, 700); }
   r.res = { title: why === 'hull' ? `Lost ${nm}` : `Adrift ${nm}`, why: why === 'hull' ? txt || (vn * 3 > 200 ? `The last plate broke in a ${Math.round(vn * 3)} m/s impact. Lower the throttle earlier: a slower ship turns in less space.` : 'The last plate broke. Relay gates repair one plate each if you fly through the middle.') : 'The energy ran out. High throttle burns it fast, and the cells are only in the lane.',
-    score: r.score, isBest, from: r.from, o: r.o, hull: why === 'hull', si: r.si, d, job: r.job && (r.job.state === 'done' ? `Contract complete: ${num(r.job.pay)} credits` : 'Contract failed'), stats: [['Credits', '+' + num(pay + (r.paid || 0))], ['Distance', `${((d - r.d0) * 0.003).toFixed(1)} km`], ['Cells', num(r.cells)], ['Close passes', num(r.passes)], ['Best multiplier', `×${Math.max(1, r.bestChain)}`], ['Top speed', `${num(r.top * 3)} m/s`]] };
+    score: r.score, isBest, from: r.from, o: r.o, hull: why === 'hull', si: r.si, d, job: r.job && (r.job.state === 'done' ? `Contract complete: ${num(r.job.pay)} credits` : 'Contract failed'), stats: [['Credits', '+' + num(pay + (r.paid || 0))], ['Distance', `${((d - r.d0) * 0.003).toFixed(1)} km`], ['Cells', num(r.cells)], ['Close passes', num(r.passes)], ['Rocks shot', num(r.shot || 0)], ['Best multiplier', `×${Math.max(1, r.bestChain)}`], ['Top speed', `${num(r.top * 3)} m/s`]] };
 }
 
 // ---------------------------------------------------------------- camera, HUD, frame
@@ -396,7 +398,7 @@ function hudRefresh() { ui.redraw(); ui.last = {}; }
 const warns = [...document.querySelectorAll('.warn')], vis = (e, on) => { if (e.v !== on) { e.v = on; e.style.visibility = on ? 'visible' : 'hidden'; } };
 function hud(dt) {
   const r = run, d = -P.p.z, sp = P.v.length(), low = r.energy < TANK * 0.22;
-  ui.t('h-score', num(r.score)); ui.t('h-speed', String(Math.round(sp * 3))); ui.t('h-sas', S.sas === 'Off' ? 'SAS off' : 'SAS'); $('h-sas').classList.toggle('off', S.sas === 'Off'); ui.t('h-enum', String(Math.ceil(r.energy))); ui.t('h-elab', r.empty ? 'No energy' : low ? 'Energy low' : 'Energy');
+  ui.t('h-score', num(r.score)); ui.t('h-speed', String(Math.round(sp * 3))); ui.t('h-sas', S.sas === 'Off' ? 'SAS off' : 'SAS'); $('h-sas').classList.toggle('off', S.sas === 'Off'); $('h-pdc').classList.toggle('off', !S.pdc); $('h-pdc').classList.toggle('hot', pdc.level > 0.3); ui.t('h-enum', String(Math.ceil(r.energy))); ui.t('h-elab', r.empty ? 'No energy' : low ? 'Energy low' : 'Energy');
   ui.st('h-en', 'transform', `scaleX(${(r.energy / TANK).toFixed(3)})`); r.lag = r.lag > r.energy ? Math.max(r.energy, r.lag - dt * 78) : r.energy; ui.st('h-elag', 'transform', `scaleX(${(r.lag / TANK).toFixed(3)})`); $('cluster').classList.toggle('low', low);
   ui.st('h-thr', 'transform', `scaleY(${r.th.toFixed(3)})`); ui.t('h-tnum', `Throttle ${Math.round(r.th * 100)}%`);
   $('h-chain').classList.toggle('on', r.chain > 0); if (r.chain) { $('h-chain').lastElementChild.textContent = `×${mult()}`; $('h-chain').firstElementChild.style.transform = `scaleX(${(r.ct / CHAIN).toFixed(2)})`; }
@@ -437,6 +439,7 @@ function frame(dt, paused) {
     cam.getWorldDirection(look3); field.update(g, P.p, cam.position, time, { Low: 0.55, Medium: 0.8, High: 1.1, Ultra: 2 }[gfx().rockDetail] * 1.2, P.v, look3);
     if (run && !film) rivals.update(run.over ? g : g, { d: -P.p.z }, field, run.cruise || 80, time);
     if (run?.haul && !film) for (const h of haz.list) if (h.held) { h.held = Math.min(2, h.held + g * 2); t0.set(0, -3.2, 0).applyQuaternion(P.q).add(P.p); h.p.lerp(t0, h.held >= 2 ? 1 : h.held - 1); h.q.slerp(P.q, h.held - 1); }
+    { const on = !!run && !run.over && !film && state !== 'menu' && S.pdc && run.energy > 0, cost = pdc.update(g, cam.position, { live: on, film, haul: !!run?.haul, from: rep.from, to: rep.t }); if (on) run.energy = Math.max(0, run.energy - cost * run.D.drain * run.up.drain); }
     haz.update(g, P.p, cam.position, time, field.T);
     if (run && !film) rep.record(run.thr, run.boost);
     ship.update(g, time, { thrust: film ? rep.thr : run ? run.thr : M.thr, boost: film ? rep.boost : run ? run.boost : M.boost, dead: film ? !ship.root.visible : !!run?.over, a: P.aL, w: P.aW }, cam); fx.update(g, cam.position, P.v, time); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0);
@@ -465,6 +468,7 @@ function loop(now) {
   const cap = state === 'pause' || state === 'menu' && ui.cur !== 'menu' ? 30 : S.fpsCap === 'None' ? 999 : +S.fpsCap, el = now - last; if (el < 1000 / cap - 2.5) return; last = now; const dt = Math.min(0.05, el / 1000);
   input.poll(dt);
   if (state === 'play' && input.sas) { S.sas = S.sas === 'Off' ? 'Hold' : 'Off'; game.store(); audio.ok(); ui.call(S.sas === 'Off' ? 'SAS off, rotation is free' : 'SAS on'); }
+  if (state === 'play' && input.pdc) { S.pdc = !S.pdc; game.store(); audio.ok(); ui.call(S.pdc ? 'Point defense on' : 'Point defense off'); }
   if (state === 'play' && input.view) { S.view = VIEWS[(VIEWS.indexOf(C.view) + 1) % VIEWS.length]; setView(S.view); game.store(); audio.move(); ui.call(S.view + ' view'); }
   if (state === 'play' && input.quit) giveUp();
   if (state === 'play' && input.center) { C.yaw = C.pitch = 0; C.zoom = 1; }
