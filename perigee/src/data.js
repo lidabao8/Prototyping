@@ -64,7 +64,7 @@ export const BUILDS = {
 
   solar:    { kind: 'ext', g: 'Power', n: 'Solar wing', d: 'Up to 3 kW in sunlight. It turns on one axis, so mount it across the path of the Sun.', cost: { foil: 4, wire: 4, scrap: 4 }, reach: 2, max: 3 },
   battery:  { kind: 'rack', g: 'Power', n: 'Battery', d: 'Stores 1.5 kWh for the dark side.', cost: { lithium: 2, wire: 3, scrap: 2 }, need: ['lithium'] },
-  rtg:      { kind: 'ext', g: 'Power', n: 'Isotope generator', d: '1.8 kW, day and night. It also makes heat.', cost: { steel: 5, titanium: 4, chip: 2, lithium: 2 }, need: ['steel', 'titanium', 'chip', 'lithium'], reach: 1 },
+  rtg:      { kind: 'ext', g: 'Power', n: 'Isotope generator', d: '1.8 kW, day and night. It warms the cabin when you mount it on a module wall.', cost: { steel: 5, titanium: 4, chip: 2, lithium: 2 }, need: ['steel', 'titanium', 'chip', 'lithium'], reach: 1 },
 
   water:    { kind: 'rack', g: 'Water and air', n: 'Water processor', d: 'Melts ice into drinking water.', cost: { scrap: 4, polymer: 4, wire: 2 }, load: .7 },
   o2gen:    { kind: 'rack', g: 'Water and air', n: 'Oxygen generator', d: 'Splits water into oxygen.', cost: { scrap: 4, wire: 4, polymer: 3 }, load: .9 },
@@ -236,6 +236,8 @@ export const pick = (table, r = Math.random()) => {
   for (const t of table) if ((r -= t[0]) <= 0) return t; return table[0];
 };
 
+// Dust storms at Mars. first, every: seconds of play. warn: time before the high air swells. grow, len, fade: how it goes. drag: how much more the air pulls.
+export const DUST = { first: [900, 1200], every: [1500, 2300], warn: 120, grow: 80, len: 300, fade: 140, drag: 3 };
 // The four orbits. All rules and pictures read these, so no other file needs to know which world it is.
 // n, the: its name, and its name in a sentence. common, rare, hard: for the page where you choose. level: how hard, 1 to 4.
 // sun: sunlight for power and heat. light: brightness of the Sun in the view. cold: heat lost through the hull. drag, air: loss of altitude at 420 km, and the height in km over which it falls to a third. pull: the name of that loss.
@@ -253,10 +255,12 @@ export const WORLDS = {
   mars: { n: 'Mars', the: 'Mars', d: 'Old orbiters and heat shields above red deserts.', common: 'Metal, heat shields', rare: 'Ice, sunlight', hard: 'Solar wings give 43% of their power. Dust storms warm the air below, and then it pulls three times harder.', level: 3,
     sun: .43, light: .80, cold: 1.1, drag: .75, air: 62, pull: 'Drag', drift: { ice: .42, scrap: 1.2, wire: 1.1, can: .9 }, own: [[9, 'shell'], [4, 'probe']], sites: { module: 3, sat: 5, rock: 3 }, storm: { ev: 1, dose: 1.25, drag: 1 }, aurora: 0, tether: { no: 'Mars has no magnetic field for it' }, start: [['solar', 0, 0, 2, 1], ['battery', 0, 0, 0, 4, 2]],
     stone: 0x8f6f5c, rock: ['iron', 'iron', 'iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'core', 'core', 'core'],
+    hello: ['Sunlight is weak at Mars', 'Two solar wings here give less than one wing at Earth. Build more wings and batteries before large machines.'],
     fall: 'The station fell into the air of Mars', high: 'Above 600 km even a dust storm can not pull the station down.', sky: { sun: [1, .30, .24], alt: .135, spin: .0805, at: 1.35, ph: -1.0, warm: [.30, .42], glow: .8, phobos: 1 } },
   ice: { n: 'Ice moon', the: 'the ice moon', d: 'A small white moon beside the giant. Its geysers reach higher than the station.', common: 'Ice', rare: 'Metal, sunlight, heat', hard: 'Solar wings give 28% of their power, and the hull loses heat fast. The giant hides the Sun for six minutes in each round. The way out is long.', level: 4,
     sun: .28, light: .66, cold: 1.55, drag: .55, air: 150, pull: 'Pull of the giant', drift: { ice: 2.6, scrap: .62, wire: .85, foil: .9, can: 1.15 }, own: [[7, 'berg']], sites: { module: 4, sat: 3, rock: 4 }, storm: { ev: .6, dose: .7, drag: 0 }, aurora: 0, tether: { gen: .85, down: .3, up: .6 }, start: [['rtg', 0, 0, 2, 3]],
     stone: 0xdfe8ee, rock: ['iron', 'iron', 'iron', 'silica', 'silica', 'ice', 'ice', 'ice', 'ice', 'ice', 'ice', 'core', 'core', 'core'],
+    hello: ['Heat is scarce here', 'The hull loses heat fast. Build a heater early, and mount the isotope generators on module walls, where they warm the cabin.'],
     fall: 'The orbit failed and the station fell to the ice', high: 'At 600 km the pulls of the giant cancel in each round. The orbit holds itself.', month: 3183, eclipse: 1500, sky: { sun: [.60, .07, -.79], alt: .33, spin: .1885, at: 0, ph: -1.12, warm: [0, 0], glow: 1.25 } },
 };
 for (const k in WORLDS) { WORLDS[k].ice = WORLDS[k].drift.ice; WORLDS[k].giant = k === 'giant' ? 1 : 0; } // short names

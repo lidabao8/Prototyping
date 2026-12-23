@@ -394,10 +394,10 @@ export class Sky {
   // Three frames: the stars (y is the pole), the planet (+Y away from its center, -Z along the flight), and the station. The last two are the same, unless the station turns from one body to another (orb.att).
   update(t) {
     const u = this.u, o = this.orb, W = this.W, f = this.f, S = W.sky; if (o) this.alt = o.alt(t); const th = this.th = this.angle(t), l = this.moon(t);
-    if (o?.frame) o.frame(t, f); else { f.up.set(Math.cos(th), Math.sin(th) * SI, -Math.sin(th) * CI); f.fwd.set(-Math.sin(th), Math.cos(th) * SI, -Math.cos(th) * CI); } f.right.copy(f.fwd).cross(f.up);
+    if (!o?.frame?.(t, f)) { f.up.set(Math.cos(th), Math.sin(th) * SI, -Math.sin(th) * CI); f.fwd.set(-Math.sin(th), Math.cos(th) * SI, -Math.cos(th) * CI); } f.right.copy(f.fwd).cross(f.up);
     this.m.makeBasis(f.right, f.up, X.copy(f.fwd).negate()); const P = u.uSky.value.setFromMatrix4(this.m), I = this.i3.copy(P).transpose(), A = u.uStars.value.copy(P); if (o?.att) A.copy(o.att(t, P)); u.uTilt.value.copy(I).multiply(A);
     u.uSun.value.copy(this.sunI).applyMatrix3(I); this.sun.copy(this.sunI).applyMatrix3(this.p3.copy(A).transpose());
-    u.uPole.value.set(0, 1, 0).applyMatrix3(I); const out = !!o?.out?.(t), spin = W.month ? out ? 1.9 + t / ORBIT * .4 : -l : S.at - t / ORBIT * Math.PI * 2 * S.spin, c = Math.cos(spin), s = Math.sin(spin);
+    u.uPole.value.set(0, 1, 0).applyMatrix3(I); const out = !!o?.out?.(t), spin = W.month ? out ? 1.2 : -l : S.at - t / ORBIT * Math.PI * 2 * S.spin, c = Math.cos(spin), s = Math.sin(spin);
     u.uEarth.value.set(c, 0, s, 0, 1, 0, -s, 0, c).multiply(P); u.uMag.value.set(.9816, -.1908, 0, .1908, .9816, 0, 0, 0, 1).multiply(u.uEarth.value);   // the magnetic pole is 11° from the pole of rotation
     const y = u.uSun.value.y, el = Math.asin(y), dip = -Math.acos(1 / (1 + this.alt)), x = el - dip, k = W.month && !out; u.uAlt.value = this.alt; this.eclipse = 0; u.uSunK.value = 1;
     this.vis = THREE.MathUtils.smoothstep(x, -.004, k ? .018 : .05); this.warm = 1 - THREE.MathUtils.smoothstep(x, .0, .13);
@@ -410,7 +410,7 @@ export class Sky {
   moon(t) { const M = this.W.month; return M ? this.sunL + Math.PI + (t - this.W.eclipse) / M * Math.PI * 2 + (this.orb?.shift?.(t) || 0) : 0; } // longitude of the moon. At sunL + pi the giant hides the Sun
   moonSky(t, l, out, I) {
     const B = BODY.ice, G = BODY.giant, u = this.u, g = this.g3, d = B.orbit * G.R / B.R, L = moonDir(l), o = this.orb;
-    if (out) { const q = o.second(t); g.copy(q).applyMatrix3(I); u.uG.value.copy(g); u.uGR.value = B.R / G.R; const c = Math.cos(-l), s = Math.sin(-l); u.uMoonM.value.set(c, 0, s, 0, 1, 0, -s, 0, c).multiply(this.u.uSky.value); return; }
+    if (out) { const q = o.second(t); g.copy(q).applyMatrix3(I); u.uG.value.copy(g); u.uGR.value = B.R / G.R; u.uShine.value.set(.05, .04, .03); const c = Math.cos(-l), s = Math.sin(-l); u.uMoonM.value.set(c, 0, s, 0, 1, 0, -s, 0, c).multiply(this.u.uSky.value); return; }
     if (o?.second) g.copy(o.second(t)); else g.set(-L[0], 0, -L[2]).multiplyScalar(d); g.applyMatrix3(I); u.uG.value.copy(g); u.uGR.value = G.R / B.R; const s = Math.cos(1.2), q = Math.sin(1.2); u.uMoonM.value.set(s, 0, q, 0, 1, 0, -q, 0, s).multiply(this.u.uSky.value);
     const sh = this.shadow(t, l); this.eclipse = 1 - sh; u.uSunK.value = sh; this.vis *= sh; const dl = g.length(), up = (1 + this.alt - 0) , ph = .5 - .5 * g.dot(u.uSun.value) / dl, k = (G.R / B.R / dl) ** 2 * ph * ph * (3 - 2 * ph); // ph: how much of the lit side we see
     u.uShine.value.set(.98, .80, .60).multiplyScalar(k * 1.05); this.shine = k; this.earthLit = Math.max(this.earthLit * (.03 + .97 * sh), k * .55);
@@ -418,7 +418,7 @@ export class Sky {
     let n = 0, near = 0; const w = this.vw ||= VENTS.map(v => ({ v: V(), p: V().set(...v), d: 0, i: 0 })); this.e3.copy(u.uEarth.value).transpose(); w.forEach((q, i) => { q.v.copy(q.p).applyMatrix3(this.e3); q.d = q.v.y; q.i = i; }); w.sort((a, b) => b.d - a.d);
     for (; n < 6; n++) { const q = w[n], a = u.uV.value, h = .55 + .45 * Math.sin(q.i * 2.4 + t * .0041) ** 2; a[n * 4] = q.v.x; a[n * 4 + 1] = q.v.y; a[n * 4 + 2] = q.v.z; a[n * 4 + 3] = q.d > -.2 ? h : 0; const r = up * Math.sin(Math.acos(Math.min(q.d, 1))) / plumeW(this.alt); if (q.d > .5) near = Math.max(near, h * Math.exp(-r * r)); } this.plume = near;
   }
-  shadow(t, l = this.moon(t), orb = this.orb) { const G = BODY.giant.R, a = BODY.ice.orbit, L = moonDir(l), s = this.sunI, th = this.angle(t), r = (1 + this.alt) * BODY.ice.R / G; let x = L[0] * a, y = 0, z = L[2] * a; if (orb?.second) return 1; x += Math.cos(th) * r; y += Math.sin(th) * SI * r; z -= Math.sin(th) * CI * r; const b = x * s.x + y * s.y + z * s.z; if (b > 0) return 1; return THREE.MathUtils.smoothstep(Math.sqrt(Math.max(x * x + y * y + z * z - b * b, 0)), .985, 1.012); } // the part of the Sun that the giant leaves free
+  shadow(t, l = this.moon(t), orb = this.orb) { const G = BODY.giant.R, a = BODY.ice.orbit, L = moonDir(l), s = this.sunI, th = this.angle(t), r = (1 + (orb ? orb.alt(t) : this.alt)) * BODY.ice.R / G; let x = L[0] * a, y = 0, z = L[2] * a; if (orb?.left()) return 1; x += Math.cos(th) * r; y += Math.sin(th) * SI * r; z -= Math.sin(th) * CI * r; const b = x * s.x + y * s.y + z * s.z; if (b > 0) return 1; return THREE.MathUtils.smoothstep(Math.sqrt(Math.max(x * x + y * y + z * z - b * b, 0)), .985, 1.012); } // the part of the Sun that the giant leaves free
   // --- the dark moon of Mars. It is drawn five times its true size, so that its shape shows.
   phobos(t, th, I) { const u = this.u, a = t / 2316 * Math.PI * 2 + .9, r = 2.766, D = 1 + this.alt, g = this.g3.set(Math.cos(a) * r, .05 * Math.sin(a + 1), -Math.sin(a) * r).applyMatrix3(I); g.y -= D; u.uG.value.copy(g); u.uGR.value = .0165; const e = -Math.atan2(-Math.sin(a), Math.cos(a)), c = Math.cos(e), s = Math.sin(e); /* one end always points to Mars */ u.uMoonM.value.set(c, 0, -s, 0, 1, 0, s, 0, c).multiply(u.uSky.value); this.ph = g; }
   maps_(m) { const u = this.u; u.tDay.value = m.day || null; u.tNight.value = m.night || m.day || null; u.tCloud.value = m.cloud || m.day || null; }
@@ -428,7 +428,7 @@ export class Sky {
   angle(t) { return this.orb ? this.orb.angle(t) : t / ORBIT * Math.PI * 2 + this.W.sky.ph; }
   phase(t) { return ((t / ORBIT) % 1 + 1) % 1; }
   visAt(t) { // is the Sun up?
-    const o = this.orb; if (o?.sunAt) return o.sunAt(t); const th = this.angle(t), s = this.sunI, alt = o ? o.alt(t) : this.alt, y = Math.cos(th) * s.x + Math.sin(th) * (SI * s.y - CI * s.z);
+    const o = this.orb; const q = o?.sunAt?.(t); if (q !== undefined) return q; const th = this.angle(t), s = this.sunI, alt = o ? o.alt(t) : this.alt, y = Math.cos(th) * s.x + Math.sin(th) * (SI * s.y - CI * s.z);
     return Math.asin(y) > -Math.acos(1 / (1 + alt)) && (!this.W.month || this.shadow(t) > .5);
   }
   // Does the second body hide this direction (a unit vector in the station's frame)?

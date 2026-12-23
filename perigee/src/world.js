@@ -10,8 +10,8 @@ const R = Math.random, cl = THREE.MathUtils.clamp;
 export class World {
   constructor(game) { this.g = game; this.items = []; this.site = null; this.nextSite = 250; this.spawnT = 0; this.leakT = 420; this.showerT = 900; this.shower = null; this.quiet = false; this.contacts = []; this.contactT = 0; this.pool = {}; this.seedN = R() * 1000; for (let i = 0; i < 34; i++) this.spawn(-80 + i * 4.2); }
   extent() { let x = 4, y = 4; for (const c of this.g.st.cells.values()) { x = Math.max(x, c.x * CELL + 2.2); y = Math.max(y, Math.abs(c.y) * CELL + 2.2); } for (const e of this.g.st.eqs) if (e.kind === 'ext' && DIRS[e.dir][0] > 0) x = Math.max(x, e.cell.x * CELL + 2.2 + BUILDS[e.type].reach * CELL); return { x, y }; }
-  spawn(z = -88) {
-    const W = this.g.st.W, k = pick(W.table ||= [...DRIFT.map(d => [d[0] * (W.drift[d[1]] ?? 1), d[1]]), ...W.own])[1], v = (R() * 3) | 0; const m = prop(k, this.g.mats.ext, v), a = R() * 6.28, r = 3 + Math.sqrt(R()) * 17; m.traverse(o => { o.castShadow = o.isMesh && o.castShadow; });
+  spawn(z = -88, kind = null) {
+    const W = this.g.st.W, k = kind || pick(W.table ||= [...DRIFT.map(d => [d[0] * (W.drift[d[1]] ?? 1), d[1]]), ...W.own])[1], v = (R() * 3) | 0; const m = prop(k, this.g.mats.ext, v), a = R() * 6.28, r = 3 + Math.sqrt(R()) * 17; m.traverse(o => { o.castShadow = o.isMesh && o.castShadow; });
     const p = V3(5 + Math.cos(a) * r, Math.sin(a) * r, z); if (Math.abs(z) < 14 && r < 11) p.x += 13; m.position.copy(p); m.rotation.set(R() * 6, R() * 6, R() * 6); const s = k === 'can' ? 1.05 : 1.15; m.scale.setScalar(s); this.g.scene.add(m);
     this.items.push({ k, m, p: m.position, v: V3((R() - .5) * .16, (R() - .5) * .16, 2.1 + R() * 1.1), b: 2.1 + R() * 1.1, ax: V3(R() - .5, R() - .5, R() - .5).normalize(), w: .15 + R() * .7, r: .42 }); }
   drop(it) { this.g.scene.remove(it.m); it.m.traverse(o => o.geometry?.dispose()); const i = this.items.indexOf(it); if (i >= 0) this.items.splice(i, 1); it.gone = 1; }
