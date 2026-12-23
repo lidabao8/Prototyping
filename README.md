@@ -69,7 +69,7 @@ A replay is plain data: ship poses, final state of the rocks, shots and events (
 
 ### Pursuit
 
-A hunter flies along your own path (`src/pursuit.js`). Inside 900 m (hammerlock range) and with a clear line of sight it gets a lock, then it launches missiles. A large rock between the ships breaks the lock. In this mode the guns shoot only at missiles, and only firing uses ammunition. Without ammunition, release decoys, slide hard at about 200 m, or lead the missile into a rock. Stay more than 1,860 m away for five seconds to shake the hunter off. A better one comes later.
+A hunter flies along your own path (`src/pursuit.js`). Inside 900 m (hammerlock range) and with a clear line of sight it gets a lock, then it launches missiles. A large rock between the ships breaks the lock. In this mode the guns shoot only at missiles, and only firing uses ammunition. Without ammunition, release decoys, slide hard at about 200 m, or lead the missile into a rock. The hunter speeds up with distance, so it stays near lock range at any speed. Keep rocks between you, or stay more than 1,860 m away, for 3.5 seconds to shake it off. The second way works after a relay, which slows the hunter for six seconds. A better one comes later.
 
 ### Time trial, flight school, records and photo mode
 
@@ -89,7 +89,7 @@ A hunter flies along your own path (`src/pursuit.js`). Inside 900 m (hammerlock 
 
 ### Impacts and solar flares
 
-- **Impacts:** momentum is shared by mass. The ship counts as a rock of 9 m radius, so a small rock breaks and hardly slows the ship, a medium one splits into real pieces, and a large one stops the ship (`crash` in `src/main.js`).
+- **Impacts:** momentum is shared by mass. The ship counts as a rock of 15 m radius, so a small rock breaks and hardly slows the ship, a medium one splits into real pieces, and a large one stops the ship (`crash` in `src/main.js`).
 - **Solar flares:** from the second sector. After ten seconds of warning, hide in the shade of a rock, or the flare takes energy and disturbs the markers.
 
 ### Obstacles

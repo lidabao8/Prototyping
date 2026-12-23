@@ -3,12 +3,12 @@ import * as T from 'three';
 const V = () => new T.Vector3(), a = V(), b = V(), c = V(), d = V(), n = V(), m4 = new T.Matrix4(), q = new T.Quaternion(), q2 = new T.Quaternion(), O = V(), UP = new T.Vector3(0, 1, 0), Z = new T.Vector3(0, 0, 1), clamp = T.MathUtils.clamp, lerp = T.MathUtils.lerp;
 export const HAMMER = 300, FAR = 780; // units (3 m): lock range, and the largest distance to the hunter
 const LEVEL = { Easy: { lock: 3.2, load: 1.35, turn: 50 }, Medium: { lock: 2.4, load: 1, turn: 62 }, Hard: { lock: 1.9, load: 0.85, turn: 74 } };
-// Hunter types. sp: speed, n: extra missiles, load: time between launches, lock: time to lock, turn: missile agility, hp: slugs to destroy it
+// Hunter types. gap: distance along your path that it holds, sp: speed, n: extra missiles, load: time between launches, lock: time to lock, turn: missile agility, hp: slugs to destroy it
 export const KIND = [
-  { name: 'Hunter', color: 0xa8372a, sp: 1, n: 0, load: 1, lock: 1, turn: 1, hp: 2, say: '' },
-  { name: 'Interceptor', color: 0xe0a02c, sp: 1.06, n: -1, load: 0.62, lock: 0.8, turn: 1.08, hp: 2, say: 'fast, one missile at a time' },
-  { name: 'Gunship', color: 0x4a4e57, sp: 0.965, n: 1, load: 1.35, lock: 1.25, turn: 0.88, hp: 4, say: 'slow and tough, many missiles' },
-  { name: 'Stalker', color: 0x27405e, sp: 1.02, n: 0, load: 1.15, lock: 0.6, turn: 1, hp: 3, say: 'locks on very quickly' },
+  { name: 'Hunter', gap: 290, color: 0xa8372a, sp: 1, n: 0, load: 1, lock: 1, turn: 1, hp: 2, say: '' },
+  { name: 'Interceptor', gap: 250, color: 0xe0a02c, sp: 1.06, n: -1, load: 0.62, lock: 0.8, turn: 1.08, hp: 2, say: 'fast, one missile at a time' },
+  { name: 'Gunship', gap: 320, color: 0x4a4e57, sp: 0.965, n: 1, load: 1.35, lock: 1.25, turn: 0.88, hp: 4, say: 'slow and tough, many missiles' },
+  { name: 'Stalker', gap: 290, color: 0x27405e, sp: 1.02, n: 0, load: 1.15, lock: 0.6, turn: 1, hp: 3, say: 'locks on very quickly' },
 ];
 const POOL = 8, HP = 26, LIFE = 11;
 
@@ -43,11 +43,11 @@ export class Pursuit {
   get next() { let e = null; for (const m of this.list) if (!m.lost && (!e || m.D < e.D)) e = m; return e; }
   update(dt, r, cruise, time) {
     if (!this.active || dt <= 0) return; const { P, audio } = this.x, h = this.h; this.t += dt; const live = !r.over; this.stage = Math.min(1, this.t / 260 + r.si * 0.1 + (this.wave - 1) * 0.16); for (const f of this.bait) { f.p.addScaledVector(f.v, dt); f.l -= dt; } this.bait = this.bait.filter(f => f.l > 0);
-    // Far enough for five seconds: this hunter gives up, and a better one comes later
+    // Far enough, or behind rocks, for 3.5 seconds: this hunter gives up, and a better one comes later
     if (this.away > 0 && live) { this.path(); this.hs = this.S - 560; if ((this.away -= dt) <= 0) { this.wave++; this.hurt = 0; this.K = KIND[this.wave < 5 ? this.wave - 1 : Math.random() * 4 | 0]; this.x.rivals.skin(h, this.K.name, this.K.color); h.on = true; h.kick.set(0, 0, 0); h.sp = cruise; this.at(this.hs, h.p); h.v.copy(this.at(this.hs + 14, a)).sub(h.p).setLength(h.sp); this.load = 3; this.on.call(`${this.K.name} found you: ${this.K.say || 'wave ' + this.wave}`, true); } }
     else this.fly(dt, r, cruise, live);
     const here = !(this.away > 0); this.x.rivals.show(h, h.p, h.q, here, h.thr, time); this.dist = here ? h.p.distanceTo(P.p) : FAR;
-    if (live && here) { this.far = this.dist > 620 ? this.far + dt : Math.max(0, this.far - dt * 2); if (this.far > 5) { this.far = 0; this.away = 14; this.lock = 0; h.on = false; this.decoys = Math.min(this.most, this.decoys + 1); this.on.shaken(); } }
+    if (live && here) { this.far = this.dist > 620 || !this.clear && this.dist > 150 ? this.far + dt : Math.max(0, this.far - dt * 2); if (this.far > 3.5) { this.far = 0; this.away = 14; this.lock = 0; h.on = false; this.decoys = Math.min(this.most, this.decoys + 1); this.on.shaken(); } }
     if (this.hurt && here && Math.random() < dt * 40) { b.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(4).addScaledVector(h.v, 0.75); this.x.fx.emit(h.p, b, 0.7, 0.5, [0.06, 0.05, 0.05], { a: 0.5, grow: 2, stretch: 0 }); if (Math.random() < 0.4) this.x.fx.emit(h.p, b, 0.3, 0.4, [5, 1.8, 0.4], { stretch: 0 }); }
     // Lock
     this.jam -= dt; this.load -= dt; this.hold -= dt; if ((this.sight -= dt) < 0) { this.sight = 0.12; this.clear = this.see(); }
@@ -64,15 +64,15 @@ export class Pursuit {
   fly(dt, r, cruise, live) {
     const { P, field } = this.x, h = this.h, L = this.trail; if (!live) { h.p.addScaledVector(h.v, dt); return; } // the hunter flies on past the wreck
     const S = this.path(), gap = this.gap = S - this.hs, ps = P.v.length();
-    let want = cruise * this.K.sp * (1.05 + 0.09 * this.stage + 0.04 * Math.sin(this.t * 0.37)) * (1 + clamp((gap - 330) / 900, 0, 0.3)); if (this.jam > 0) want = cruise * 0.6; if (gap < 190) want = Math.min(want, ps + (gap - 150) * 0.4); want = Math.max(0, want);
-    h.thr += (clamp((want - h.sp) / 18 + 0.55, 0.05, 1) - h.thr) * (1 - Math.exp(-dt * 3)); h.sp += clamp((want - h.sp) * 1.1, -45, 45) * dt; this.hs = Math.min(S - 20, Math.max(this.hs + h.sp * dt, S - FAR));
+    let want = cruise * this.K.sp * (1.05 + 0.09 * this.stage + 0.04 * Math.sin(this.t * 0.37)) ; const slack = gap - this.K.gap; if (slack > 0) want = Math.max(want, ps + slack * 0.22); /* the farther away you are, the faster it flies, at any speed of yours */ if (this.jam > 0) want = cruise * 0.6; const hold = this.K.gap - 55; if (gap < hold) want = Math.min(want, ps + (gap - hold + 30) * 0.4); want = Math.max(0, want);
+    h.thr += (clamp((want - h.sp) / 18 + 0.55, 0.05, 1) - h.thr) * (1 - Math.exp(-dt * 3)); h.sp += clamp((want - h.sp) * 1.1, -45, slack > 40 ? 90 : 45) * dt; this.hs = Math.min(S - 20, Math.max(this.hs + h.sp * dt, S - FAR));
     this.at(this.hs, a); a.multiplyScalar(2).add(this.at(this.hs - 14, b)).add(this.at(this.hs + 14, b)).multiplyScalar(0.25); // a smooth version of your path
     // Rocks can drift into the trail: go around them
     for (const k of field.rocks) { if (k.gone || k.p.distanceToSquared(h.p) > (k.r * 1.35 + 22) ** 2) continue; const g = field.surface(k, h.p, n); if (g < 8) h.kick.addScaledVector(n, (8 - g) * 5 * dt); } h.kick.multiplyScalar(Math.exp(-dt * 0.9)).clampLength(0, 16);
     a.add(h.kick); b.copy(a).sub(h.p).divideScalar(dt); if (b.length() > 400) b.copy(h.v); c.copy(b).sub(h.v); h.v.lerp(b, 1 - Math.exp(-dt * 12)); h.p.copy(a); if (h.v.lengthSq() > 4) { m4.lookAt(O, h.v, UP); h.roll += (clamp(-c.x / dt / 120, -1, 1) - h.roll) * (1 - Math.exp(-dt * 2)); q.setFromRotationMatrix(m4).multiply(q2.setFromAxisAngle(Z, h.roll)); h.q.slerp(q, 1 - Math.exp(-dt * 4)); }
   }
   launch(cruise) {
-    if (this.list.length >= POOL) return; const h = this.h, s = this.id % 2 ? 1 : -1; a.set(s, 0.35, 0).applyQuaternion(h.q).normalize(); const m = { id: ++this.id, missile: true, r: 0.9, hp: HP, t: 0, p: h.p.clone().addScaledVector(a, 3), v: h.v.clone().addScaledVector(a, 17), f: V().set(0, 0, -1).applyQuaternion(h.q), top: Math.max(150, cruise * 2.05), ph: Math.random() * 6.28, D: this.dist, thr: 0 };
+    if (this.list.length >= POOL) return; const h = this.h, s = this.id % 2 ? 1 : -1; a.set(s, 0.35, 0).applyQuaternion(h.q).normalize(); const m = { id: ++this.id, missile: true, r: 0.9, hp: HP, t: 0, p: h.p.clone().addScaledVector(a, 3), v: h.v.clone().addScaledVector(a, 17), f: V().set(0, 0, -1).applyQuaternion(h.q), top: Math.max(150, cruise * 2.05, this.x.P.v.length() * 1.35), ph: Math.random() * 6.28, D: this.dist, thr: 0 };
     this.list.push(m); this.x.audio.launch(clamp(1 - this.dist / 500, 0.3, 1)); for (let i = 0; i < 14; i++) { b.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(5).addScaledVector(a, 6).add(h.v); this.x.fx.emit(m.p, b, 0.4 + Math.random() * 0.5, 0.3, [0.2, 0.2, 0.22], { a: 0.2, grow: 1.6, stretch: 0 }); }
   }
   guide(m, dt, live) {
