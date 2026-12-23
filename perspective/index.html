@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perspective</title>
+<meta name="description" content="A 3D puzzle game. Turn the view until separate buildings line up, then walk across.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f55b5'/%3E%3Cpath d='M8 27V15a8 8 0 0 1 16 0v12z' fill='%23ffe3a3'/%3E%3C/svg%3E">
+  <script type="module" crossorigin src="./assets/index-Y-c7yU9u.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cm-KssnF.css">
+</head>
+<body data-screen="title">
+<canvas id="view" aria-label="Puzzle. Drag to turn the view, click the stone to walk."></canvas>
+
+<section id="title">
+  <h1 aria-label="Perspective"><span aria-hidden="true">Perspective</span><span aria-hidden="true">Perspective</span></h1>
+  <p>Some things meet only from where you stand.</p>
+  <div><button id="begin">Begin</button><button data-levels>Choose a level</button></div>
+</section>
+
+<header id="name"></header>
+<p id="hint" role="status"></p>
+<nav id="bar" aria-label="Game">
+  <button id="help">Hint</button><button id="restart">Start again</button><button data-levels>Levels</button><button id="sound" aria-pressed="true">Sound on</button>
+</nav>
+
+<section id="levels" role="dialog" aria-label="Levels" hidden>
+  <div class="head"><h2>Fifteen hours</h2><button id="close">Close</button></div>
+  <div id="windows"></div>
+  <dl>
+    <div><dt>Turn the view</dt><dd>Drag, or arrow keys</dd></div>
+    <div><dt>Walk</dt><dd>Click the stone, or W A S D</dd></div>
+    <div><dt>Turn a bridge</dt><dd>Drag the bridge, or Q and E</dd></div>
+    <div><dt>Zoom</dt><dd>Wheel, or pinch</dd></div>
+  </dl>
+</section>
+
+<section id="finale" role="dialog" aria-label="The end" hidden>
+  <h2>The day is complete</h2>
+  <p>You crossed fifteen gaps that were never closed.</p>
+  <div><button id="again">Play from dawn</button></div>
+</section>
+
+<div id="veil"></div>
+<p id="fail" hidden>This game needs WebGL 2. Turn on hardware acceleration in your browser, or try a different browser.</p>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roche Limit</title>
+<meta name="claude:search" content="Roche Limit is a 3D space flight arcade game. The player pilots an armored salvage ship with real momentum through the rubble of a broken moon above a ringed gas giant, collects energy cells and descends six sectors of growing difficulty. Asteroid field dodging, wrecks, mines and ice vents, chase and cockpit cameras, mouse, keyboard, gamepad and touch, full settings menu.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body data-screen="load">
+<canvas id="gl"></canvas>
+
+<div id="hud" aria-hidden="true">
+  <div class="score"><b id="h-score">0</b><div id="h-chain"><i></i><span></span></div></div>
+  <div class="depth"><canvas id="h-ring"></canvas><i id="h-mark"></i><p id="h-sector"></p><p id="h-job"></p></div>
+  <p id="h-fps"></p>
+  <svg id="marks"><line id="m-line"/><g id="m-nose"><path d="M-17 0h9M17 0h-9M0 -17v9M0 17v-9"/></g><circle id="m-vel" r="5"/><circle class="warn"/><circle class="warn"/><circle class="warn"/>
+    <g id="m-gate"><path d="M0 -9L9 0L0 9L-9 0Z"/><text y="28"></text></g><g id="m-job"><path d="M0 -10L10 0L0 10L-10 0Z"/><text y="30"></text></g><g id="m-r0" class="rv"><text></text></g><g id="m-r1" class="rv"><text></text></g><g id="m-r2" class="rv"><text></text></g><path id="m-cell" d="M0 -9L8 7L0 3L-8 7Z"/></svg>
+  <div id="cluster">
+    <div class="speed"><div class="thr"><i id="h-thr"></i></div><p id="h-tnum">54%</p><b id="h-speed">0</b><span>m/s</span></div>
+    <div class="bars"><div class="lab"><span id="h-elab">Energy</span><b id="h-enum">100</b></div><div class="en"><i id="h-elag"></i><i id="h-en"></i></div></div>
+    <div class="hull"><div id="h-hull"></div><span id="h-hlab">Hull</span><span id="h-sas">SAS</span></div>
+  </div>
+  <div id="h-call"></div>
+  <p id="h-hint"></p>
+  <div id="h-title"><h2></h2><p></p></div>
+</div>
+
+<button id="b-end" tabindex="-1"></button>
+
+<div id="touch"><div id="stick"><i></i></div>
+  <button id="b-pause" aria-label="Pause" tabindex="-1"><i></i><i></i></button>
+  <button data-b="slideL" class="t-l" tabindex="-1" aria-label="Slide left"></button><button data-b="slideR" class="t-r" tabindex="-1" aria-label="Slide right"></button>
+  <button data-b="view" class="t-v" tabindex="-1">View</button><button data-b="brake" class="t-k" tabindex="-1">Slower</button><button data-b="boost" class="t-b" tabindex="-1">Faster</button></div>
+
+<main id="ui">
+  <section id="s-load"><h1>Roche Limit</h1><div class="prog"><i></i></div><p id="l-text">Starting</p></section>
+
+  <section id="s-menu">
+    <h1>Roche Limit</h1>
+    <nav class="list" id="menu"></nav>
+    <div id="chart"><div class="plot"><canvas id="c-ring"></canvas><div id="c-hit"></div></div><div class="info"><h2 id="c-name"></h2><p id="c-note"></p><p id="c-best"></p></div></div>
+  </section>
+
+  <section id="s-pause"><h2>Paused</h2><p id="p-sub"></p><nav class="list" id="pmenu"></nav></section>
+
+  <section id="s-settings" class="two"><header><h2>Settings</h2><div role="tablist" id="tabs"></div></header><div id="rows" class="rows"></div><aside id="desc" class="desc"><h3></h3><p></p></aside><footer><button id="set-back">Back</button><p id="set-keys"></p></footer></section>
+
+  <section id="s-shop" class="two"><header><h2 id="shop-t"></h2><p id="shop-c"></p></header><div id="shop-rows" class="rows"></div><aside id="shop-d" class="desc"><h3></h3><p></p></aside><footer><button id="shop-back">Back</button></footer></section>
+
+  <section id="s-replay"><h2>Replay</h2><p>Press any key to skip</p></section>
+
+  <section id="s-help"><h2>How to fly</h2><div class="help"><div id="drift"><canvas></canvas></div><div id="helptext"></div></div><footer><button id="help-back">Back</button></footer></section>
+
+  <section id="s-end"><h2 id="e-title"></h2><p id="e-why"></p><div class="sum"><b id="e-score"></b><p id="e-best"></p></div><div id="e-ring"><canvas></canvas><i></i></div><dl id="e-stats"></dl><nav class="list" id="emenu"></nav></section>
+</main>
+<div id="cut"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

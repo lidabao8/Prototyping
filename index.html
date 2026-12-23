@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seven browser games</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+body { background: #20242e; color: #fff; font: 17px/1.45 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
+header { padding: clamp(24px, 5vw, 56px) clamp(16px, 4vw, 48px) 24px; }
+h1 { font-size: clamp(34px, 6vw, 68px); line-height: 1; font-weight: 700; letter-spacing: -.03em; }
+main { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+a { grid-column: span 2; position: relative; display: block; color: inherit; text-decoration: none; background: #2a303d; }
+a:nth-child(1), a:nth-child(2), a:nth-child(3), a:nth-child(4) { grid-column: span 3; }
+img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+a div { padding: 14px 18px 22px; }
+h2 { font-size: 24px; line-height: 1.2; }
+p { color: #cdd3e0; }
+a:hover { background: #3b4560; }
+a:focus-visible { outline: 4px solid #ffd257; outline-offset: -4px; }
+@media (max-width: 760px) { a, a:nth-child(n) { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header><h1>Seven browser games</h1></header>
+<main>
+<a href="perspective/"><img src="covers/perspective.jpg" alt=""><div><h2>Perspective</h2><p>Turn the view until separate towers line up, then walk across.</p></div></a>
+<a href="roche-limit/"><img src="covers/roche-limit.jpg" alt=""><div><h2>Roche Limit</h2><p>Fly a salvage ship through the rubble of a broken moon.</p></div></a>
+<a href="long-burn/"><img src="covers/long-burn.jpg" alt=""><div><h2>The Long Burn</h2><p>Build industry across the solar system until you can move the Sun.</p></div></a>
+<a href="long-burn/mercury.html"><img src="covers/mercury.jpg" alt=""><div><h2>The Long Burn: Mercury test</h2><p>Take a planet apart and build a star engine from it.</p></div></a>
+<a href="delta-v/"><img src="covers/delta-v.jpg" alt=""><div><h2>Delta-V</h2><p>Squad combat in zero gravity, on six maps.</p></div></a>
+<a href="fireline/"><img src="covers/fireline.jpg" alt=""><div><h2>Fireline</h2><p>Infantry battles of 16 against 16, with destructible buildings.</p></div></a>
+<a href="hard-entry/"><img src="covers/hard-entry.jpg" alt=""><div><h2>Hard Entry</h2><p>Lead a police team through four operations, seen from above.</p></div></a>
+<a href="holdout/" style="grid-column:1/-1"><img src="covers/holdout.jpg" alt="" style="aspect-ratio:5/2;object-position:50% 22%"><div><h2>Holdout</h2><p>Hold the compound and survive the swarm.</p></div></a>
+</main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Long Burn: every model</title>
+  <link rel="stylesheet" href="style.css?v=34">
+  <style>
+    body { overflow: auto; }
+    #bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: rgba(17, 24, 39, 0.94); border-bottom: 1px solid var(--line); }
+    #bar h1 { font-size: 18px; }
+    #view { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1px; padding: 0 16px 40px; }
+    .cell { position: relative; aspect-ratio: 4 / 3; cursor: grab; touch-action: pan-y; }
+    .cell:active { cursor: grabbing; }
+    .cell span { position: absolute; left: 10px; bottom: 8px; color: var(--dim); pointer-events: none; z-index: 1; }
+    h2 { padding: 22px 16px 6px; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="bar"><h1>Every model</h1>
+    <span class="segs" id="light"><button class="seg on" data-v="0">Day</button><button class="seg" data-v="1">Night</button></span>
+    <span class="segs" id="run"><button class="seg on" data-v="1">Running</button><button class="seg" data-v="0">Standing still</button></span>
+    <span class="segs" id="lod"><button class="seg on" data-v="0">Close</button><button class="seg" data-v="1">Farther</button><button class="seg" data-v="2">Far away</button></span>
+    <span class="dim">Drag a model to turn it. Wheel over it with Shift to zoom.</span>
+    <a href="index.html">Back to the game</a></div>
+  <div id="list"></div>
+  <script src="js/util.js?v=34"></script>
+  <script src="js/data.js?v=34"></script>
+  <script src="js/grid.js?v=34"></script>
+  <script src="js/lib/three.js?v=34"></script>
+  <script src="js/gfx/tex.js?v=34"></script>
+  <script src="js/gfx/mat.js?v=34"></script>
+  <script src="js/gfx/kit.js?v=34"></script>
+  <script src="js/gfx/models.js?v=34"></script>
+  <script src="js/gfx/things.js?v=34"></script>
+  <script src="js/gfx/crowd.js?v=34"></script>
+  <script src="js/gfx/gallery.js?v=34"></script>
+</body>
+</html>

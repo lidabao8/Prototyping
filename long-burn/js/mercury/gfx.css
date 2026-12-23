@@ -1,0 +1,11 @@
+/* The graphics settings of the Mercury test. Colors come from mercury.css. */
+#gfx { top: 0; right: 0; bottom: 0; width: min(600px, 100vw); overflow: auto; padding: 18px 22px 26px; border-width: 0 0 0 1px; z-index: 20; }
+#gfx h2 { margin-bottom: 4px; }
+#gfx h3 { font-size: 14px; color: var(--ice); margin: 24px 0 0; }
+#gfx .opt { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 12px; }
+#gfx .opt > b { flex: 0 0 160px; font-weight: 400; }
+#gfx .opt > .dim { flex: 1 1 100%; font-size: 12.5px; }
+#gfx .x { position: absolute; top: 14px; right: 16px; background: none; border: 0; font-size: 22px; line-height: 1; color: var(--dim); padding: 4px 8px; }
+#gfx .x:hover { color: var(--text); }
+#gfx .acts { margin-top: 24px; }
+#fps { position: fixed; right: 10px; bottom: 10px; color: var(--dim); font-variant-numeric: tabular-nums; pointer-events: none; }
