@@ -4,8 +4,10 @@ import { LAB, DEPART } from './data.js';
 import { MACH, SYS } from './machines.js';
 import { el, mmss } from './ui.js';
 import { V3 } from './geo.js';
+import { rng } from './mats.js';
 import { addData } from './research.js';
 const damp = THREE.MathUtils.damp, cl = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, D2R = Math.PI / 180;
+const place = (ra, dec) => { const a = (ra - 70.2) * D2R, d = dec * D2R; return V3(Math.cos(d) * Math.cos(a), Math.sin(d), -Math.cos(d) * Math.sin(a)); }; // a direction among the stars
 // Real bright stars: name, right ascension and declination in degrees, magnitude, color. The first five are the guide stars.
 // The Sun of this sky stands where it is in late May, at 60 degrees right ascension, so these stars fill the night side.
 const CAT = [
@@ -14,7 +16,7 @@ const CAT = [
   ['', 190.42, -1.45, 2.7, 'w'], ['', 195.54, 10.96, 2.8, 'w'], ['', 203.67, -.60, 3.4, 'w'], ['', 199.73, -13.0, 4.7, 'w'], ['', 202.9, -9.6, 4.9, 'o'], ['', 221.25, 27.07, 2.4, 'o'], ['', 208.67, 18.40, 2.7, 'w'], ['', 206.8, 17.46, 4.5, 'o'], ['', 233.67, 26.71, 2.2, 'w'], ['', 217.96, 30.37, 3.6, 'o'],
   ['', 281.08, 39.67, 3.9, 'w'], ['', 281.19, 37.61, 4.3, 'w'], ['', 282.52, 33.36, 3.5, 'b'], ['', 284.74, 32.69, 3.2, 'b'], ['', 283.63, 36.90, 4.3, 'r'], ['', 296.56, 10.61, 2.7, 'o'], ['', 298.83, 6.41, 3.7, 'o'], ['', 310.36, 45.28, 1.25, 'w'], ['', 305.56, 40.26, 2.2, 'w'], ['', 292.68, 27.96, 3.1, 'o'],
   ['', 263.73, 12.56, 2.1, 'w'], ['', 283.82, -26.30, 2.0, 'b'], ['', 276.04, -34.38, 1.85, 'b'], ['', 219.90, -60.83, -.1, 'w'], ['', 210.96, -60.37, .6, 'b'], ['', 186.65, -63.10, .8, 'b'], ['', 222.72, -16.04, 2.7, 'w'], ['', 229.25, -9.38, 2.6, 'b'], ['', 236.07, 6.43, 2.6, 'o'], ['', 249.29, -10.57, 2.6, 'b'],
-].map(([n, ra, dec, mag, c]) => { const a = (ra - 70.2) * D2R, d = dec * D2R; return { n, mag, c, d: V3(Math.cos(d) * Math.cos(a), Math.sin(d), -Math.cos(d) * Math.sin(a)) }; });
+].map(([n, ra, dec, mag, c]) => ({ n, mag, c, d: place(ra, dec) }));
 export const GUIDE = CAT.slice(0, 5);
 const TINT = { r: [1, .42, .22], o: [1, .68, .40], w: [1, .97, .92], b: [.70, .82, 1] };
 const FOV = 12, WIDE = 34, TILT = -.26, IN = 1.15, R = 440; // TILT: the tube can turn 105 degrees from its mount. R: the eyepiece, in a view 1000 units high
@@ -60,11 +62,11 @@ export function openScope(g, e) {
   g.pl.v.set(0, 0, 0); g.grab = { x: 0, y: 0, esc: () => leave(g) }; g.cine = v.c = { pos: V3(), look: V3(), up: V3(), fov: g.cam.fov }; const s = stars(g); s.visible = true; if (s.parent !== g.scene) g.scene.add(s); aim(g, v); face(g, v); g.ui.r.classList.add('look'); g.snd.play('lens');
 }
 function leave(g, why) { if (!view || !view.to) return; view.to = 0; view.lock = null; g.snd.play('lenso'); if (why) g.note('You stop looking through the telescope', why, 'bad'); }
-export function closeScope(g, now) { if (!view) return; if (!now) return leave(g); view.el?.remove(); if (sky) sky.visible = false; g.ui.r.classList.remove('look'); view = null; g.grab = null; g.cine = null; }
+export function closeScope(g, now) { if (!view) return; if (!now) return leave(g); view.el?.remove(); if (sky) sky.visible = false; g.sky.u.uZoom.value = 1; g.ui.r.classList.remove('look'); view.e.g.visible = true; view = null; g.grab = null; g.cine = null; }
 export const scopeView = () => view;
 // Moves the camera between the eyes of the player and the lens.
 function aim(g, v) {
-  const c = v.c, k = v.k * v.k * (3 - 2 * v.k); star2world(g, v.d, A); star2world(g, v.u, B); C.crossVectors(A, B).normalize(); M4.makeBasis(C, B, A.negate()); Q1.setFromRotationMatrix(M4); Q0.copy(v.q0).slerp(Q1, k);
+  const c = v.c, k = v.k * v.k * (3 - 2 * v.k); v.e.g.visible = v.k < .55; star2world(g, v.d, A); star2world(g, v.u, B); C.crossVectors(A, B).normalize(); M4.makeBasis(C, B, A.negate()); Q1.setFromRotationMatrix(M4); Q0.copy(v.q0).slerp(Q1, k);
   lens(v.e, c.pos).addScaledVector(A.set(0, 0, -1).applyQuaternion(Q1), .06).lerp(v.p0, 1 - k); c.look.set(0, 0, -1).applyQuaternion(Q0).multiplyScalar(20).add(c.pos); c.up.set(0, 1, 0).applyQuaternion(Q0); c.fov = Math.exp(Math.log(v.f0) * (1 - k) + Math.log(v.fov) * k);
 }
 function look(g, dt) {
@@ -88,14 +90,17 @@ function record(g, v, dt) {
 // --- the stars that show only in this view. They keep their real places, so the constellations are right.
 let sky = null;
 function stars(g) {
-  if (sky) return sky; const n = CAT.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), s = new Float32Array(n); CAT.forEach((q, i) => { p.set([q.d.x, q.d.y, q.d.z], i * 3); const k = 9 * Math.pow(10, -.4 * q.mag * .62); c.set(TINT[q.c].map(x => x * k), i * 3); s[i] = 8.5 - q.mag * 1.15; });
-  const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(p, 3)); b.setAttribute('aC', new THREE.BufferAttribute(c, 3)); b.setAttribute('aS', new THREE.BufferAttribute(s, 1));
-  sky = new THREE.Points(b, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { uL: { value: 0 }, uH: { value: 720 } }, vertexShader: 'attribute vec3 aC; attribute float aS; uniform float uL,uH; varying vec3 vC; void main(){ vec3 d=normalize(mat3(modelMatrix)*position); vC=aC*smoothstep(uL,uL+.02,d.y); vec4 m=viewMatrix*vec4(cameraPosition+d*600.,1.); gl_Position=projectionMatrix*m; gl_PointSize=aS*uH/300.; }', fragmentShader: 'varying vec3 vC; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q); if(r>1.) discard; gl_FragColor=vec4(vC*(exp(-r*r*34.)*1.2+exp(-r*7.)*.09)*(1.-r),1.); }' }));
+  if (sky) return sky; const p = [], c = [], s = [], put = (d, mag, tint, size) => { const k = 11 * Math.pow(10, -.25 * mag); p.push(d.x, d.y, d.z); c.push(...tint.map(x => x * k)); s.push(size); }; for (const q of CAT) put(q.d, q.mag, TINT[q.c], 5.6 - q.mag * .72);
+  // Faint stars, more of them along the galaxy, and three globular clusters: M4 beside Antares, M13, and M5.
+  const R = rng(11), n = V3(.35, .8, .48).normalize(), d = V3(), K = ['o', 'w', 'w', 'b', 'b']; for (let i = 0; i < 9000; i++) { d.set(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1); if (d.lengthSq() > 1) { i--; continue; } d.normalize(); if (R() < .6) d.addScaledVector(n, -d.dot(n) * (.72 + .28 * R())).normalize(); put(d, 4.6 + 4.2 * Math.sqrt(R()), TINT[K[R() * 5 | 0]].map(x => x * 2), 1.7); }
+  for (const [ra, dec, w] of [[245.9, -26.53, .30], [250.42, 36.46, .22], [229.64, 2.08, .22]]) { const o = place(ra, dec); for (let i = 0; i < 260; i++) { const r = w * D2R * .3 * Math.sqrt(-2 * Math.log(1 - R() * .995)) * (.35 + .65 * R()); d.set(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1).normalize().multiplyScalar(r).add(o).normalize(); put(d, 7.2 + 1.8 * R(), TINT.w, 1.3); } }
+  const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); b.setAttribute('aC', new THREE.Float32BufferAttribute(c, 3)); b.setAttribute('aS', new THREE.Float32BufferAttribute(s, 1));
+  sky = new THREE.Points(b, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { uL: { value: 0 }, uH: { value: 720 } }, vertexShader: 'attribute vec3 aC; attribute float aS; uniform float uL,uH; varying vec3 vC; void main(){ vec3 d=normalize(mat3(modelMatrix)*position); vC=aC*smoothstep(uL,uL+.02,d.y); vec4 m=viewMatrix*vec4(cameraPosition+d*600.,1.); gl_Position=projectionMatrix*m; gl_PointSize=max(aS*uH/110.,2.); }', fragmentShader: 'varying vec3 vC; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q); if(r>1.) discard; gl_FragColor=vec4(vC*(exp(-r*r*34.)*1.2+exp(-r*7.)*.09)*(1.-r),1.); }' }));
   sky.frustumCulled = false; sky.renderOrder = 940; sky.matrixAutoUpdate = false; return sky;
 }
 
 // --- the eyepiece: a printed reticle in SVG
-const N = 'http://www.w3.org/2000/svg', arc = f => { const a = Math.min(f, .9999) * Math.PI * 2, r = 46; return `M0 ${-r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`; };
+const arc = f => { const a = Math.min(f, .9999) * Math.PI * 2, r = 46; return `M0 ${-r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`; };
 function face(g, v) {
   if (!v.el) {
     let t = ''; for (let i = 0; i < 72; i++) { const a = i * 5 * D2R, r = i % 6 ? i % 2 ? 431 : 427 : 418; t += `M${(Math.sin(a) * R).toFixed(1)} ${(-Math.cos(a) * R).toFixed(1)}L${(Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}`; } let c = ''; for (const s of [-1, 1]) { c += `M${s * 24} 0H${s * 300}M0 ${s * 24}V${s * 300}`; for (let i = 1; i < 8; i++) { const q = i % 2 ? 5 : 10, x = s * (24 + i * 36); c += `M${x} ${-q}v${q * 2}M${-q} ${x}h${q * 2}`; } }
@@ -118,5 +123,5 @@ SYS.push({
   id: 'telescope',
   reset(g) { G = g; },
   update(g, dt) { if (view) look(g, dt); },
-  frame(g) { if (view && (!g.playing || g.ui.panel)) closeScope(g, true); if (view && sky) { sky.matrix.copy(M4.setFromMatrix3(g.sky.u.uStars.value)).transpose(); sky.matrixWorld.copy(sky.matrix); sky.material.uniforms.uL.value = limb(g); sky.material.uniforms.uH.value = g.H || 720; } },
+  frame(g) { if (view && (!g.playing || g.ui.panel)) closeScope(g, true); if (view && sky) { sky.matrix.copy(M4.setFromMatrix3(g.sky.u.uStars.value)).transpose(); sky.matrixWorld.copy(sky.matrix); g.sky.u.uZoom.value = Math.max(1, 1700 / view.c.fov ** 2); sky.material.uniforms.uL.value = limb(g); sky.material.uniforms.uH.value = g.H || 720; } },
 });
