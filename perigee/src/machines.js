@@ -3,6 +3,7 @@
 // MACH[type]: rules for one kind of equipment. All parts are optional.
 //   init(e)                 fills e.st when it is built. e.st is saved, so keep it plain JSON.
 //   size                    half width, half height, and depth of an outside unit, for collision
+//   place(st, cell, dir)   for outside units: a reason why it can not be mounted there, or ''
 //   want(st, e)             true when it should run now. The station then finds power for it and sets e.run to 1 or 0.
 //   load(st, e)             power in kW, when BUILDS[type].load is not constant
 //   gen(st, e)              power it makes, in kW. Set e.out if you show it.
@@ -23,5 +24,6 @@ export const MACH = {};
 //   warn(g)                 caution lamps: [['bad' | 'warn', text]]
 //   lights(g, cam)          lights inside: [[x, y, z, [r, g, b], strength]]. Six are drawn, the nearest first.
 //   mark(g)                 markers in the view: { key: [Vector3, text] }
+//   noSleep(g)              a reason why the player can not sleep now, or nothing
 //   sleep(g, seconds)       the player slept, so this much time passed. The station already ran.
 export const SYS = [];

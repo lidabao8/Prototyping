@@ -13,7 +13,7 @@ export class Player {
   move(dt, k) {
     const G = this.g, S = G.st, amb = S.ambient(this.p), cabin = amb > .5; this.amb = amb; const f = this.dir(), r = V3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), w = V3().addScaledVector(f, k.f).addScaledVector(r, k.r); w.y += k.u; const L = w.length(); if (L > 1) w.divideScalar(L);
     const near = cabin ? 0 : this.near(), push = near < .75; let a, d, max; this.jetU = 0;
-    if (cabin || push) { a = k.fast ? 15 : 10.5; d = L ? 3.3 : 4.6; max = 9; if (!cabin) { d = L ? 2.2 : 1.6; a *= .72; } }
+    if (cabin || push) { a = k.fast ? 15 : 10.5; d = L ? 3.3 : 4.6; max = 9; if (this.push) d = L ? 2.4 : 1.1; if (!cabin) { d = L ? 2.2 : 1.6; a *= .72; } }
     else { const gas = this.jet > 0; a = gas ? (this.ups.jet2 ? 7.5 : 4.6) * (k.fast ? 1.7 : 1) : .55; d = L ? .28 : (gas ? .85 : .02); max = this.ups.jet2 ? 11 : 7.5; if (L && gas) { this.jetU = k.fast ? 1 : .6; this.jet = Math.max(0, this.jet - dt * .0085 * (k.fast ? 2.2 : 1) * (this.ups.jet2 ? .6 : 1)); if (Math.random() < .5) { const q = this.eye().addScaledVector(w, -.35).add(V3(0, -.35, 0)); G.fx.add(q, w.clone().multiplyScalar(-3).add(this.v), [.10, .11, .12], .02, .03, .35, 0, .5); } } }
     if (this.push) this.v.addScaledVector(this.push, dt); this.v.addScaledVector(w, a * dt).multiplyScalar(Math.exp(-d * dt)); this.v.clampLength(0, max);
     if (k.home && !cabin) { const t = this.homePt(), q = t.clone().sub(this.p), D = q.length(); this.homing = D > 1.4; if (this.homing) { this.v.lerp(q.divideScalar(D).multiplyScalar(Math.min(7, D * 1.2 + 1)), 1 - Math.exp(-dt * 2.4)); } } else this.homing = false;

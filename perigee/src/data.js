@@ -132,7 +132,10 @@ export const PROJECTS = {
   trajectory: { n: 'Escape trajectory', d: 'Opens the guidance computer.', data: 120, cost: { chip: 1 }, t: 120, needs: ['survey', 'dosimetry'], x: 3, y: 4 },
 };
 // The escape. Three burns at perigee, where the station is fastest and each kilogram of propellant adds the most energy.
-export const DEPART = { burns: 3, kg: 120, sec: 48, alt: 600, water: 50, meals: 10, sights: 3 };
+export const DEPART = { burns: 3, kg: 120, sec: 48, alt: 600, water: 50, meals: 10, sights: 3, push: .9, heat: 6, dose: .9 }; // push: m/s2 toward the back. heat: kW into the cabin. dose: radiation at the tug, per second
+// The planets in real units: gravity mu in km3/s2, radius R in km, apo: the first apogee of the escape, in planet radii.
+// The giant has the density of Saturn and 0.4 of its radius. Its first apogee lies in the gap of its rings, and so the station crosses them there without a hit.
+export const BODY = { earth: { mu: 398600.4418, R: 6371, apo: 2.1 }, giant: { mu: 2.4e6, R: 24000, apo: 2.02 } };
 // Difficulty: how often things go wrong, and how fast supplies run down.
 export const MODES = {
   calm:   { n: 'Calm', d: 'Few accidents. Time to build.', ev: .5, use: .75 },
