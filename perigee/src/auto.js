@@ -299,7 +299,7 @@ SYS.push({
     for (const c of g.crafts) { for (let t = dt; t > 1e-5; t -= 1 / 30) c.step(Math.min(t, 1 / 30)); c.jets(dt); if (c.weld > .5 && c.at && c.ph === 'work') { const b = 2 + (g.crafts.indexOf(c) & 1); g.fx.beam(b, T.a.set(.15, -.14, .4).applyQuaternion(c.q).add(c.p), c.at, .003 * (1 + R()), [3, 7, 14]); } }
     keep(dt);
   },
-  frame(g, dt, t) { for (const e of g.st.eqs) if (e.fl) e.fl.pose(g.ui.panel === 'pause' ? 0 : dt, t); },
+  frame(g, dt, t) { for (const e of g.st.eqs) if (e.fl) e.fl.pose(g.paused ? 0 : dt, t); },
   // Flicker of the welding torch. The six nearest lights are drawn.
   lights(g) { let o = null; for (const c of g.crafts || []) if (c.weld > .5 && c.at && c.ph === 'work') { const n = c.tgt?.n || Y; (o ||= []).push([c.at.x + n.x * .45, c.at.y + n.y * .45, c.at.z + n.z * .45, [.55, .8, 1], 5 + R() * 9]); } return o; },
   warn(g) {

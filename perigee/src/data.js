@@ -205,10 +205,10 @@ export const SITES = {
 };
 
 export const GOALS = [
-  { id: 'catch', t: 'Catch 3 pieces of debris', h: 'Aim the grapple at debris. Click to fire, then hold to reel in. Go out through the airlock first.', n: 3 },
-  { id: 'module', t: 'Build a module', h: 'Select the constructor (2). Press B to choose Module, then aim at any wall.' , n: 1 },
-  { id: 'water', t: 'Build a water processor', h: 'Mount it on a clear wall inside. Press R to turn it.', n: 1 },
-  { id: 'melt', t: 'Load ice into the processor', h: 'Look at the processor and press F. Press E to drink.', n: 1 },
+  { id: 'catch', t: 'Catch 3 pieces of debris', h: 'Aim the grapple at debris. {doFire} to fire, then hold to reel in. Go out through the airlock first.', n: 3 },
+  { id: 'module', t: 'Build a module', h: 'Select the constructor ({tool2}). Press {build} to choose Module, then aim at any wall.' , n: 1 },
+  { id: 'water', t: 'Build a water processor', h: 'Mount it on a clear wall inside. Press {turn} to turn it.', n: 1 },
+  { id: 'melt', t: 'Load ice into the processor', h: 'Look at the processor and press {use2}. Press {use} to drink.', n: 1 },
   { id: 'o2gen', t: 'Build an oxygen generator', h: 'It turns water into air. Without it, the cabin air runs out.', n: 1 },
   { id: 'radiator', t: 'Mount a radiator outside', h: 'Equipment makes heat, and vacuum does not carry it away. Mount it on a truss or a hull.', n: 1 },
   { id: 'hydro', t: 'Grow food', h: 'Build a hydroponic rack. Seeds are in the canisters that drift past.', n: 1 },

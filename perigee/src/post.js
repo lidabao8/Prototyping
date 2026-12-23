@@ -56,7 +56,7 @@ export class Post {
       o=vec4((a*wa+b*wb+c*wc+d*wd+e*we+f*wf+g*wg+h*wh+i*wi)/(wa+wb+wc+wd+we+wf+wg+wh+wi),1.); }`, { t: { value: null }, uD: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
     this.up = pass(`uniform sampler2D t,t2; uniform vec2 uD; uniform float uW; void main(){ vec3 c=vec3(0.); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) c+=texture(t,uv+vec2(x,y)*uD).rgb*float((2-abs(x))*(2-abs(y))); o=vec4(texture(t2,uv).rgb+c/16.*uW,1.); }`, { t: { value: null }, t2: { value: null }, uD: { value: new THREE.Vector2() }, uW: { value: 1 } });
     this.fin = pass(/* glsl */`
-      uniform sampler2D t,tB,tA,tD; uniform vec2 uRes; uniform float uT,uExp,uBloom,uVis,uFrost,uHurt,uFade,uAsp,uBlack,uCrack,uCO2,uFlare,uRad; uniform vec3 uSunS,uVolC,uTint;
+      uniform sampler2D t,tB,tA,tD; uniform vec2 uRes; uniform float uT,uExp,uBloom,uVis,uFrost,uHurt,uFade,uAsp,uBlack,uCrack,uCO2,uFlare,uRad,uGrain,uGam,uFid; uniform vec4 uLook; uniform vec3 uSunS,uVolC,uTint;
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
       float fb(vec2 p){ return n(p)*.5+n(p*2.1+3.)*.25+n(p*4.3+7.)*.15+n(p*9.1)*.1; }
@@ -102,13 +102,16 @@ export class Post {
           vec2 q=c*vec2(uAsp,1.)/vec2(.93*max(uAsp/1.78,.75),.60); float e=pow(pow(abs(q.x),3.4)+pow(abs(q.y+.02),3.4),1./3.4); float y=(1.-uVis)*1.;
           float rim=smoothstep(.985+y,1.06+y,e); float lip=smoothstep(.95+y,.99+y,e)*(1.-rim);
           k=mix(k,vec3(.012,.013,.015),rim); k+=lip*vec3(.05,.06,.075)*(.6+.4*c.y); }
+        k=pow(max(k,0.),vec3(uGam));
+        if(uLook.x!=1.||uLook.y!=0.||uLook.z!=0.){ float g=dot(k,vec3(.3,.59,.11)); k=mix(vec3(g),k,uLook.x); k=mix(k,k*k*(3.-2.*k),max(uLook.y,0.)); k=mix(k,k*.86+.055,max(-uLook.y,0.)); k*=1.+uLook.z*vec3(.10,.01,-.13); } // film: color, contrast, warmth
+        if(uFid>.5){ vec2 q=(uv-.5)*vec2(uAsp,1.)*5.,z=abs(q-clamp(floor(q+.5),-2.,2.)); float w=5./uRes.y*1.1; if(min(z.x,z.y)<w&&max(z.x,z.y)<.075) k*=.12; } // the crosses of a survey camera
         k*=1.-uBlack;
-        k+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)*(.022+uRad*.05)*(1.-k*.6);
+        k+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)*(.022*uGrain+uLook.w+uRad*.05)*(1.-k*.6);
         o=vec4(k,1.);
-      }`, { ...S, t: { value: null }, tB: { value: null }, tA: { value: null }, tD: { value: depthTexture }, uExp: { value: 1 }, uBloom: { value: .07 }, uVis: { value: 0 }, uFrost: { value: 0 }, uHurt: { value: 0 }, uFade: { value: 0 }, uAsp: { value: 1 }, uBlack: { value: 0 }, uCrack: { value: 0 }, uCO2: { value: 0 }, uFlare: { value: 0 }, uRad: { value: 0 }, uSunS: { value: new THREE.Vector3() }, uVolC: { value: new THREE.Color(1, .93, .82) }, uTint: { value: new THREE.Color(1, 1, 1) } });
+      }`, { ...S, t: { value: null }, tB: { value: null }, tA: { value: null }, tD: { value: depthTexture }, uExp: { value: 1 }, uBloom: { value: .07 }, uVis: { value: 0 }, uFrost: { value: 0 }, uHurt: { value: 0 }, uFade: { value: 0 }, uAsp: { value: 1 }, uBlack: { value: 0 }, uCrack: { value: 0 }, uCO2: { value: 0 }, uFlare: { value: 0 }, uRad: { value: 0 }, uGrain: { value: 1 }, uGam: { value: 1 }, uFid: { value: 0 }, uLook: { value: { x: 1, y: 0, z: 0, w: 0, set(x, y, z, w) { Object.assign(this, { x, y, z, w }); } } }, uSunS: { value: new THREE.Vector3() }, uVolC: { value: new THREE.Color(1, .93, .82) }, uTint: { value: new THREE.Color(1, 1, 1) } });
     this.f = this.fin.uniforms; this.quality = 2;
   }
-  setQuality(q) { this.quality = q; this.main.samples = q > 0 ? 4 : 0; this.main.dispose(); }
+  setQuality(q, aa = q > 0) { this.quality = q; this.main.samples = aa ? 4 : 0; this.main.dispose(); }
   resize(w, h) {
     w = Math.max(8, w | 0); h = Math.max(8, h | 0); if (this.w === w && this.h === h) return; this.w = w; this.h = h;
     this.main.setSize(w, h); const k = this.quality > 1 ? 2 : 3; this.a.setSize(w / k | 0, h / k | 0); this.b.setSize(w / k | 0, h / k | 0);
@@ -118,14 +121,14 @@ export class Post {
   render(scene, cam, sun, t) {
     const r = this.r; r.setRenderTarget(this.main); r.clear(); r.render(scene, cam);
     const S = this.shared; S.uInvP.value.copy(cam.projectionMatrixInverse); S.uP.value.copy(cam.projectionMatrix); S.uCam.value.copy(cam.matrixWorld); S.uRes.value.set(this.w, this.h); S.uT.value = t % 1000;
-    const A = this.ao.uniforms, sm = sun.shadow.map; A.tSh.value = sm ? sm.depthTexture : null; A.uShM.value.copy(sun.shadow.matrix); A.uVol.value = this.quality > 0 && sm ? this.volume ?? 1 : 0; A.uAO.value = this.quality > 0 ? 1 : 0;
+    const A = this.ao.uniforms, sm = sun.shadow.map; A.tSh.value = sm ? sm.depthTexture : null; A.uShM.value.copy(sun.shadow.matrix); const O = this.opt || {}; A.uVol.value = (O.shafts ?? this.quality > 0) && sm ? this.volume ?? 1 : 0; A.uAO.value = (O.ao ?? this.quality > 0) ? 1 : 0; this.f.uBloom.value = .07 * (O.bloom ?? 1);
     this.run(this.ao, this.a);
     const B = this.blur.uniforms; B.t.value = this.a.texture; B.uD.value.set(1 / this.a.width, 0); this.run(this.blur, this.b);
     B.t.value = this.b.texture; B.uD.value.set(0, 1 / this.a.height); this.run(this.blur, this.a);
     let src = this.main; const D = this.down.uniforms;
     this.mips.forEach((m, i) => { D.t.value = src.texture; D.uD.value.set(1 / src.width, 1 / src.height); D.uFirst.value = i ? 0 : 1; this.run(this.down, m); src = m; });
     const U = this.up.uniforms; for (let i = this.N - 2; i >= 0; i--) { U.t.value = src.texture; U.t2.value = this.mips[i].texture; U.uD.value.set(1 / src.width, 1 / src.height); U.uW.value = 1; this.run(this.up, this.ups[i]); src = this.ups[i]; }
-    const F = this.f; F.t.value = this.main.texture; F.tB.value = src.texture; F.tA.value = this.a.texture; F.uAsp.value = this.w / this.h;
+    const F = this.f; F.t.value = this.lens ? this.blurFar(cam) : this.main.texture; F.tB.value = src.texture; F.tA.value = this.a.texture; F.uAsp.value = this.w / this.h;
     this.run(this.fin, null);
   }
 }

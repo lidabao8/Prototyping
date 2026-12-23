@@ -142,7 +142,7 @@ SYS.push({
     maybe(g, dt); fires(g, dt, t); storm(g, dt, t); let k = 0; for (const e of S.eqs) if (e.type === 'tether' && e.run) k += e.kmr || 0; S.stat.tether = k;
   },
   frame(g, dt, t) {
-    if (g.ui?.panel === 'pause') dt = 0; if (!g.playing && g.pl.hp <= 0) { g.dose = Math.min(g.dose, 30); Z.fires.length = 0; }   // after a death the crew member wakes in a safe cabin
+    if (g.paused) dt = 0; if (!g.playing && g.pl.hp <= 0) { g.dose = Math.min(g.dose, 30); Z.fires.length = 0; }   // after a death the crew member wakes in a safe cabin
     const U = g.sky.u.uStorm; Z.au = Z.warned && Z.stormT < 14 ? Math.min(1, Z.au + dt / 16) : Math.max(0, Z.au - dt / 130); U.value = Z.au * Z.au * (3 - 2 * Z.au);
     drawFires(g, dt, t); bottle(g, dt); const F_ = g.post.f.uRad, sick = g.playing ? cl((g.dose - X.sick + 6) / 40, 0, 1) * .75 + g.storm * (RATE[Z.shade] || 0) * .10 : 0; F_.value = damp(F_.value, sick, 1.5, dt); sound(g, t);
   },
