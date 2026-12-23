@@ -27,7 +27,7 @@ const start = require('./headless/start.cjs'), { paint, sheets } = require('./he
     rise: () => { g.big(); g.sunT(true, 6); g.at([9, 3, -9], [-2, 1.5, 4]); g.go(20); },
     hydro: () => { g.big(); g.at([1.1, 4.5, .5], [-1.9, 4.5, -.2]); g.go(60); },
     storm: () => { g.sunT(false, 60); g.at([0, -6, -12], [-3, -30, -40]); g.go(30); },
-    wreck: () => { g.site('module', [20, 0, 0]); game.hands.select(2); game.pl.tools.cutter = 1; g.at([13, 2.5, -13], [20, 0, 0]); g.go(60); },
+    wreck: () => { g.site('module', [20, 0, 0]); game.pl.tools.cutter = 1; game.hands.select(2); g.at([13, 2.5, -13], [20, 0, 0]); g.go(60); },
     rock: () => { g.site('rock', [22, 0, 0]); game.pl.tools.cutter = 1; game.hands.select(2); g.at([12, 3, -9], [22, 0, 0]); g.go(60); },
     rocknear: () => { g.site('rock', [22, 0, 0]); g.at([14.5, 2, -3], [22, 0, 0]); g.go(40); },
     sat: () => { g.site('sat', [20, 0, 0]); g.at([14, 3, -6], [20, 0, 0]); g.go(60); },
