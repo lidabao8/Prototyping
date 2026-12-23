@@ -8,7 +8,24 @@ export const noise3 = (() => { const h = (x, y, z) => { let n = Math.imul(x, 374
 export const fbm3 = (x, y, z, o = 4) => { let a = .5, s = 0; for (let i = 0; i < o; i++) { s += a * noise3(x, y, z); x = x * 2.03 + 3.1; y = y * 2.03 + 1.7; z = z * 2.03 + 8.3; a *= .5; } return s; };
 const lump = (r, d, amp, f, seed, sq = 0) => { const g = new THREE.IcosahedronGeometry(1, d), a = g.attributes.position, v = V3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); let n = r * (1 - amp / 2 + amp * fbm3(v.x * f + seed, v.y * f, v.z * f, 4)); if (sq) { const m = Math.max(Math.abs(v.x + .3 * v.y), Math.abs(v.y), Math.abs(v.z - .2 * v.x)); n *= 1 - sq + sq * .75 / m; } v.multiplyScalar(n); a.setXYZ(i, v.x, v.y, v.z); } g.deleteAttribute('uv'); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(a.count * 2), 2)); g.computeVertexNormals(); return smooth(g); };
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-function smooth(g) { g.deleteAttribute('normal'); const m = mergeVertices(g, 1e-5); m.computeVertexNormals(); return m; }
+// Smooth normals, and a texture wrapped as a belt with two caps. A box projection picks a plane for each vertex, so on bumpy
+// ground many triangles mixed two planes and squeezed meters of texture into stepped lines. Here each triangle has one projection.
+// period: meters per texture tile, so that the belt closes without a seam.
+function smooth(g, period = 0) {
+  g.deleteAttribute('normal'); const m = mergeVertices(g, 1e-5); m.computeVertexNormals();
+  const p = m.attributes.position.array, n = m.attributes.normal.array, ix = m.index.array, C = p.length / 3, lon = new Float32Array(C), lat = new Float32Array(C); let R = 0;
+  for (let i = 0; i < C; i++) { const [x, y, z] = p.subarray(i * 3, i * 3 + 3), l = Math.hypot(x, y, z); R += l / C; lon[i] = Math.atan2(z, x); lat[i] = Math.asin(y / l); }
+  const turn = period ? Math.max(1, Math.round(2 * PI * R / period)) * period : 2 * PI * R, P = [], N = [], T = [], I = [], seen = new Map();
+  for (let t = 0; t < ix.length; t += 3) {
+    const a = ix[t], h = (lat[a] + lat[ix[t + 1]] + lat[ix[t + 2]]) / 3, cap = Math.abs(h) > .9;
+    for (let c = 0; c < 3; c++) {
+      const v = ix[t + c], w = cap ? 0 : Math.round((lon[a] - lon[v]) / (2 * PI)), k = v * 4 + (cap ? 3 : w + 1); let j = seen.get(k);
+      if (j === undefined) { seen.set(k, j = P.length / 3); const q = v * 3, r = (PI / 2 - Math.abs(lat[v])) * R; P.push(p[q], p[q + 1], p[q + 2]); N.push(n[q], n[q + 1], n[q + 2]); if (cap) T.push(Math.cos(lon[v]) * r, Math.sin(lon[v]) * r); else T.push((lon[v] / (2 * PI) + w) * turn, lat[v] * R); }
+      I.push(j);
+    }
+  }
+  const o = new THREE.BufferGeometry(), f = (k, a, s) => o.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); f('position', P, 3); f('normal', N, 3); f('uv', T, 2); o.setIndex(I); o.userData.own = 1; return o;
+}
 const sheet = (w, h, amp, seed, n = 18, curl = 0) => { const g = new THREE.PlaneGeometry(w, h, n, n), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i); a.setXYZ(i, x + (noise3(x * 6, y * 6, seed + 9) - .5) * amp * .5, y + (noise3(x * 6 + 4, y * 6, seed) - .5) * amp * .5, (fbm3(x * 5 + seed, y * 5, 1) - .5) * amp * 2.4 + Math.sin(x * curl) * .1); } g.computeVertexNormals(); return g; };
 const two = (k, m, g, ...r) => { const b = g.clone(), n = b.attributes.normal, ix = b.index; for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); if (ix) for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, t); } k.add(m, g, ...r); k.add(m, b, ...r); };
 
@@ -42,7 +59,7 @@ export function boulder(mats, seed, R = 6.5) {
   const sx = 1 + noise3(seed, 1, 1) * .5, sy = .8 + noise3(seed, 2, 1) * .3;
   const rad = d => { const x = d.x / sx, y = d.y / sy, z = d.z; let r = R * (.72 + .62 * fbm3(x * 1.3 + seed, y * 1.3, z * 1.3, 3)); for (let i = 0; i < 7; i++) { const cx = noise3(seed + i, 5, 1) * 2 - 1, cy = noise3(seed + i, 7, 2) * 2 - 1, cz = noise3(seed + i, 9, 3) * 2 - 1, l = Math.hypot(cx, cy, cz) || 1, a = Math.acos(Math.min(1, (d.x * cx + d.y * cy + d.z * cz) / l)), w = .2 + .35 * noise3(seed + i, 3, 3), t = a / w; if (t < 1.35) r -= R * w * .22 * (t < 1 ? 1 - t * t * 1.35 : -.35 * (1.35 - t) / .35); } return r + (fbm3(d.x * 7 + seed, d.y * 7, d.z * 7, 4) - .5) * R * .11; };
   const g = new THREE.IcosahedronGeometry(1, 48); const a = g.attributes.position, v = V3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).normalize(); v.multiplyScalar(rad(v)); a.setXYZ(i, v.x, v.y, v.z); }
-  g.deleteAttribute('uv'); const s = smooth(g); s.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(s.attributes.position.count * 2), 2)); const k = new Kit(); k.add('rock', s, 0, 0, 0, 0xa39a90); const m = k.mesh(mats); return { mesh: m, rad };
+  g.deleteAttribute('uv'); const s = smooth(g, 1 / .42); const k = new Kit(); k.add('rock', s, 0, 0, 0, 0xa39a90); const m = k.mesh(mats); return { mesh: m, rad };
 }
 export function oreNode(mats, kind, seed) { const k = new Kit(), r = rng(seed); if (kind === 'ice') for (let i = 0; i < 6; i++) k.add('ice', lump(.22 + r() * .22, 2, .7, 2, i + seed, .5), (r() - .5) * .8, r() * .2, (r() - .5) * .8, 0xd6ecfa); else if (kind === 'iron') for (let i = 0; i < 7; i++) { k.add('metal', lump(.18 + r() * .2, 2, .8, 2, i + seed, .45), (r() - .5) * .8, r() * .16, (r() - .5) * .8, 0xb89c86); k.add('rock', lump(.2 + r() * .12, 2, .8, 2, i + seed + 40, .4), (r() - .5) * .9, 0, (r() - .5) * .9, 0x7a5442); } else for (let i = 0; i < 14; i++) k.add('ice', cyl(.01, .05 + r() * .06, .3 + r() * .5, 6, .004), (r() - .5) * .7, .12, (r() - .5) * .7, 0xf2dcc4, (r() - .5) * 1.1, 0, (r() - .5) * 1.1); return k.mesh(mats); }
 export function wreckNode(mats, kind) { const k = new Kit(); if (kind === 'titanium') { for (const s of [-1, 1]) { k.add('metal', cyl(.05, .05, 1.6, 10), s * .3, .2, 0, 0xa09890, PI / 2); } for (let i = 0; i < 5; i++) k.add('metal', cyl(.028, .028, .72, 8), 0, .2, -.6 + i * .3, 0xa09890, 0, i % 2 ? .5 : -.5, PI / 2); } else if (kind === 'lithium') { k.add('paint', box(.9, .3, .7, .03), 0, .15, 0, C.slate); for (let i = 0; i < 6; i++) k.add('paint', box(.22, .1, .28, .02), -.27 + (i % 3) * .27, .33, i < 3 ? -.16 : .16, 0xc9572c); } else { k.add('paint', box(.9, .3, .7, .03), 0, .15, 0, 0x3a414a); for (let i = 0; i < 5; i++) k.add('paint', box(.02, .16, .56, .004), -.3 + i * .15, .34, 0, 0x1d6a44); k.add('rubber', pipe([[.45, .15, .1], [.6, .2, .3], [.5, .02, .5]], .025, 7), 0, 0, 0, C.orange); } return k.mesh(mats); }
