@@ -38,14 +38,16 @@ export const entry = id => load().list.find(e => e.id === id);
 export const isFull = () => load().list.length >= MAX;
 const tag = (o, id) => Object.defineProperty(o, 'slot', { value: id, enumerable: false, configurable: true });
 // Reads a station: { o } or { why }. i is the number of an automatic save.
-export function read(id, i) { const r = parse(get(i == null ? D(id) : A(id, i))); if (r.o) { const e = entry(id); if (e && !r.o.name) r.o.name = e.name; tag(r.o, id); } return r; }
+export function read(id, i) { const r = parse(get(i == null ? D(id) : A(id, i))); if (r.o) { const e = entry(id); if (e?.name) r.o.name = e.name; tag(r.o, id); } return r; }
 export function latest(g) { load(); if (g.slot && entry(g.slot)) return read(g.slot).o || null; for (const e of stations()) { const { o } = read(e.id); if (o) return o; } return null; }
 export const picture = id => { const s = get(P(id)); return s && /^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(s) ? s : ''; };
 
 // Writes the station of the game. The oldest automatic saves give way when the browser has no more room.
 export function put(g, o) {
   if (g.lost) return 'lost'; load(); let e = entry(g.slot), made = 0; if (!e) { if (isFull()) return fail(g, 'max'); e = { id: fresh(), name: '', date: 0, auto: [] }; if (g.name) e.name = cleanName(g.name); made = 1; } o.name = cleanName(o.name || g.name) || e.name || nextName(); const t = JSON.stringify(o); let r = set(D(e.id), t);
-  while (r === 'full' && e.auto.length) { const q = e.auto.shift(); del(A(e.id, q.i)); r = set(D(e.id), t); } if (r === 'full') { del(P(e.id)); r = set(D(e.id), t); } if (r) return fail(g, r);
+  if (r === 'full') { const gone = []; while (r === 'full' && e.auto.length) { const q = e.auto.shift(), k = A(e.id, q.i); gone.push([k, get(k), q]); del(k); r = set(D(e.id), t); } if (r === 'full') { gone.push([P(e.id), get(P(e.id))]); del(P(e.id)); r = set(D(e.id), t); }
+    if (r) for (const [k, v, q] of gone.reverse()) if (v && !set(k, v) && q) e.auto.unshift(q); } // it did not help, so they come back
+  if (r) return fail(g, r);
   facts(e, o); e.date = Date.now(); if (made) { ix.list.push(e); g.slot = e.id; g.ring = g.time; claim(g); } g.name = e.name;
   g.ring ??= g.time; if (g.time - g.ring >= EVERY || g.ring > g.time) { g.ring = g.time; const used = e.auto.map(q => q.i), i = [0, 1, 2].find(q => !used.includes(q)) ?? e.auto[0].i; if (!set(A(e.id, i), t)) { e.auto = e.auto.filter(q => q.i !== i); e.auto.push({ i, orbits: e.orbits, date: e.date }); } g.wantPic = 1; } if (made) g.wantPic = 1;
   r = store(); if (r) return fail(g, r); g.saveBad = ''; return ''; }
