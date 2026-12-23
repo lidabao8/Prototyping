@@ -262,7 +262,7 @@ UI.prototype.leftMark = function (m) { let w; try { w = JSON.parse(localStorage.
 const FIN = {
   id: 'finale',
   reset(g, sv) {
-    G = g; g.fin = FIN; if (R) { R.loose.forEach(o => g.scene.remove(o.m)); R.pl?.removeFromParent(); if (R.hud) R.hud.innerHTML = ''; } const old = R; F = { ...fresh(), ...JSON.parse(JSON.stringify(sv || {})) }; R = { rx: 0, hot: 0, vis: 0, thr: 0, rad: 0, loose: [], push: V3(), o: null, plan: null, per: null, s1: old?.s1, hud: old?.hud, hk: '' }; g.sky.orb = null; g.sky.alt = ALT; g.world.quiet = false; g.fx && (g.fx.drift = 0, g.fx.far.visible = true, g.fx.far.count = g.fx.F);
+    G = g; g.fin = FIN; if (g.ui) g.ui.ic.site_tug ||= g.ui.ic.engine; if (R) { R.loose.forEach(o => g.scene.remove(o.m)); R.pl?.removeFromParent(); if (R.hud) R.hud.innerHTML = ''; } const old = R; F = { ...fresh(), ...JSON.parse(JSON.stringify(sv || {})) }; R = { rx: 0, hot: 0, vis: 0, thr: 0, rad: 0, loose: [], push: V3(), o: null, plan: null, per: null, s1: old?.s1, hud: old?.hud, hk: '' }; g.sky.orb = null; g.sky.alt = ALT; g.world.quiet = false; g.fx && (g.fx.drift = 0, g.fx.far.visible = true, g.fx.far.count = g.fx.F);
     const d = F.dep; if (d) { d.burn = 0; d.now = 0; setOrbit(); if (R.o.open || d.x >= D.burns) { d.x = D.burns; setOrbit(); if (!d.gone) { d.gone = 1; d.tp = g.time - 9000; } } g.sky.orb = orb; g.world.quiet = d.x >= 1; } g.ui?.orbit();
     if (F.here && !d) { const s = g.world.makeSite('tug', true); s.g.position.z = -1; s.g.position.y = 0; s.v = 0; s.hold = true; s.hull.off.copy(s.g.position); }
   },
