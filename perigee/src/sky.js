@@ -65,8 +65,9 @@ void main(){
     vec3 g=alb*warm*(max(mu,0.)*1.12+day*.06)*(1.+rel)*(1.-rs*.86);
     // storms on the dark side
     vec3 cell=floor(e*26.); vec3 r3=h33(cell+floor(uT*.7)*3.1); float tw=fract(uT*.7);
-    float fl=step(.988,r3.x)*exp(-tw*7.)*(.6+.4*sin(tw*70.)); vec3 lp=normalize((cell+.4+.2*r3.yzx)/26.);
-    float ld=length(e-lp), lw=max(0.,1.-ld*ld*4200.); fl*=lw*lw; g+=fl*(1.-day)*(vec3(.55,.62,1.)*exp(-ld*150.)*1.6+vec3(.5,.45,.9)*exp(-ld*48.)*.3)*(.4+h*1.4);
+    float fl=step(.984,r3.x)*exp(-tw*7.)*(.6+.4*sin(tw*70.)); vec3 lp=normalize((cell+.4+.2*r3.yzx)/26.);
+    vec3 lq=lp*26.-cell; lq=min(lq,1.-lq); float lr=min(min(lq.x,min(lq.y,lq.z))/26.,.0154);   // the glow ends before its cell does
+    float ld=length(e-lp), lw=lr>.004?max(0.,1.-ld*ld/(lr*lr)):0.; fl*=lw*lw; g+=fl*(1.-day)*(vec3(.55,.62,1.)*exp(-ld*150.)*1.6+vec3(.5,.45,.9)*exp(-ld*48.)*.3)*(.4+h*1.4);
     g+=alb*vec3(.0032,.0036,.005)*(1.-day);
     float cosv=max(dot(n,v),0.), hz=1.-exp(-.07/(cosv+.07));
     vec3 hc=mix(vec3(.80,.30,.12),vec3(.60,.66,.74),smoothstep(-.05,.28,mu))*smoothstep(-.17,.22,mu);
