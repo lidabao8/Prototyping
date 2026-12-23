@@ -75,7 +75,7 @@ export class Replay {
   }
   // One frame. Returns the game time that passed, or -1 at the end.
   step(dt) {
-    const left = this.end - this.t, g = this.held ? 0 : dt * this.rate * (this.rate === 1 && !this.mode && left < 0.9 && left > -0.5 ? 0.3 : 1), t = this.t + g; if (t >= this.t1) return -1; for (const e of this.F.ev) if (e.T > this.t && e.T <= t) this.x.play[e.type](...e.a); this.from = this.t; this.t = t; this.pose(t);
+    const g = this.held ? 0 : dt * this.rate, t = this.t + g; if (t >= this.t1) return -1; for (const e of this.F.ev) if (e.T > this.t && e.T <= t) this.x.play[e.type](...e.a); this.from = this.t; this.t = t; this.pose(t);
     const { P, cam, ship } = this.x; if (this.mode) return this.free(g); const span = this.end - this.t0, n = t < this.t0 + span * 0.36 ? 0 : t < this.end - Math.min(2.4, span * 0.3) ? 1 : 2, cut = n !== this.shot; this.shot = n;
     if (cut) { const at = s => { const [A, B, f] = this.at(s); return { p: A.p.clone().lerp(B.p, f), v: A.v }; }; if (n === 0) { const s = at(t); this.rel = this.spot(s.p, s.v, 19, 7, t).sub(s.p); } else { const s = n === 1 ? at(this.t + (this.end - Math.min(2.4, span * 0.3) - t) * 0.5) : at(this.end); this.fix = this.spot(s.p, s.v, n === 1 ? 17 : 27, n === 1 ? 0 : -10, n === 1 ? t : this.end); } this.look = P.p.clone(); }
     if (n === 0) cam.position.copy(P.p).add(this.rel); else cam.position.copy(this.fix); if (ship.root.visible) this.look.lerp(P.p, cut ? 1 : 1 - Math.exp(-g * 30)); /* after the ship breaks, stay on that place */ m.lookAt(cam.position, this.look, UP); cam.quaternion.setFromRotationMatrix(m);

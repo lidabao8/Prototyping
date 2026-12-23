@@ -37,7 +37,7 @@ const P = { p: V(), v: V(), q: new T.Quaternion(), w: V(), aL: V(), aW: V() };
 const RCS_LIN = 84, RCS_ROT = [4.2, 4.2, 8.5];   // full-power accelerations: units/s2 and rad/s2
 const C = { cq: new T.Quaternion(), pull: 0, fov: 62, trauma: 0, blend: 1, yaw: 0, pitch: 0, zoom: 1, sy: 0, sp: 0, sz: 1, view: '', p: V(), q: new T.Quaternion(), t: 0 }; // camera
 const look = { a: 0, b: 0, t: 1 };
-let state = 'load', time = 0, slow = 1, slowT = 0, run = null, dyn = 1, planetAng = 15, lag = { x: 0, y: 0 };
+let state = 'load', time = 0, run = null, dyn = 1, planetAng = 15, lag = { x: 0, y: 0 };
 const t0 = V(), t1 = V(), t2 = V(), nose = V(), right = V(), up = V(), E = new T.Euler(0, 0, 0, 'YXZ'), Q = new T.Quaternion();
 const HITS = [[0, 0, -6.6, 0.42], [0, 0, -4.8, 0.9], [0, 0, -2.6, 1.2], [0, 0, 0, 1.35], [0, 0, 2.4, 1.35], [1.65, 0, -0.6, 0.6], [-1.65, 0, -0.6, 0.6], [1.65, 0, 2.6, 0.6], [-1.65, 0, 2.6, 0.6], [0, 0, 5.2, 1.05]];
 
@@ -171,7 +171,7 @@ function resetWorld(i, calm, D = DIFFICULTY[rec.diff], seed = (Math.random() * 1
   field.reset(d0, D, calm ? 7 + i : seed, calm);
   field.line(d0, P.p); P.v.set(0, 0, -30); P.w.set(0, 0, 0); P.aL.set(0, 0, 0); P.aW.set(0, 0, 0); P.q.identity(); C.cq.identity(); C.pull = C.trauma = 0;
   menuReset(d0); look.a = look.b = i; look.t = 1; setLook(i, i, 1); planetAng = SECTORS[i].planet; ship.root.visible = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0)); pdc.clear();
-  sky.update(cam, planetAng, time, innerHeight); bakeEnv(); night(); C.t = 0; slow = 1;
+  sky.update(cam, planetAng, time, innerHeight); bakeEnv(); night(); C.t = 0;
 }
 
 // ---------------------------------------------------------------- run
@@ -305,7 +305,7 @@ function step(dt) {
       t1.set(x, y, z).applyQuaternion(qs).add(P.p); const pen = rad - field.surface(k, t1, null); if (pen <= 0) continue;
       const n = t2; field.surface(k, t1, n); const vn = -(P.v.dot(n) - k.v.dot(n)); if (vn <= 0) { P.p.addScaledVector(n, pen + 0.05); break; }
       const at = t1.addScaledVector(n, -rad).clone(), nn = n.clone(), kv = k.v.clone(), mu = crash(k, nn, vn); k.hit = 1; if (!k.gone) P.p.addScaledVector(nn, pen + 0.05);
-      if (strike(at, nn, vn, kv, k.r, null, mu)) return; if (k.gone) { slow = 1; slowT = 0; } // the ship flies through what it breaks, without a pause
+      if (strike(at, nn, vn, kv, k.r, null, mu)) return;
       break;
     }
   }
@@ -422,7 +422,7 @@ function wounds(dt, parts) {
 function hurt(raw, vn, txt, at) {
   const r = run; if (r.inv > 0) return false;
   if (r.job?.type === 'clean') jobEnd(false, 'Contract failed, cargo broken');
-  const dmg = Math.max(1, Math.round(raw * r.D.harm)), k = clamp(dmg / 40, 0.15, 1); r.hull = Math.max(0, r.hull - dmg); r.inv = 0.4 + 0.9 * k; r.chain = 0; ui.hull(r.hull); shake(0.3 + 0.6 * k); audio.hit(clamp(vn / 80, 0.2, 1)); input.rumble(1, 320); const what = r.parts ? breakPart(partAt(at || P.p), dmg) : ''; r.dmg = 0.4 + 0.6 * k; r.hitFx = 0.3 + 0.7 * k; slow = 0.2; slowT = 0.09;
+  const dmg = Math.max(1, Math.round(raw * r.D.harm)), k = clamp(dmg / 40, 0.15, 1); r.hull = Math.max(0, r.hull - dmg); r.inv = 0.4 + 0.9 * k; r.chain = 0; ui.hull(r.hull); shake(0.3 + 0.6 * k); audio.hit(clamp(vn / 80, 0.2, 1)); input.rumble(1, 320); const what = r.parts ? breakPart(partAt(at || P.p), dmg) : ''; r.dmg = 0.4 + 0.6 * k; r.hitFx = 0.3 + 0.7 * k;
   if (r.hull <= 0) { finish('hull', vn, txt); return true; } ui.call(`Hull −${dmg}%${what}`, true); return false;
 }
 // After the pilot ends the run, the dead ship still bounces off what it meets
@@ -467,7 +467,7 @@ function escortEnd(r) {
 function schoolEnd() { rec.st.school = 1; game.store(); return { best: false, big: '', title: 'You can fly', why: 'You know all the controls now. The outer ring is the first real flight: stay in the lane, collect the cells and watch your speed.' }; }
 function finish(why, vn, txt) {
   const r = run, win = why === 'win'; r.over = true; r.endT = 0; let isBest = record(), W = null; if (win) { audio.gate(); W = r.trial ? trialEnd(r) : r.o.escort ? escortEnd(r) : schoolEnd(); isBest = W.best; } else if (why === 'lost') W = { best: false, big: num(r.score), title: 'Freighter lost', why: 'Too many rocks reached the freighter. Fly beside it, keep the guns loaded, and use the railgun on the rock with the red ring.' }; tally(rec, r); milestones(); const pay = bank(), d = -P.p.z, nm = r.past ? 'past the limit' : SECTORS[r.si].at;
-  r.overT = field.T; if (r.job) jobEnd(false); if (why === 'hull') { rep.event('boom', P.p, P.v.clone().multiplyScalar(0.35)); if (r.haul) for (const h of haz.list) if (h.held) h.gone = 1; shake(1); ship.root.visible = false; r.shock = { p: P.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.22; slow = 0.16; slowT = 0.55; P.v.multiplyScalar(0.3); input.rumble(1, 700); }
+  r.overT = field.T; if (r.job) jobEnd(false); if (why === 'hull') { rep.event('boom', P.p, P.v.clone().multiplyScalar(0.35)); if (r.haul) for (const h of haz.list) if (h.held) h.gone = 1; shake(1); ship.root.visible = false; r.shock = { p: P.p.clone(), t: 0 }; if (!S.flashes) r.flash = 0.22; P.v.multiplyScalar(0.3); input.rumble(1, 700); }
   r.res = { win: W, title: W ? W.title : why === 'hull' ? `Lost ${nm}` : `Adrift ${nm}`, why: W ? W.why : why === 'hull' ? txt || (vn * 3 > 200 ? `The hull broke in a ${Math.round(vn * 3)} m/s impact. Lower the throttle earlier: a slower ship turns in less space.` : 'The hull broke. It does not repair itself: collect the pale blue plates near the lane.') : 'The energy ran out. High throttle burns it fast, and the cells are only in the lane.',
     score: r.score, isBest, from: r.from, o: r.o, hull: why === 'hull', si: r.si, d, job: r.job && (r.job.state === 'done' ? `Contract complete: ${num(r.job.pay)} credits` : 'Contract failed'), stats: [['Credits', '+' + num(pay + (r.paid || 0))], ...(r.trial ? [['Gold', secs(goals(r.from)[2])], ['Your best', rec.trial[r.from] ? secs(rec.trial[r.from].t) : 'None']] : []), ['Distance', `${((d - r.d0) * 0.003).toFixed(1)} km`], ['Cells', num(r.cells)], ['Close passes', num(r.passes)], ...(r.o.hunt ? [['Missiles shot', num(r.shot || 0)], ['Missiles dodged', num(r.dodged || 0)], ['Hunters shaken off', num(r.shaken || 0)], ['Hunters destroyed', num(r.kills || 0)]] : [['Rocks shot', num(r.shot || 0)]]), ['Maneuvers', num(r.tricks || 0)], ...(r.salvage ? [['Salvage', num(r.salvage)]] : []), ['Best multiplier', `×${Math.max(1, r.bestChain)}`], ['Top speed', `${num(r.top * 3)} m/s`]] };
 }
@@ -608,7 +608,7 @@ function startReplay(file) { state = 'replay'; input.playing = false; dyn = ceil
 function endReplay() { if (!run) { state = 'wait'; game.toMenu(); return; } /* an opened file */ rep.stop(); state = 'end'; audio.muffle(true); ui.end(run.res); }
 function frame(dt, paused) {
   if (!paused) {
-    time += dt; slowT -= dt; if (slowT < 0) slow = Math.min(1, slow + dt * (run?.over ? 0.8 : 7)); let g = dt * slow; const film = state === 'replay';
+    time += dt; let g = dt; const film = state === 'replay';
     if (film) { g = rep.step(dt); if (g < 0) { endReplay(); g = 0; } deck.root.visible = false; ship.ext.visible = true; ship.uIn.value = 0; document.body.classList.remove('cockpit'); }
     else if (run) {
       const n = Math.max(1, Math.ceil(g / (1 / 110))); for (let i = 0; i < n; i++) { if (run.over) drift(g / n); else step(g / n); }
@@ -637,7 +637,7 @@ function frame(dt, paused) {
     t1.copy(sky.u.uCen.value).normalize(); bounce.target.position.copy(P.p); bounce.position.copy(P.p).addScaledVector(t1, 100); bounce.intensity = (0.35 + planetAng * 0.022) * (C.night ? 0.1 : 1);
     const r = run, u = post.u, sp = P.v.length(); u.time.value = time % 100;
     if (r) { for (const [k, f] of [['dmg', 2.2], ['flash', 3], ['hitFx', 3.2]]) r[k] = Math.max(0, (r[k] || 0) - dt * f); u.dmg.value = r.over || film ? 0 : Math.max(r.dmg * (S.flashes ? 0.4 : 1), r.hull < 25 ? 0.16 + 0.06 * Math.sin(time * 5) : 0); { const F = film ? 0 : r.fl?.f || 0; u.flash.value = r.flash + (S.flashes ? 0 : F * (r.fl?.safe ? 0.02 : 0.09 + 0.05 * noise3(time * 9, 1, 2))); sun.intensity = sun.base * (1 + 1.8 * F); } u.caHit.value = S.aberration ? r.hitFx + r.boost * 0.12 : 0;
-      if (r.shock) { r.shock.t += dt * slow; proj(r.shock.p, t0); const q = r.shock.t; u.shock.value.set(t0.x / innerWidth, 1 - t0.y / innerHeight, q * 1.5, t0.z < 1 && !S.calm ? Math.max(0, 1 - q / 0.9) : 0); if (q > 1) r.shock = null; } else u.shock.value.w = 0; } else { u.dmg.value = u.flash.value = u.caHit.value = u.shock.value.w = 0; }
+      if (r.shock) { r.shock.t += dt; proj(r.shock.p, t0); const q = r.shock.t; u.shock.value.set(t0.x / innerWidth, 1 - t0.y / innerHeight, q * 1.5, t0.z < 1 && !S.calm ? Math.max(0, 1 - q / 0.9) : 0); if (q > 1) r.shock = null; } else u.shock.value.w = 0; } else { u.dmg.value = u.flash.value = u.caHit.value = u.shock.value.w = 0; }
     u.ca.value = !film && gfx().aberration ? 1 : 0; if (film) u.caHit.value = u.shock.value.w = 0; // the replay is a sharp picture
     // Speed blur only while you look and fly straight ahead. A turn, a slide or a turned camera makes the picture sharp at once.
     { cam.getWorldDirection(t0); const off = t0.angleTo(P.v), turn = Math.hypot(P.w.x, P.w.y, P.w.z * 0.5), k = r && !film && !S.calm && !deck.root.visible ? clamp(1 - (off - 0.07) / 0.1, 0, 1) * clamp(1 - (turn - 0.08) / 0.2, 0, 1) : 0; C.straight = Math.min(k, (C.straight || 0) + dt * 0.8); u.blur.value = S.blur / 100 * clamp((sp - 60) / 130, 0, 1) * 0.22 * C.straight; } t0.copy(P.v).normalize().multiplyScalar(500).add(cam.position).project(cam); u.cen.value.set(clamp(t0.x * 0.5 + 0.5, 0, 1), clamp(t0.y * 0.5 + 0.5, 0, 1));
