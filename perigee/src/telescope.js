@@ -45,7 +45,7 @@ MACH.telescope = {
       if (e.si != null) star2world(G, CAT[e.si].d, A); if (e.si == null || t > e.sn || A.y < limb(G) + .12 || toLocal(e, A, B).z < .15) { e.sn = t + 24 + (e.id * 7 % 9); const from = e.sc = (e.sc ?? e.id) + 1; e.si = null; for (let i = 0; i < CAT.length; i++) { const k = i < 5 ? (from + i) % 5 : (from * 7 + i) % CAT.length; star2world(G, CAT[k].d, A); if (A.y > limb(G) + .2 && toLocal(e, A, B).z > .2) { e.si = k; break; } } if (e.si == null) { A.set(0, 1, 0); lift(e, A, .35); } } }
     toLocal(e, A, B).normalize(); const tl = Math.acos(cl(B.z, -1, 1)); e.az ??= 0; e.tl ??= .5; let az = B.x * B.x + B.y * B.y > 1e-4 ? Math.atan2(B.y, B.x) + Math.PI / 2 : e.az, d = (az - e.az) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
     if (view?.e === e) { e.az += d * (1 - Math.exp(-dt * 12)); e.tl = damp(e.tl, tl, 12, dt); e.va = e.vt = 0; } else { const go = .12 + .88 * r; e.va = damp(e.va || 0, cl(d * .9, -.32, .32) * go, 1.6, dt); e.vt = damp(e.vt || 0, cl((tl - e.tl) * .9, -.25, .25) * go, 1.6, dt); if (!e.run) { e.va = damp(e.va, 0, 3, dt); e.vt = damp(e.vt, 0, 3, dt); } e.az += e.va * dt; e.tl += e.vt * dt; }
-    if (p.rot) p.rot.rotation.z = e.az; if (p.tube) p.tube.rotation.x = e.tl; if (p.lid) { e.lid = damp(e.lid ?? 0, e.run ? S.sunI > .5 ? .35 : 1 : 0, 2, dt); p.lid.rotation.x = -e.lid * 2.1; }
+    if (p.rot) p.rot.rotation.z = e.az; if (p.tube) p.tube.rotation.x = Math.min(e.tl, 1.45); if (p.lid) { e.lid = damp(e.lid ?? 0, e.run ? S.sunI > .5 ? .55 : 1 : 0, 2, dt); p.lid.rotation.x = -e.lid * 1.8; }
   },
   gone(S, e) { if (view?.e === e) closeScope(G, true); },
 };

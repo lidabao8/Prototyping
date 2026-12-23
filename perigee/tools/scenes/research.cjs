@@ -7,8 +7,8 @@ module.exports = {
   researchd: (g, game) => { some(g, game); game.project = null; g.go(10); game.ui.open('research'); g.press('[data-n=chip]'); },
   bench: (g, game) => { some(g, game); game.project = null; const e = g.eq('research'); e.st.inv = { recorder: 1, core: 2 }; g.go(8); front(g, e); g.go(210); front(g, e); g.go(2); },
   benchp: (g, game) => { some(g, game); game.project = { id: 'optics', t: 26 }; delete game.projects.optics; const e = g.eq('research'); front(g, e); g.go(40); front(g, e); g.go(2); },
-  scope: (g, game) => { dome(g, game, true); g.at([7.5, 3.4, 9], [2.6, .4, 4.4]); g.go(200); g.at([7.5, 3.4, 9], [2.6, .4, 4.4]); g.go(2); },
-  scoped: (g, game) => { dome(g, game, false); g.at([8, 2.6, 0], [2.6, .4, 4.4]); g.go(200); g.at([8, 2.6, 0], [2.6, .4, 4.4]); g.go(2); },
+  scope: (g, game) => { dome(g, game, true); g.at([5.4, 1.5, 6.6], [3.2, .1, 4.4]); g.go(200); g.at([5.4, 1.5, 6.6], [3.2, .1, 4.4]); g.go(2); },
+  scoped: (g, game) => { dome(g, game, false); g.at([6.4, .9, 6.3], [3.2, .1, 4.4]); g.go(200); g.at([6.4, .9, 6.3], [3.2, .1, 4.4]); g.go(2); },
   scopev: async (g, game) => { const T = await import('../../src/telescope.js'), e = dome(g, game, true); g.at([4.5, 1.6, 7], [2.8, 0, 4.4]); g.go(60); T.openScope(game, e); g.go(60); const v = T.scopeView(); v.d.copy(T.GUIDE[0].d); v.d.x += .02; v.d.y += .025; v.d.normalize(); game.sights = ['Spica']; g.go(20); },
   scopel: async (g, game) => { const T = await import('../../src/telescope.js'), e = dome(g, game, true); g.at([4.5, 1.6, 7], [2.8, 0, 4.4]); g.go(60); T.openScope(game, e); g.go(60); T.scopeView().d.copy(T.GUIDE[0].d); game.m.down = true; g.go(45); },
 };
