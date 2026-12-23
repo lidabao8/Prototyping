@@ -30,7 +30,7 @@ export class Replay {
   // Data back to objects. Throws when the file is damaged or is not a replay.
   read(o) {
     if (o?.game !== 'roche-limit' || o.v !== 1) throw new Error('not a replay'); const F = { end: num(o.end), t0: num(o.t0), t1: num(o.t1) }; if (!(F.t0 < F.end && F.end <= F.t1 && F.t1 - F.t0 < 60)) throw new Error('bad time');
-    F.s = some(o.s, 3000).map(k => ({ T: num(k[0]), p: V3(k[1]), q: Q4(k[2]), v: V3(k[3]), a: V3(k[4]), w: V3(k[5]), thr: num(k[6]), boost: num(k[7]), vis: !!k[8], g: some(k[9], 10).map(num), rv: [0, 1, 2, 3].map(i => k[10][i] ? { p: V3(k[10][i][0]), q: Q4(k[10][i][1]), thr: num(k[10][i][2]) } : null), d: k[11] ? some(k[11], 7).map(num) : null, ms: k[12] ? some(k[12], 8).map(m => ({ id: num(m[0]), p: V3(m[1]), f: V3(m[2]).normalize(), thr: num(m[3]) })) : [] })); if (F.s.length < 10 || F.s.some(k => k.g.length !== 10)) throw new Error('too short');
+    F.s = some(o.s, 3000).map(k => ({ T: num(k[0]), p: V3(k[1]), q: Q4(k[2]), v: V3(k[3]), a: V3(k[4]), w: V3(k[5]), thr: num(k[6]), boost: num(k[7]), vis: !!k[8], g: some(k[9], 10).map(num), rv: [0, 1, 2, 3, 4].map(i => k[10][i] ? { p: V3(k[10][i][0]), q: Q4(k[10][i][1]), thr: num(k[10][i][2]) } : null), d: k[11] ? some(k[11], 7).map(num) : null, ms: k[12] ? some(k[12], 8).map(m => ({ id: num(m[0]), p: V3(m[1]), f: V3(m[2]).normalize(), thr: num(m[3]) })) : [] })); if (F.s.length < 10 || F.s.some(k => k.g.length !== 10)) throw new Error('too short');
     F.rocks = some(o.rocks, 9000).map(k => ({ goneT: num(k[0]), p: V3(k[1]), v: V3(k[2]), r: num(k[3]), s: Math.min(6, Math.max(0, num(k[4]) | 0)), sd: num(k[5]), heat: num(k[6]), ice: num(k[7]), ax: V3(k[8]), an: num(k[9]), w: num(k[10]), broke: !!k[11], log: some(k[12], 500).map(l => ({ T: num(l[0]), p: V3(l[1]), v: V3(l[2]) })), near: 99, hit: 0, gone: 0, born: k[13] ? num(k[13]) : -1e9 }));
     for (const k of F.rocks) k.fin = { T: k.goneT, p: k.p.clone(), an: k.an };
     F.haz = some(o.haz, 400).map(h => { if (!Object.hasOwn(SOLID, h.k)) throw new Error('bad object'); const x = { k: h.k, goneT: num(h.T), broke: !!h.gone, p: V3(h.p), q: Q4(h.q), ax: V3(h.ax), w: num(h.w), t: num(h.t), sd: num(h.sd), r: num(h.r), R: SIZE[h.k], caps: SOLID[h.k], hit: 0, arm: num(h.arm), held: h.held ? 2 : 0, log: h.log.length ? some(h.log, 1000).map(l => [num(l[0]), V3(l[1]), l[2] ? Q4(l[2]) : null]) : null }; if (h.dir) x.dir = V3(h.dir); if (h.k === 'vent') { x.rock = F.rocks[h.rock]; if (!x.rock || !x.dir) throw new Error('bad vent'); } x.fin = { T: x.goneT, p: x.p.clone(), q: x.q.clone(), t: x.t }; return x; });
@@ -39,7 +39,7 @@ export class Replay {
     F.ev = some(o.ev, 200).map(e => { if (!Object.hasOwn(this.x.play, e[1])) throw new Error('bad event'); return { T: num(e[0]), type: e[1], a: some(e[2], 4).map(V3) }; }); return F;
   }
   start(file) {
-    const F = this.read(file), { field, haz, P, ship, fx, pdc } = this.x; this.F = F; this.end = F.end; this.t0 = F.t0; this.t1 = F.t1; this.t = this.t0; this.shot = -1;
+    const F = this.read(file), { field, haz, P, ship, fx, pdc } = this.x; this.F = F; this.end = F.end; this.t0 = F.t0; this.t1 = F.t1; this.t = this.t0; this.shot = -1; this.held = false; this.rate = 1; this.mode = 0; this.yaw = 0.7; this.tilt = 0.25; this.far = 24;
     this.live = { rocks: field.rocks, cells: field.cells, gates: field.gates, haz: haz.list, p: P.p.clone(), q: P.q.clone(), v: P.v.clone(), vis: ship.root.visible }; this.on = true;
     this.rocks = F.rocks; this.haz = F.haz; this.cells = F.cells; field.gates = F.gates; field.frozen = haz.frozen = true; ship.resetTrails(); fx.P.forEach(k => (k.l = 0)); pdc.clear(); pdc.log = F.shots; pdc.brk = F.breaks;
   }
@@ -68,13 +68,25 @@ export class Replay {
     for (let i = 0; i < 48; i++) { const an = 0.35 + (i % 12) * 0.5236, D = dist * [1, 0.8, 1, 0.6][i / 12 | 0], o = at.clone().addScaledVector(x, Math.cos(an) * D).addScaledVector(y, Math.sin(an) * D).addScaledVector(d, i / 12 >= 2 && i / 12 < 3 ? -along : along), g = this.view(o, at, near); if (g > bg) { bg = g; best = o; } if (g > 1.2) break; }
     this.pose(now); return best;
   }
+  // Player controls: pause, speed, camera, start again. Orbit camera: drag to turn, wheel to move
+  control(k, x = 0, y = 0) {
+    const R = [0.1, 0.25, 0.5, 1, 2]; if (k === 'pause') this.held = !this.held; if (k === 'slower' || k === 'faster') { this.held = false; this.rate = R[T.MathUtils.clamp(R.indexOf(this.rate) + (k === 'faster' ? 1 : -1), 0, 4)]; } if (k === 'view') { this.mode = (this.mode + 1) % 3; this.shot = -1; }
+    if (k === 'again') { this.held = false; this.t = this.t0; this.shot = -1; this.x.pdc.clear(); this.x.ship.resetTrails(); } if (k === 'turn') { this.yaw -= x * 0.006; this.tilt = T.MathUtils.clamp(this.tilt + y * 0.005, -1.4, 1.4); if (!this.mode) this.mode = 1; } if (k === 'zoom') this.far = T.MathUtils.clamp(this.far * x, 9, 90);
+  }
   // One frame. Returns the game time that passed, or -1 at the end.
   step(dt) {
-    const left = this.end - this.t, g = dt * (left < 0.9 && left > -0.5 ? 0.3 : 1), t = this.t + g; if (t >= this.t1) return -1; for (const e of this.F.ev) if (e.T > this.t && e.T <= t) this.x.play[e.type](...e.a); this.from = this.t; this.t = t; this.pose(t);
-    const { P, cam, ship } = this.x, span = this.end - this.t0, n = t < this.t0 + span * 0.36 ? 0 : t < this.end - Math.min(2.4, span * 0.3) ? 1 : 2, cut = n !== this.shot; this.shot = n;
+    const left = this.end - this.t, g = this.held ? 0 : dt * this.rate * (this.rate === 1 && !this.mode && left < 0.9 && left > -0.5 ? 0.3 : 1), t = this.t + g; if (t >= this.t1) return -1; for (const e of this.F.ev) if (e.T > this.t && e.T <= t) this.x.play[e.type](...e.a); this.from = this.t; this.t = t; this.pose(t);
+    const { P, cam, ship } = this.x; if (this.mode) return this.free(g); const span = this.end - this.t0, n = t < this.t0 + span * 0.36 ? 0 : t < this.end - Math.min(2.4, span * 0.3) ? 1 : 2, cut = n !== this.shot; this.shot = n;
     if (cut) { const at = s => { const [A, B, f] = this.at(s); return { p: A.p.clone().lerp(B.p, f), v: A.v }; }; if (n === 0) { const s = at(t); this.rel = this.spot(s.p, s.v, 19, 7, t).sub(s.p); } else { const s = n === 1 ? at(this.t + (this.end - Math.min(2.4, span * 0.3) - t) * 0.5) : at(this.end); this.fix = this.spot(s.p, s.v, n === 1 ? 17 : 27, n === 1 ? 0 : -10, n === 1 ? t : this.end); } this.look = P.p.clone(); }
     if (n === 0) cam.position.copy(P.p).add(this.rel); else cam.position.copy(this.fix); if (ship.root.visible) this.look.lerp(P.p, cut ? 1 : 1 - Math.exp(-g * 30)); /* after the ship breaks, stay on that place */ m.lookAt(cam.position, this.look, UP); cam.quaternion.setFromRotationMatrix(m);
     const D = cam.position.distanceTo(this.look); cam.fov = n === 0 ? 48 : T.MathUtils.clamp(2 * Math.atan(15 / D) * 57.3, n === 1 ? 12 : 26, 62); cam.near = 0.3; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return g;
   }
+  // Orbit camera and tail camera
+  free(g) {
+    const { P, cam, ship } = this.x; if (ship.root.visible || this.shot === -1) this.look = P.p.clone(); this.shot = -2; if (this.mode === 2) { a.set(0, 5, 19).applyQuaternion(P.q); cam.position.copy(this.look).add(a); m.lookAt(cam.position, b.copy(this.look).add(c.set(0, 0, -30).applyQuaternion(P.q)), d2.set(0, 1, 0).applyQuaternion(P.q)); }
+    else { a.set(Math.sin(this.yaw) * Math.cos(this.tilt), Math.sin(this.tilt), Math.cos(this.yaw) * Math.cos(this.tilt)); const near = field0(this.x.field.rocks, this.look, this.far * 1.3); let D = this.far; for (; D > 8; D *= 0.85) if (this.view(m1b.copy(this.look).addScaledVector(a, D), this.look, near) > 0.3) break; cam.position.copy(this.look).addScaledVector(a, D); m.lookAt(cam.position, this.look, UP); }
+    cam.quaternion.setFromRotationMatrix(m); cam.fov = 55; cam.near = 0.3; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return g;
+  }
 }
+const m1b = V(), d2 = V();
 const m1 = V(), m2 = V(), field0 = (rocks, p, R) => rocks.filter(k => k.p.distanceTo(p) < R + k.r * 1.4);

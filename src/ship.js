@@ -185,18 +185,18 @@ export class Ship {
     this.guns.forEach(g => g.pose(0, new T.Vector3(0, 0, -1), 0, 0));
 
     // Main engine plume and glow
-    this.pu = { uT: { value: 0 }, uP: { value: 1 }, uBoost: { value: 0 }, uLen: { value: 1 } };
+    this.pu = { uT: { value: 0 }, uP: { value: 1 }, uBoost: { value: 0 }, uLen: { value: 1 }, uTint: { value: new T.Vector4(0, 0, 0, 0) } };
     const pm = new T.ShaderMaterial({ uniforms: this.pu, vertexShader: PLUME_V, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-      fragmentShader: `varying vec3 vN,vV;varying float vL;uniform float uT,uP,uBoost;
+      fragmentShader: `varying vec3 vN,vV;varying float vL;uniform float uT,uP,uBoost;uniform vec4 uTint;
         void main(){float l=clamp(vL,0.,1.),e=pow(abs(dot(normalize(vN),normalize(vV))),1.5);
           float di=pow(.5+.5*cos(l*(34.-uBoost*8.)-.6),5.)*exp(-l*4.)*1.2*uBoost;
           float fl=.9+.1*sin(uT*90.+l*22.)*sin(uT*57.);
           vec3 a=mix(vec3(.5,1.35,2.7),vec3(.7,1.9,4.),uBoost),b=mix(vec3(.1,.42,1.),vec3(.16,.6,1.8),uBoost);
-          vec3 c=mix(a,b,smoothstep(0.,.5,l))*(1.+di);gl_FragColor=vec4(c*e*smoothstep(0.,.1,l)*pow(max(0.,1.-l),1.7)*fl*uP*(.75+.6*uBoost),1.);}` });
+          vec3 c=mix(a,b,smoothstep(0.,.5,l))*(1.+di);c=mix(c,uTint.rgb*c.b,uTint.a);gl_FragColor=vec4(c*e*smoothstep(0.,.1,l)*pow(max(0.,1.-l),1.7)*fl*uP*(.75+.6*uBoost),1.);}` });
     const plume = (R, L) => { const g = new T.CylinderGeometry(R, R, L, 28, 14, true); g.rotateX(Math.PI / 2); g.translate(0, 0, L / 2); const uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) { const t = Math.max(0, p.getZ(i) / L), k = 1 + 0.35 * Math.sqrt(t) - 0.75 * t; uv.setY(i, t); p.setXY(i, p.getX(i) * k, p.getY(i) * k); } return g; };
     for (const k of [1, 2, 3]) { const m = new T.Mesh(plume([0, 1.0, 0.5, 0.2][k], [0, 10, 15, 21][k]), pm); m.position.set(0, 0, 5.9); m.frustumCulled = false; this.body.add(m); (this.plumes ??= []).push(m); }
     const throat = new T.Mesh(new T.CircleGeometry(0.98, 32), new T.ShaderMaterial({ uniforms: this.pu, transparent: true, blending: T.AdditiveBlending, depthWrite: false, vertexShader: `varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 v;uniform float uP,uBoost;void main(){float r=length(v);float k=max(0.,1.-r);vec3 a=mix(vec3(.5,1.7,3.8),vec3(.7,2.3,5.4),uBoost)*pow(k,2.6)+vec3(1.4,2.2,3.4)*pow(k,6.);gl_FragColor=vec4(a*(.03+uP)*(.8+.6*uBoost),1.);}` })); throat.position.z = 5.55; this.body.add(throat);
+      fragmentShader: `varying vec2 v;uniform float uP,uBoost;uniform vec4 uTint;void main(){float r=length(v);float k=max(0.,1.-r);vec3 a=mix(vec3(.5,1.7,3.8),vec3(.7,2.3,5.4),uBoost)*pow(k,2.6)+vec3(1.4,2.2,3.4)*pow(k,6.);a=mix(a,uTint.rgb*a.b,uTint.a);gl_FragColor=vec4(a*(.03+uP)*(.8+.6*uBoost),1.);}` })); throat.position.z = 5.55; this.body.add(throat);
     this.engineLight = new T.PointLight(0xff8a4a, 60, 60, 1.6); this.engineLight.position.set(0, 0, 8.5); this.body.add(this.engineLight);
 
     // One plume per jet. Length and brightness follow that jet's throttle.
@@ -235,7 +235,7 @@ export class Ship {
     for (let i = 0; i < N; i++) { const v = jt ? Math.min(1, jt[i]) : 0; this.jt.array[i] = v; this.level += v; } this.jt.needsUpdate = true;
     const u = this.pu, k = 1 - Math.exp(-dt * 8);
     u.uT.value = time; u.uP.value += (st.thrust - u.uP.value) * k; u.uBoost.value += (st.boost - u.uBoost.value) * k; u.uLen.value = 0.3 + u.uP.value * 0.7 + u.uBoost.value * 0.5;
-    this.engineLight.intensity = 26 * u.uP.value * (1 + u.uBoost.value); this.engineLight.color.setRGB(0.3, 0.68, 1.2).lerp(BL, u.uBoost.value);
+    this.engineLight.intensity = 26 * u.uP.value * (1 + u.uBoost.value); this.engineLight.color.setRGB(0.3, 0.68, 1.2).lerp(BL, u.uBoost.value); const ti = u.uTint.value; if (ti.w) this.engineLight.color.setRGB(ti.x, ti.y, ti.z);
     const f = time % 1.4; this.nav[0].visible = this.nav[1].visible = f < 0.9; this.nav[2].visible = f > 1.2;
     this.root.updateMatrixWorld();
     for (const t of this.trails) {
@@ -249,7 +249,7 @@ export class Ship {
         A.copy(o.p).sub(pr.p); B.copy(cam.position).sub(q.p); A.cross(B).normalize(); if (!isFinite(A.x)) A.set(1, 0, 0);
         const life = Math.max(0, 1 - q.age / 1.1) * (1 - i / t.N), w = t.w * (t.tip ? 1 : 0.75 + q.age * 1.6), v = i < n ? life * life * q.a : 0;
         for (let s = 0; s < 2; s++) { const j = (i * 2 + s) * 3, z = s ? w : -w; P[j] = q.p.x + A.x * z; P[j + 1] = q.p.y + A.y * z; P[j + 2] = q.p.z + A.z * z;
-          if (t.tip) { C[j] = C[j + 1] = C[j + 2] = v * 0.9; } else { C[j] = v * 0.12; C[j + 1] = v * 0.45; C[j + 2] = v * mix(0.95, 1.7, q.b); } }
+          if (t.tip) { C[j] = C[j + 1] = C[j + 2] = v * 0.9; } else if (ti.w) { const g = v * mix(0.8, 1.4, q.b); C[j] = g * ti.x; C[j + 1] = g * ti.y; C[j + 2] = g * ti.z; } else { C[j] = v * 0.12; C[j + 1] = v * 0.45; C[j + 2] = v * mix(0.95, 1.7, q.b); } }
       }
       t.g.attributes.position.needsUpdate = t.g.attributes.color.needsUpdate = true;
     }

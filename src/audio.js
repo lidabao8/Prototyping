@@ -57,6 +57,8 @@ export class Audio {
   tick(k) { this.noise(0.05, { f: 1500 + Math.random() * 2600, type: 'bandpass', q: 6, v: 0.12 + 0.3 * k }); }
   explode() { this.noise(2.8, { f: 3000, to: 50, v: 1.3 }); this.tone(90, 1.8, { to: 22, v: 1 }); this.noise(1.2, { f: 5200, to: 600, type: 'bandpass', v: 0.4, delay: 0.05 }); }
   gate() { [0, 7, 12, 19].forEach((n, i) => this.tone(220 * 2 ** (n / 12), 1.8, { v: 0.13, delay: i * 0.09, type: 'triangle' })); this.noise(1.2, { f: 400, to: 4000, type: 'bandpass', v: 0.3, a: 0.3 }); }
+  charge(d) { this.tone(110, d, { to: 1500, v: 0.13, type: 'sawtooth', lp: 2200, a: d * 0.6 }); this.noise(d, { f: 600, to: 6000, type: 'bandpass', q: 3, v: 0.2, a: d * 0.8 }); }
+  rail() { this.noise(0.09, { f: 7000, to: 900, v: 1 }); this.tone(190, 0.55, { to: 28, v: 1 }); this.noise(1.5, { f: 1800, to: 70, v: 0.65, delay: 0.02 }); this.tone(2400, 0.35, { to: 300, v: 0.12, type: 'sawtooth' }); }
   medal() { [0, 4, 7, 12].forEach((n, i) => this.tone(392 * 2 ** (n / 12), 0.7, { v: 0.12, delay: i * 0.07, type: 'triangle' })); }
   flare() { this.noise(0.9, { f: 5200, to: 1400, type: 'bandpass', v: 0.35, a: 0.01 }); this.tone(140, 0.25, { to: 60, v: 0.35 }); }
   burst(d) { this.noise(d, { f: 300, to: 2600, type: 'bandpass', v: 0.5, a: d * 0.3 }); this.tone(46, d, { to: 70, v: 0.6, a: d * 0.3 }); }

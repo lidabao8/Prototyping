@@ -12,7 +12,7 @@ export class Rivals {
     if (this.mode === 'off') return;
     if (this.mode === 'free' && !this.list.some(k => k.on) && (this.wait -= dt) < 0) { const k = this.list[this.turn = (this.turn + 1) % 3]; this.enter(k, me.d - 170, 12 * (this.r() < 0.5 ? -1 : 1)); this.joined = k.name; }
     for (const k of this.list) {
-      if (!k.on) continue; k.t += dt; const gap = k.d - me.d;
+      if (!k.on || k.i > 2) continue; k.t += dt; const gap = k.d - me.d;
       if (this.mode === 'free' && (gap > 1250 || gap < -700)) { k.on = k.root.visible = false; this.wait = 14 + this.r() * 16; continue; }
       const want = cruise * k.skill * (1.03 + 0.09 * Math.sin(k.t * 0.31 + k.i * 2)) * (1 - clamp(gap / 1300, -0.32, 0.2)); k.sp += (want - k.sp) * (1 - Math.exp(-dt * 0.9)); k.thr += (clamp((want - k.sp) / 20 + 0.55, 0.15, 1) - k.thr) * (1 - Math.exp(-dt * 3)); k.d += k.sp * dt;
       k.side *= Math.exp(-dt * 0.28); k.kick.multiplyScalar(Math.exp(-dt * 0.8));
@@ -26,7 +26,7 @@ export class Rivals {
   skin(k, name, color) { k.name = name; k.root.children[0].children[0].material.color.setHex(color); }
   show(k, p, q, on, thr, time) { k.root.visible = on; k.root.position.copy(p); k.root.quaternion.copy(q); const u = k.u; u.uT.value = time; u.uP.value = thr; u.uLen.value = 0.3 + thr * 0.8; u.uBoost.value = Math.max(0, thr - 0.7) * 2; }
   // Gap between a point and the hull of a rival; n gets the direction away from it
-  surface(k, p, n) { a.set(0, 0, -1).applyQuaternion(k.q); const t = clamp(b.copy(p).sub(k.p).dot(a), -5.8, 6.8); n.copy(p).sub(k.p).addScaledVector(a, -t); const L = n.length(); n.divideScalar(L || 1); return L - 1.7; }
+  surface(k, p, n) { a.set(0, 0, -1).applyQuaternion(k.q); const t = clamp(b.copy(p).sub(k.p).dot(a), -(k.half || 5.8), k.half || 6.8); n.copy(p).sub(k.p).addScaledVector(a, -t); const L = n.length(); n.divideScalar(L || 1); return L - (k.rad || 1.7); }
   place(d) { return 1 + this.list.filter(k => k.on && k.d > d).length; }
 }
 const m2 = new T.Quaternion(), Z = new T.Vector3(0, 0, 1);

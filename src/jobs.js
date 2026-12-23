@@ -10,13 +10,16 @@ export const UPGRADES = {
   hull: { name: 'Hull armor', max: 2, note: l => `Hits do ${l * 18}% less damage.`, next: 'Each level lowers the damage of a hit by 18%.' },
   ammo: { name: 'Ammunition rack', max: 2, note: l => `A load of shells lasts ${l * 25}% longer.`, next: 'Each level makes a load of orange shells last 25% longer.' },
   decoy: { name: 'Decoy launcher', max: 2, note: l => `You start a pursuit with ${2 + l} decoys.`, next: 'Each level adds one decoy for the pursuit.' },
+  rail: { name: 'Railgun capacitor', max: 2, note: l => `A railgun shot costs ${l * 25}% less energy and cools ${l * 20}% faster.`, next: 'Each level saves 25% of the energy of a shot and cools the railgun 20% faster.' },
   magnet: { name: 'Cell collector', max: 3, note: l => `Pulls in cells from ${51 + l * 18} m.`, next: 'Each level pulls in cells from 18 m farther away.' },
 };
-export const PAINTS = { Grey: 0xffffff, Rust: 0xe08a62, Navy: 0x8e9fc0, Olive: 0xa7b078, Black: 0x5a5d63, Bone: 0xfff0cf };
+export const PAINTS = { Grey: 0xffffff, Rust: 0xe08a62, Navy: 0x8e9fc0, Olive: 0xa7b078, Black: 0x5a5d63, Bone: 0xfff0cf, Red: 0xd4483a, Teal: 0x5fa8a2, Sand: 0xdcb983, Plum: 0x8d6a92 };
+// Color of the engine flame: red, green, blue, and how much it replaces the blue
+export const FLAMES = { Blue: [0, 0, 0, 0], White: [1, 0.96, 0.9, 1], Violet: [0.6, 0.34, 1, 1], Green: [0.3, 1, 0.55, 1], Gold: [1, 0.62, 0.2, 1] }, FLAME_COST = 400;
 export const PAINT_COST = 250;
 export function stats(rec, stock) {
   const u = stock ? {} : rec.up || {}, l = k => u[k] || 0;
-  return { drain: 1 / (1 + 0.2 * l('tank')), rcs: 1 + 0.14 * l('rcs'), engine: 1 + 0.06 * l('engine'), armor: 1 - 0.18 * l('hull'), ammo: 1 + 0.25 * l('ammo'), decoys: 2 + l('decoy'), reach: 17 + 6 * l('magnet') };
+  return { drain: 1 / (1 + 0.2 * l('tank')), rcs: 1 + 0.14 * l('rcs'), engine: 1 + 0.06 * l('engine'), armor: 1 - 0.18 * l('hull'), rail: 1 - 0.25 * l('rail'), railT: 1 - 0.2 * l('rail'), ammo: 1 + 0.25 * l('ammo'), decoys: 2 + l('decoy'), reach: 17 + 6 * l('magnet') };
 }
 
 const TYPES = {

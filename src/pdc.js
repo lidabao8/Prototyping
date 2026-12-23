@@ -39,7 +39,7 @@ export class Pdc {
   // How important a rock is; the lowest number is first. It is the gap between the rock and the path that the ship is on now.
   // Rocks at the same gap (all rocks that will hit have gap 0) go by time. 99: not a target.
   threat(k) {
-    const { P } = this.x; a.copy(k.p).sub(P.p); b.copy(P.v).sub(k.v); if (k.missile) { const L = a.length(); return k.lost || L > RANGE ? 99 : L / Math.max(25, a.dot(b) / L); } const s = b.lengthSq(); if (s < 25) return a.length() < 60 + k.r ? a.length() / 10 : 99; const t = a.dot(b) / s; if (t < 0.05 || t > 7) return 99; const gap = Math.max(0, a.addScaledVector(b, -t).length() - k.r - 2.4); if (gap > (k.r > SMALL ? 5 : 26)) return 99;
+    const { P } = this.x; if (k.atk) return k.eta < 5.5 ? k.eta * 0.4 : 99; /* a rock that flies at the freighter comes first */ a.copy(k.p).sub(P.p); b.copy(P.v).sub(k.v); if (k.missile) { const L = a.length(); return k.lost || L > RANGE ? 99 : L / Math.max(25, a.dot(b) / L); } const s = b.lengthSq(); if (s < 25) return a.length() < 60 + k.r ? a.length() / 10 : 99; const t = a.dot(b) / s; if (t < 0.05 || t > 7) return 99; const gap = Math.max(0, a.addScaledVector(b, -t).length() - k.r - 2.4); if (gap > (k.r > SMALL ? 5 : 26)) return 99;
     return gap + t * 0.8 + (k.r > SMALL && tough(k.r) - (k.dmg || 0) > t * RATE * 1.6 ? 12 : 0); // a large rock that cannot break in time waits
   }
   arc(g, dir) { return dir.x * g.g.s > (dir.z < 0 ? -0.17 : this.targets ? -0.14 : 0.1) && !(this.haul && dir.y < -0.6); }

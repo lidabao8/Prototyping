@@ -33,6 +33,9 @@ Then open `http://localhost:8000`.
 | Change view (Chase, High, Nose, Cockpit) | C | Y | View button |
 | Turn the camera | Mouse drag, wheel to zoom | Directional pad | Drag on the right |
 | Center the camera | V | Right stick press | None |
+| Look behind | B | X | Rear |
+| Decoys (pursuit) | G | Select | Decoy |
+| Railgun | R | Both shoulder buttons | Rail |
 | Pause | P or Esc | Start | Pause button |
 
 The title screen always uses the maximum graphics quality. Settings and flight use your own choice. Add `?plain` to the address to turn this off.
@@ -71,9 +74,18 @@ A hunter flies along your own path (`src/pursuit.js`). Inside 900 m (hammerlock 
 ### Time trial, flight school, records and photo mode
 
 - **Time trial:** one sector, always the same rocks, a standard ship, three medals and a ghost of your best flight (`src/trial.js`).
-- **Flight school:** nine short lessons without damage (`src/school.js`).
-- **Records:** totals of all flights and 19 milestones that pay credits (`src/records.js`).
+- **Flight school:** ten short lessons without damage (`src/school.js`).
+- **Records:** totals of all flights, 27 milestones that pay credits, and a pilot rank (`src/records.js`).
 - **Photo mode:** in the pause menu. Free camera, lens, tilt, light, and a button that saves a PNG file (`src/photo.js`).
+
+### Railgun, escort and custom flight
+
+- **Railgun** (R, both shoulder buttons, or Rail): charges for 0.85 s, then one slug flies 2.7 km along the nose (`src/rail.js`). It goes through up to three small rocks, splits a larger one, and damages a hunter. A shot costs 34 energy and the gun cools for 4.5 s.
+- **Escort:** a slow freighter flies one sector and rocks come at it from the sides (`src/escort.js`). It reloads your guns while you stay within 250 m. The guns choose the rocks that fly at the freighter first.
+- **Custom flight:** nine rules that you can switch on, each with a score factor (`src/mods.js`).
+- **Hunter types:** Hunter, Interceptor, Gunship and Stalker (`KIND` in `src/pursuit.js`). Each new one follows after you shake off or destroy the last one.
+- **Debris storms, salvage crates and maneuvers:** see `stormStep`, `salvageStep` and `tricks` in `src/main.js`.
+- **Replay controls:** Space (pause), left and right arrows (speed), C (film, orbit or tail camera), R (start again), Esc (close). Drag to turn the orbit camera.
 
 ### Impacts and solar flares
 
