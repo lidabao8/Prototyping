@@ -20,3 +20,4 @@ module.exports = {
   ...Object.fromEntries([1, 8, 15, 19, 21, 25, 32, 40, 50, 64].map((t, i) => ['end' + i, end(t)])),
   eburn: earth(async (g, game) => { await burning(g, game, 1, 16); g.at([17, 9, 20], [0, -1, 24]); game.pl.push = null; g.go(1); }), eapo: earth(async (g, game) => { await burning(g, game, 1, 50); game.fin.run.hot = 0; game.time = game.fin.apoWait() - 60; g.at([9, 13, -9], [-1, -4, 5]); g.go(30); }), eend4: earth(end(21)), eend7: earth(end(40)), eend9: earth(end(64)),
 };
+Object.defineProperty(module.exports, 'burning', { value: burning }); Object.defineProperty(module.exports, 'end', { value: end }); Object.defineProperty(module.exports, 'ship', { value: ship }); // for worlds.cjs. They are hidden from the list of scenes

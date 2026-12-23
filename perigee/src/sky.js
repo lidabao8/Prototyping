@@ -228,7 +228,7 @@ vec3 rockMoon(vec3 s,vec3 rd,inout float sv){
   vec3 k=vec3(.105,.088,.074)*(.75+.5*w.x)*(1.-gr*.15); vec3 col=k*(m*lit*1.25+vec3(.10,.055,.03)*max(dot(n,M*vec3(0.,-1.,0.)),0.)*.35+.004); sv*=1.-cov; return mix(s,col,cov); }
 // Dust clouds. x: cover, yzw: slope for the light
 vec4 dustAt(vec3 e,float fp){ vec3 q=e*3.1+vec3(uT*.0011,0.,uT*.0007); vec4 a=nd(q+vec3(4.,0.,9.)), b=nd(q*2.3+a.yzw*.25), c=nd(q*6.1+b.yzw*.42+uT*.004); vec4 d=nd(q*15.+c.yzw*.55), f=6e1*fp<1.?nd(q*39.+d.yzw*.6):vec4(.5,0.,0.,0.);
-  float k=a.x*.46+b.x*.26+c.x*.16+d.x*.08+f.x*.04; return vec4(smoothstep(1.02-uDust*1.05,1.22-uDust*1.12,k+.32),a.yzw*.10+b.yzw*.16+c.yzw*.24+d.yzw*.24+f.yzw*.22); }
+  float k=a.x*.46+b.x*.26+c.x*.16+d.x*.08+f.x*.04; return vec4(smoothstep(1.02-uDust*.98,1.20-uDust*.98,k+.32),a.yzw*.16+b.yzw*.24+c.yzw*.36+d.yzw*.40+f.yzw*.34)+vec4(0.,vec3(0.)); }
 vec3 shade(vec3 rd){
   float D=1.+uAlt; vec3 ro=vec3(0,D,0); float b=dot(ro,rd), pd=D*length(rd.xz), disc=1.-pd*pd, sv=1.; vec3 col=vec3(0.), sc=vec3(1.,.95,.88); bool hit=disc>0.&&b<0.; float cosS=dot(rd,uSun);
   if(hit){
@@ -236,8 +236,8 @@ vec3 shade(vec3 rd){
     vec4 T=samp(tDay,uv,dx,dy), N=samp(tNight,uv,dx,dy); vec3 alb=T.rgb*T.rgb, E=east(e), No=cross(e,E); vec2 sl=(N.rg-.5)*2.; vec3 g=E*sl.x+No*sl.y; float ro_=min(N.b*2.,1.), dk=max(N.b*2.-1.,0.)*.0+smoothstep(.30,.12,dot(alb,vec3(.4)));
     vec4 du=uDust>.004?dustAt(e,fp):vec4(0.); float cov=du.x*min(uDust*3.,1.);
     if(cov<.97&&uLow<.5){                         // detail finer than the map, down to a pixel
-      float f=170., a=.34, h=0.; for(int i=0;i<5;i++){ float w=1.-smoothstep(.22,.60,f*fp); if(w<=0.) break; vec4 q=nd(e*f+float(i)*11.); g+=q.yzw*a*w*(.35+.65*ro_); h+=(q.x-.5)*w*1.5; f*=2.27; a*=.86; }
-      float w=1.-smoothstep(.10,.34,150.*fp); if(w>0.){ vec4 q=pits(e,150.,.16+.45*ro_,.62); g+=q.xyz*w; h+=q.w*.16*w; } w=1.-smoothstep(.10,.34,410.*fp); if(w>0.){ vec4 q=pits(e,410.,.20+.40*ro_,.58); g+=q.xyz*w; h+=q.w*.12*w; }
+      float mk=n3(e*13.+5.), mm=smoothstep(.38,.62,mk), f=150., a=.26, h=0.; mat3 Q=mat3(.80,.36,-.48,-.60,.48,-.64,0.,.80,.60); vec3 qe=e; for(int i=0;i<5;i++){ float w=1.-smoothstep(.22,.60,f*fp); if(w<=0.) break; vec4 q=nd(qe*f+float(i)*11.); float r=i==1||i==3?(q.x>.5?-1.:1.)*1.1:1.; vec3 qg=q.yzw*r; for(int j=0;j<i;j++) qg=transpose(Q)*qg; g+=qg*a*w*(.18+.42*ro_+.55*mm); h+=(r==1.?q.x-.5:(.25-abs(q.x-.5))*1.3)*w*(1.1+.5*mm); f*=2.31; a*=.88; qe=Q*qe; } // each octave is turned, so the grid of the noise does not show
+      float w=1.-smoothstep(.10,.34,120.*fp); if(w>0.){ vec4 q=pits(e,120.,(.06+.40*ro_)*(.3+1.1*n3(e*8.+40.)),.62); g+=q.xyz*w; h+=q.w*.16*w; } w=1.-smoothstep(.10,.34,370.*fp); if(w>0.){ vec4 q=pits(e,370.,(.05+.42*ro_)*smoothstep(.35,.75,n3(e*19.+2.))*1.5,.58); g+=q.xyz*w; h+=q.w*.12*w; }
       float dn=1.-smoothstep(.2,.5,900.*fp); if(dn>0.&&dk>.01){ float r=dot(e,normalize(vec3(.3,1.,.2)))*2600.+n3(e*330.)*7.; g+=No*cos(r)*.35*dk*dn*smoothstep(.45,.6,n3(e*95.+4.)); }  // dunes on dark sand
       alb*=clamp(1.+h*.62,.45,1.6); }
     g-=e*dot(e,g); vec3 nb=normalize(e-g*1.35); float ml=dot(nb,sb), sh=1.;
@@ -246,11 +246,11 @@ vec3 shade(vec3 rd){
     float day=smoothstep(-.10,.12,mu), dir=max(ml,0.)*smoothstep(-.03,.05,mu)*sh; vec3 warm=mix(vec3(.95,.52,.34),vec3(1.,.96,.90),smoothstep(-.02,.30,mu));
     vec3 q=alb*(warm*dir*1.18+day*vec3(.060,.043,.034)*(1.+.6*max(mu,0.)));
     float ci=N.a*N.a*1.3; ci=clamp(ci*(1.-uDust),0.,.92); q=mix(q,mix(vec3(.75,.50,.42),vec3(.86,.89,.95),smoothstep(.0,.3,mu))*(max(mu,0.)*.86+day*.05),ci*.80);                                     // thin ice cloud
-    if(cov>0.){ vec3 gd=du.yzw-e*dot(e,du.yzw), nc=normalize(e-gd*1.25); float mc=max(dot(nc,sb),0.)*smoothstep(-.04,.10,mu); vec3 dc=mix(vec3(.40,.205,.095),vec3(.66,.41,.225),clamp(.5+dot(gd,sb)*.0+(du.x-.5)*.8,0.,1.)); q=mix(q,dc*(warm*mc*1.10+day*.075),cov*.985); }
+    if(cov>0.){ vec3 gd=du.yzw-e*dot(e,du.yzw), nc=normalize(e-gd*1.7); float mc=max(dot(nc,sb),0.)*smoothstep(-.04,.10,mu); float th=n3(e*7.+vec3(uT*.002,0.,0.))*.5+n3(e*23.+gd*2.)*.32+n3(e*71.+gd*3.)*.18; vec3 dc=mix(vec3(.36,.175,.078),vec3(.68,.42,.23),smoothstep(.30,.68,th)); q=mix(q,dc*(warm*mc*1.10+day*.075),cov*.985); }
     q+=(alb*vec3(.0032,.0026,.0024)+vec3(.00045,.00032,.00026)*(1.+3.*cov))*(1.-day);                       // starlight on the night side
     float path=1./(cosv+.055), hz=1.-exp(-path*(.030+.085*uDust)); float fw=pow(max(cosS,0.),10.);
     vec3 hc=mix(vec3(.30,.27,.33),vec3(.70,.46,.30),smoothstep(-.02,.30,mu))*smoothstep(-.16,.24,mu); hc+=vec3(.20,.38,.78)*fw*smoothstep(-.12,.02,mu)*smoothstep(.35,.05,mu)*.9;
-    col=mix(q,hc*.86,hz*(.55+.45*uDust)); sv=0.;
+    col=mix(q,hc*.86,max(hz*(.55+.45*uDust),exp(-cosv*20.)*.92)); sv=0.;
   } else {
     vec3 s=stars(uSky*rd); s=rockMoon(s,rd,sv); float a=pd-1.;
     if(b<0.&&a<.075){

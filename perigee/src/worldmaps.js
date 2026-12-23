@@ -87,7 +87,7 @@ const int NF=${FRACTURES.length}; const vec3 FA[NF]=vec3[NF](${FRACTURES.map(f =
 // Distance to the nearest of the long fractures. Each is a bundle of parallel stripes. x: distance to a stripe, y: distance to the bundle
 vec2 frac(vec3 p){ vec2 r=vec2(9.); vec3 q=normalize(p+warp(p,5.)*.050+warp(p,19.)*.010);
   for(int i=0;i<NF;i++){ vec3 a=FA[i], b=FB[i], n=normalize(cross(a,b)), t=normalize(cross(n,a)); float d=dot(q,n), l=atan(dot(q,t),dot(q,a)), L=acos(dot(a,b)), e=max(max(-l,l-L),0.), en=smoothstep(-.02,.10,min(l,L-l));
-    if(abs(d)>.30) continue; float s=1e3; for(int j=-1;j<=2;j++){ float k=float(j), r1=h13(a*31.+k*5.), r2=h13(b*31.+k*9.); if(r1<.12&&j!=0) continue; float o2=k*(.040+.030*r2)+(j==0?0.:(r1-.5)*.5*(l-L*.5)), le=L*.5*(j==0?1.:.45+.5*r2), g=max(abs(l-L*(j==0?.5:.38+.24*r1))-le,0.), br=(j==0?0.:.0035); float t2=smoothstep(le,le*.5,abs(l-L*.5)); s=min(s,length(vec2(d-o2,g))+br+.003*(1.-t2)); } r.x=min(r.x,s); r.y=min(r.y,length(vec2(d*.8,e))); }
+    if(abs(d)>.56) continue; float s=1e3; for(int j=-1;j<=2;j++){ float k=float(j), r1=h13(a*31.+k*5.), r2=h13(b*31.+k*9.); if(r1<.12&&j!=0) continue; float o2=k*(.040+.030*r2)+(j==0?0.:(r1-.5)*.5*(l-L*.5)), le=L*.5*(j==0?1.:.45+.5*r2), g=max(abs(l-L*(j==0?.5:.38+.24*r1))-le,0.), br=(j==0?0.:.0035); float t2=smoothstep(le,le*.5,abs(l-L*.5)); s=min(s,length(vec2(d-o2,g))+br+.003*(1.-t2)); } r.x=min(r.x,s); r.y=min(r.y,length(vec2(d*.8,e))); }
   return r; }
 // Long cracks: arcs from the table tA. Tides open them, so most are smooth curves. Returns the distance to the nearest, and how strong it is.
 uniform sampler2D tA; vec2 arcs(vec3 q,int i0,int i1){ vec2 r=vec2(9.,0.);
