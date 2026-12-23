@@ -68,10 +68,19 @@ float round1(float x, float w){ float f = fract(x) - .5, e = abs(f), a = min(w, 
   return m;
 }
 
-export interface Kit { stone: MeshStandardMaterial; roof: MeshStandardMaterial; brass: MeshStandardMaterial; dark: MeshStandardMaterial; leaf: MeshStandardMaterial; lamp: MeshStandardMaterial; ice: MeshStandardMaterial; clay: MeshStandardMaterial; glass: MeshStandardMaterial }
+export interface Kit { stone: MeshStandardMaterial; roof: MeshStandardMaterial; brass: MeshStandardMaterial; dark: MeshStandardMaterial; leaf: MeshStandardMaterial; lamp: MeshStandardMaterial; ice: MeshStandardMaterial; clay: MeshStandardMaterial; glass: MeshStandardMaterial; coral: MeshStandardMaterial; teal: MeshStandardMaterial }
 
 /** Each glass building fades by itself, so each has its own. */
 export const glass = () => material('plain', { color: '#8fd0ff', roughness: 0.1, metalness: 0.1, emissive: new Color('#4aa8ff'), emissiveIntensity: 0.35, transparent: true });
+
+/** Cloud that has set for a moment. */
+export const cloud = () => material('plain', { color: '#ffffff', roughness: 0.95, emissive: new Color('#dfe6ff'), emissiveIntensity: 0.3, transparent: true });
+/** Folded paper. It shakes when the marble is on it. */
+export const paper = () => material('plain', { color: '#fff4d8', roughness: 0.95, emissive: new Color('#ffdf9a'), emissiveIntensity: 0.16, transparent: true });
+/** Light that is solid for a while. */
+export const beam = () => material('plain', { color: '#c9a4ff', roughness: 0.2, emissive: new Color('#8a4dff'), emissiveIntensity: 0.5, transparent: true });
+/** The two colours that the switches exchange. */
+export const crystal = (tint: 0 | 1) => material('plain', { color: tint ? '#ff7d63' : '#35c9b4', roughness: 0.14, metalness: 0.05, emissive: new Color(tint ? '#ff4a2e' : '#0fa893'), emissiveIntensity: 0.3, transparent: true });
 
 export function makeKit(): Kit {
   return {
@@ -84,5 +93,7 @@ export function makeKit(): Kit {
     ice: material('plain', { color: '#a9dcf2', roughness: 0.12, metalness: 0.1, emissive: new Color('#2f8fc4'), emissiveIntensity: 0.12 }),
     clay: material('stone', { color: '#d9906a' }),
     glass: glass(),
+    coral: material('plain', { color: '#ff7d63', roughness: 0.2, emissive: new Color('#ff4a2e'), emissiveIntensity: 0.45 }),
+    teal: material('plain', { color: '#35c9b4', roughness: 0.2, emissive: new Color('#0fa893'), emissiveIntensity: 0.45 }),
   };
 }

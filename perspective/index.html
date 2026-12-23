@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Perspective</title>
 <meta name="description" content="A 3D puzzle game. Turn the view until separate buildings meet, then roll across.">
+<meta name="theme-color" content="#0d1a45">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f55b5'/%3E%3Cpath d='M8 27V15a8 8 0 0 1 16 0v12z' fill='%23ffe3a3'/%3E%3C/svg%3E">
 </head>
 <body data-screen="title">
@@ -13,36 +14,87 @@
 <section id="title">
   <h1 aria-label="Perspective"><span aria-hidden="true">Perspective</span><span aria-hidden="true">Perspective</span></h1>
   <p>Some things meet only from where you stand.</p>
-  <div><button id="begin">Begin</button><button data-levels>Choose a level</button></div>
+  <div><button id="begin">Begin</button><button data-open="levels">Choose a level</button><button data-puzzle="daily">Daily puzzle</button><button data-open="menu">More</button></div>
 </section>
 
 <header id="name"></header>
 <div id="lights" role="img" hidden></div>
-<p id="hint" role="status"></p>
+<div id="clock" hidden></div>
+<div id="hint"><p role="status"></p><button id="show" hidden>Show me</button></div>
 <nav id="bar" aria-label="Game">
-  <button id="help">Hint</button><button id="restart">Start again</button><button data-levels>Levels</button><button id="sound" aria-pressed="true">Sound on</button>
+  <button id="help">Hint</button><button id="restart">Start again</button><button data-open="menu">Menu</button>
 </nav>
-
 <div id="stick" aria-hidden="true"><i></i></div>
 
-<section id="levels" role="dialog" aria-label="Levels" hidden>
-  <div class="head"><h2>Fifteen hours</h2><button id="close">Close</button></div>
-  <div id="windows"></div>
-  <dl>
-    <div><dt>Turn the view</dt><dd>Drag, or arrow keys</dd></div>
-    <div><dt>Roll the marble</dt><dd>W A S D, or the stick on a touch screen</dd></div>
-    <div><dt>Turn a bridge</dt><dd>Drag the bridge, or Q and E</dd></div>
-    <div><dt>Open the gate</dt><dd>Find every light</dd></div>
-    <div><dt>Zoom</dt><dd>Wheel, or pinch</dd></div>
-  </dl>
+<section id="result" role="dialog" aria-label="Level finished" hidden>
+  <p id="chapter" hidden></p>
+  <h2></h2>
+  <ol id="stars"></ol>
+  <p id="news" hidden></p>
+  <div class="row"><button id="next">Next level</button><button id="again">Play again</button><button data-open="levels">Levels</button></div>
 </section>
 
-<section id="finale" role="dialog" aria-label="The end" hidden>
-  <h2>The day is complete</h2>
+<section id="menu" class="sheet" role="dialog" aria-label="Menu" hidden>
+  <div class="narrow">
+    <h2>Menu</h2>
+    <button data-close>Continue</button><button data-open="levels">Levels</button><button data-puzzle="daily">Daily puzzle</button><button data-puzzle="any">Any puzzle</button><button data-open="marbles">Marbles</button><button data-open="awards">Awards</button><button data-open="settings">Settings</button><button data-open="controls">Controls</button><button id="photo">Take a picture</button><button id="full">Full screen</button>
+  </div>
+</section>
+
+<section id="levels" class="sheet" role="dialog" aria-label="Levels" hidden>
+  <div class="head"><h2>Levels</h2><span class="total"></span><button data-close>Close</button></div>
+  <h3>The day</h3><div class="windows"></div>
+  <h3>The night</h3><div class="windows"></div>
+  <h3>The dream</h3><div class="windows"></div>
+</section>
+
+<section id="marbles" class="sheet" role="dialog" aria-label="Marbles" hidden>
+  <div class="head"><h2>Marbles</h2><span class="total"></span><button data-close>Close</button></div>
+  <p>Each level has three stars: finish it, finish it without a fall, and finish it within the time.</p>
+  <div id="skins"></div>
+</section>
+
+<section id="awards" class="sheet" role="dialog" aria-label="Awards" hidden>
+  <div class="head"><h2>Awards</h2><button data-close>Close</button></div>
+  <div id="honors"></div>
+  <h3>Your marble so far</h3>
+  <dl id="numbers"></dl>
+</section>
+
+<section id="settings" class="sheet" role="dialog" aria-label="Settings" hidden>
+  <div class="head"><h2>Settings</h2><button data-close>Close</button></div>
+  <form></form>
+</section>
+
+<section id="controls" class="sheet" role="dialog" aria-label="Controls" hidden>
+  <div class="head"><h2>Controls</h2><button data-close>Close</button></div>
+  <table>
+    <thead><tr><td></td><th>Keyboard and mouse</th><th>Touch</th><th>Gamepad</th></tr></thead>
+    <tbody>
+      <tr><th>Roll the marble</th><td>W A S D</td><td>Stick</td><td>Left stick</td></tr>
+      <tr><th>Turn the view</th><td>Drag, or arrow keys</td><td>Drag</td><td>Right stick</td></tr>
+      <tr><th>Turn a bridge</th><td>Drag the bridge, or Q and E</td><td>Drag the bridge</td><td>Shoulder buttons</td></tr>
+      <tr><th>Zoom</th><td>Wheel</td><td>Pinch</td><td>Triggers</td></tr>
+      <tr><th>Hint</th><td>H</td><td>Hint button</td><td>Y</td></tr>
+      <tr><th>Start again</th><td>R</td><td>Start again button</td><td>Back</td></tr>
+      <tr><th>Menu</th><td>Esc</td><td>Menu button</td><td>Start</td></tr>
+      <tr><th>Take a picture</th><td>P</td><td>In the menu</td><td>In the menu</td></tr>
+      <tr><th>Sound</th><td>M</td><td>In the settings</td><td>In the settings</td></tr>
+    </tbody>
+  </table>
+  <h3>What you will meet</h3>
+  <dl id="parts"></dl>
+</section>
+
+<section id="finale" class="sheet" role="dialog" aria-label="The end" hidden>
+  <h2>You are awake</h2>
   <p>You crossed every gap, and not one of them was ever closed.</p>
-  <div><button id="again">Play from dawn</button></div>
+  <p class="total"></p>
+  <div class="row"><button id="dawn">Play from dawn</button><button data-open="levels">Levels</button></div>
 </section>
 
+<div id="camera" hidden><button id="snap">Save picture</button><button id="leave">Close</button></div>
+<div id="toasts"></div>
 <div id="veil"></div>
 <p id="fail" hidden>This game needs WebGL 2. Turn on hardware acceleration in your browser, or try a different browser.</p>
 <script type="module" src="/src/main.ts"></script>

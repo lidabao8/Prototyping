@@ -1,13 +1,15 @@
 {
   "name": "perspective",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "solve": "tsx scripts/solve.ts",
     "play": "tsx scripts/solve.ts --plan && tsx scripts/play.ts",
+    "guide": "tsx scripts/solve.ts --plan && tsx scripts/guide.ts",
+    "extra": "tsx scripts/extra.ts",
     "fuzz": "tsx scripts/fuzz.ts",
     "build": "tsc --noEmit && tsx scripts/solve.ts && vite build"
   },

@@ -5,7 +5,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Block, Deco, Stair } from '../logic/types';
 import { dirOf, LIP, STONE, type Body, type Surface, type World } from '../logic/world';
-import { glass, type Kit } from './materials';
+import { beam, cloud, crystal, glass, paper, type Kit } from './materials';
 
 type Slot = keyof Kit;
 /** Collects geometry by material, so that each moving body is only a few draw calls. */
@@ -167,10 +167,12 @@ function gate(p: Pile, at: Vector3, face: [number, number]) {
 /** Turns every material of a pile into one. */
 const all = (kit: Kit, m: Kit['stone']): Kit => Object.fromEntries(Object.keys(kit).map(k => [k, m])) as unknown as Kit;
 
-export interface BodyView { group: Group; shards: { mesh: Group; by: number }[]; tiles: { mesh: Group; surface: Surface; sink: number }[]; glass: { mesh: Group; material: Kit['glass']; clear: number } | null }
+export interface BodyView { group: Group; shards: { mesh: Group; by: number }[]; tiles: { mesh: Group; surface: Surface; sink: number }[]; glass: { mesh: Group; material: Kit['glass']; clear: number; marks: Group | null } | null;
+  /** Arrows on a running floor, and how it runs. */
+  belts: { arrows: Mesh[]; along: 'x' | 'z'; from: number; len: number; sign: number }[] }
 
 export function buildBody(w: World, body: Body, kit: Kit): BodyView {
-  const d = body.def, group = new Group(), shards: BodyView['shards'] = [], tiles: BodyView['tiles'] = [];
+  const d = body.def, group = new Group(), shards: BodyView['shards'] = [], tiles: BodyView['tiles'] = [], belts: BodyView['belts'] = [], soft = d.mirage || d.mist || d.tint !== undefined || d.once || d.blink;
   let clear: BodyView['glass'] = null;
   // Geometry is authored in level coordinates. The group moves it.
   if (d.shards) {
@@ -183,7 +185,7 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
       group.add(m);
     }
   } else {
-    const p = new Pile(), g = d.mirage ? new Pile() : p;
+    const p = new Pile(), g = soft ? new Pile() : p;
     const plans: Plan[] = [...(d.blocks ?? []), ...(d.deco ?? []).map(footing)];
     for (const f of w.surfaces) if (f.body === body && f.crumble !== undefined) {
       // Each tile falls by itself.
@@ -197,18 +199,46 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
     for (const l of w.lips) if (l.surface.body === body && l.surface.crumble === undefined) g.box('stone', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
     for (const s of d.stairs ?? []) ramp(p, s, plans);
     for (const t of d.deco ?? []) deco(p, t, plans);
+    for (const k of d.blocks ?? []) if (k.belt) {
+      const [dx, dz] = dirOf[k.belt], along = dx ? 'x' as const : 'z' as const, from = (dx ? k.x0 : k.z0) + 0.3, len = (dx ? k.x1 - k.x0 : k.z1 - k.z0) - 0.6, sign = dx + dz, n = Math.round(len / 0.75), arrows: Mesh[] = [];
+      const s = new Shape(); s.moveTo(-0.5, -0.22); s.lineTo(0, 0.12); s.lineTo(0.5, -0.22); s.lineTo(0.5, 0.0); s.lineTo(0, 0.34); s.lineTo(-0.5, 0); s.closePath();
+      const shape = new ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: false }).rotateX(Math.PI / 2).rotateY(Math.atan2(dx, dz));
+      for (let i = 0; i < n; i++) { const m = new Mesh(shape, kit.brass); m.position.set((k.x0 + k.x1) / 2, k.y + 0.016, (k.z0 + k.z1) / 2); m.receiveShadow = true; arrows.push(m); group.add(m); }
+      belts.push({ arrows, along, from, len, sign });
+    }
+    // Brass bands join a weight to what it moves.
+    if (d.pan || w.bodies.some(o => o.def.pan?.on === d.id)) for (const k of d.blocks ?? []) { p.course('brass', k, 0.03, k.y - 0.3, k.y - 0.2); p.course('brass', k, 0.03, k.y - 0.15, k.y - 0.12); }
     if (d.rotor) {
       const v = new Vector3(...d.rotor.pivot);
       const top = v.y - 0.72;
       p.add('roof', new CylinderGeometry(0.95, 0.95, 0.7, 40), v.x, top - 0.35, v.z);
       p.add('brass', new TorusGeometry(0.98, 0.07, 10, 48).rotateX(Math.PI / 2), v.x, top - 0.1, v.z);
       p.add('brass', new TorusGeometry(0.98, 0.07, 10, 48).rotateX(Math.PI / 2), v.x, top - 0.62, v.z);
-      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; p.add('brass', new SphereGeometry(0.1, 10, 8), v.x + Math.cos(a) * 1.02, top - 0.36, v.z + Math.sin(a) * 1.02); }
+      // Round studs are for the hand. Teeth mean that it turns by itself.
+      if (d.rotor.gear) p.add('coral', new TorusGeometry(1.0, 0.06, 10, 48).rotateX(Math.PI / 2), v.x, top - 0.36, v.z);
+      if (d.rotor.auto || d.rotor.gear) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; p.add('brass', new BoxGeometry(0.26, 0.34, 0.2), v.x + Math.cos(a) * 1.08, top - 0.36, v.z - Math.sin(a) * 1.08, a); }
+      if (!d.rotor.auto) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.13; p.add('brass', new SphereGeometry(0.1, 10, 8), v.x + Math.cos(a) * 1.02, top - (d.rotor.gear ? 0.62 : 0.36), v.z + Math.sin(a) * 1.02); }
       if (d.rotor.heavy) p.box('stone', v.x - 0.8, v.x + 0.8, top, v.y + 0.6, v.z - 0.8, v.z + 0.8);
     }
     if (w.goal.body === body) gate(p, w.goal.p, dirOf[w.def.goal.face]);
     group.add(p.build(kit));
-    if (d.mirage) { const m = glass(), mesh = g.build(all(kit, m)); group.add(mesh); clear = { mesh, material: m, clear: 0 }; }
+    if (soft) {
+      const m = d.mist ? cloud() : d.tint !== undefined ? crystal(d.tint) : d.once ? paper() : d.blink ? beam() : glass(), mesh = g.build(all(kit, m)); let marks: Group | null = null;
+      if (d.tint !== undefined) {
+        // The colours have marks too, for those who do not tell them apart: squares and rings.
+        const q = new Pile();
+        for (const k of d.blocks ?? []) { const long = k.x1 - k.x0 >= k.z1 - k.z0, n = Math.floor((long ? k.x1 - k.x0 : k.z1 - k.z0) / 1.6); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; mark(q, d.tint, long ? k.x0 + (k.x1 - k.x0) * t : (k.x0 + k.x1) / 2, k.y + 0.001, long ? (k.z0 + k.z1) / 2 : k.z0 + (k.z1 - k.z0) * t, 0.36); } }
+        marks = q.build(kit); group.add(marks);
+      }
+      if (d.mist) { const puff = new Pile(); for (const k of d.blocks ?? []) for (let x = k.x0 + 0.35; x < k.x1; x += 0.62) for (let z = k.z0 + 0.35; z < k.z1; z += 0.62) { const r = 0.42 + 0.16 * Math.sin(x * 7.1 + z * 3.7); puff.add('stone', new SphereGeometry(r, 14, 10), x, k.y - 0.42 - r * 0.35, z); } mesh.add(...puff.build(all(kit, m)).children); }
+      if (d.once) {
+        // Folds, as on a paper boat.
+        const q = new Pile();
+        for (const k of d.blocks ?? []) { const long = k.x1 - k.x0 >= k.z1 - k.z0, L = Math.hypot(k.x1 - k.x0, k.z1 - k.z0) - 0.9, a = Math.atan2(k.z1 - k.z0, k.x1 - k.x0); for (const s of [1, -1]) q.add('brass', new BoxGeometry(L, 0.008, 0.035), (k.x0 + k.x1) / 2, k.y + 0.004 + (s > 0 ? 0.001 : 0), (k.z0 + k.z1) / 2, s * a); q.add('brass', new BoxGeometry(long ? 0.035 : k.x1 - k.x0 - 0.3, 0.008, long ? k.z1 - k.z0 - 0.3 : 0.035), (k.x0 + k.x1) / 2, k.y + 0.003, (k.z0 + k.z1) / 2); }
+        marks = q.build(kit); group.add(marks);
+      }
+      group.add(mesh); clear = { mesh, material: m, clear: 0, marks };
+    }
   }
   if (d.rotor) {
     // The shaft does not need to turn, but it must rise and fall with the bridge.
@@ -218,7 +248,39 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
     for (let i = 0; i < 4; i++) p.add('stone', new CylinderGeometry(0.76, 0.76, 0.22, 32), v[0], v[1] - 1.6 - i * 3, v[2]);
     group.add(p.build(kit));
   }
-  return { group, shards, tiles, glass: clear };
+  return { group, shards, tiles, glass: clear, belts };
+}
+
+/** The sign of a colour: a square for one, a ring for the other. */
+function mark(p: Pile, tint: 0 | 1, x: number, y: number, z: number, r: number, slot: Slot = 'stone') {
+  if (tint) p.add(slot, new CylinderGeometry(r, r, 0.012, 4), x, y + 0.006, z); else p.add(slot, new TorusGeometry(r * 0.72, r * 0.2, 4, 28).rotateX(Math.PI / 2).scale(1, 0.12, 1), x, y + 0.006, z);
+}
+/** A round plate, one half in each colour. The half on the side of the arrow is there now. */
+export function buildSwitch(kit: Kit): { base: Group; plate: Group } {
+  const b = new Pile(), p = new Pile();
+  b.add('brass', new TorusGeometry(0.6, 0.05, 8, 48).rotateX(Math.PI / 2), 0, 0.02, 0);
+  b.add('dark', new CylinderGeometry(0.58, 0.58, 0.02, 40), 0, 0.012, 0);
+  for (const k of [0, 1] as const) { p.add(k ? 'coral' : 'teal', new CylinderGeometry(0.53, 0.53, 0.05, 30, 1, false, 0.03, Math.PI - 0.06), 0, 0.02, 0, k ? Math.PI : 0); mark(p, k, k ? -0.26 : 0.26, 0.046, 0, 0.13, 'stone'); }
+  const s = new Shape(); s.moveTo(-0.16, 0); s.lineTo(0.16, 0); s.lineTo(0, -0.2); s.closePath();
+  b.add('brass', new ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false }).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), -0.86, 0.01, 0);
+  return { base: b.build(kit), plate: p.build(kit) };
+}
+/** The mouth of a tunnel: a brass ring round the dark. */
+export function buildMouth(kit: Kit): Group {
+  const p = new Pile();
+  p.add('brass', new TorusGeometry(0.47, 0.07, 10, 48).rotateX(Math.PI / 2), 0, 0.03, 0);
+  p.add('roof', new TorusGeometry(0.6, 0.05, 8, 48).rotateX(Math.PI / 2), 0, 0.012, 0);
+  return p.build(kit);
+}
+/** A post with a sprung collar. */
+export function buildBumper(kit: Kit, r: number): { base: Group; cap: Group } {
+  const b = new Pile(), c = new Pile();
+  b.add('stone', new CylinderGeometry(r * 0.72, r * 0.84, 0.5, 28), 0, 0.25, 0);
+  b.add('brass', new TorusGeometry(r * 0.86, 0.035, 8, 32).rotateX(Math.PI / 2), 0, 0.03, 0);
+  c.add('coral', new TorusGeometry(r * 0.78, r * 0.24, 12, 36).rotateX(Math.PI / 2), 0, 0.3, 0);
+  c.add('roof', new SphereGeometry(r * 0.8, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1), 0, 0.48, 0);
+  c.add('brass', new SphereGeometry(0.07, 12, 8), 0, 0.48 + r * 0.6 + 0.03, 0);
+  return { base: b.build(kit), cap: c.build(kit) };
 }
 
 /** A slab of stone across a path. Its foot is at y 0. */

@@ -43,11 +43,13 @@ let seed = 11; const rnd = () => (seed = (seed * 48271) % 2147483647) / 21474836
   check(`${tried} overlaps at random angles can be crossed in both directions`, miss.length === 0, `${miss.length} of ${tried * 2} failed ${miss.slice(0, 6).join('; ')}`);
 }
 
+const only = process.argv.map(Number).filter(n => n > 0 && n < 99);
 let crossed = 0, falls = 0;
 for (const [n, def] of LEVELS.entries()) {
+  if (only.length && !only.includes(n + 1)) continue;
   let worst = 0, c = 0, f = 0;
   // Ways that the solver knows, with every disc, as pairs of buildings. Anything else would be a shortcut.
-  const strip = (s: string) => s.replace(/\d+$/, ''), ways = new Set((solve(def)?.edges ?? []).flatMap(e => { const [x, y] = e.split(/[-=]>/).map(strip); return e.includes('=>') ? [`${x}${y}`] : [`${x}${y}`, `${y}${x}`]; })), odd = new Set<string>();
+  const strip = (s: string) => s.replace(/\d+$/, ''), ways = new Set([...(solve(def)?.edges ?? []), ...(def.bodies.some(b => b.pan) ? solve(def, { hasty: true })?.edges ?? [] : [])].flatMap(e => { const [x, y] = e.split(/[-=]>/).map(strip); return e.includes('=>') ? [`${x}${y}`] : [`${x}${y}`, `${y}${x}`]; })), odd = new Set<string>();
   for (let run = 0; run < 16; run++) {
     const w = new World(def), a = new Vector3(), d = new Vector3();
     let heading = rnd() * 7;
@@ -61,7 +63,7 @@ for (const [n, def] of LEVELS.entries()) {
       }
       if (k % 300 === 0) for (const b of w.bodies) if (b.def.rotor) b.spin = (rnd() - 0.5) * 6;
       if (k % 17 === 0) heading += (rnd() - 0.5) * 0.9;
-      a.copy(w.ball.p); const body = w.ball.on.body, was = w.falls, speed = w.ball.v.length(), still = w.bodies.every(b => b.scatter === 0 || b.scatter === 1);
+      a.copy(w.ball.p); const body = w.ball.on.body, was = w.falls, speed = w.ball.v.length(), still = w.bodies.every(b => b.scatter === 0 || b.scatter === 1) && !w.ball.tube && w.bumpers.every(b => b.kick < 0.02);
       w.advance(dt, d.set(Math.sin(heading), 0, Math.cos(heading)));
       if (w.falls !== was) { f++; continue; }
       if (w.ball.on.body !== body) { c++; const k = body.def.id + w.ball.on.body.def.id; if (!ways.has(k)) odd.add(k); }
@@ -69,7 +71,7 @@ for (const [n, def] of LEVELS.entries()) {
       // The first moments after the test has thrown the view round do not count.
       if (k % 120 < 12) continue;
       const jump = w.view.screenDistance(a, w.ball.p) - Math.max(speed, w.ball.v.length()) * dt;
-      if (still && !w.bodies.some(b => b.def.drift || (b.lift > 0 && b.lift < 1))) { worst = Math.max(worst, jump); if (jump > 0.07) { bad++; console.log(`jump ${jump.toFixed(3)} in level ${n + 1} at step ${k}, on ${w.ball.on.body.def.id}, knock ${w.knock.toFixed(1)}, links ${w.links.length}, scatter ${w.ball.on.body.scatter}, air ${w.ball.air.toFixed(2)}`); break; } }
+      if (still && !w.ball.tube && w.bumpers.every(b => b.kick < 0.02) && !w.bodies.some(b => b.def.drift || b.def.pan || b.def.rotor?.auto || (b.lift > 0 && b.lift < 1))) { worst = Math.max(worst, jump); if (jump > 0.07) { bad++; console.log(`jump ${jump.toFixed(3)} in level ${n + 1} at step ${k}, on ${w.ball.on.body.def.id}, knock ${w.knock.toFixed(1)}, links ${w.links.length}, scatter ${w.ball.on.body.scatter}, air ${w.ball.air.toFixed(2)}`); break; } }
     }
   }
   crossed += c; falls += f;

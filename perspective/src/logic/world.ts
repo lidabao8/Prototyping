@@ -28,6 +28,12 @@ export class Body {
   angle: number;
   spin = 0;
   lift = 0;
+  /** 0 is at rest, 1 is fully moved by the weight of the marble. */
+  pan = 0;
+  /** Seconds that the weight has been there, up to the moment when it counts. */
+  load = 0;
+  /** Paper that the marble is on, or has left. */
+  used: 0 | 1 | 2 = 0;
   /** 1 = shards fully scattered, 0 = whole. */
   scatter: number;
   private cos = 1; private sin = 0;
@@ -48,6 +54,10 @@ export class Body {
     const d = this.def.drift;
     if (d) {
       const k = Math.sin((time / d.period + (d.phase ?? 0)) * Math.PI * 2), by = d.by ?? [0, d.amp ?? 0, 0];
+      this.offset.x += by[0] * k; this.offset.y += by[1] * k; this.offset.z += by[2] * k;
+    }
+    if (this.def.pan) {
+      const k = smooth(this.pan), by = this.def.pan.by;
       this.offset.x += by[0] * k; this.offset.y += by[1] * k; this.offset.z += by[2] * k;
     }
     if (this.def.lift) {
@@ -85,6 +95,8 @@ export interface Surface {
   /** How far a loose stone stands toward the camera. Zero for buildings. */
   by: number;
   slick?: boolean;
+  /** Which way this floor runs, in body space. */
+  belt?: [number, number];
   /** Seconds since the marble first touched a tile that crumbles. 0 is whole. */
   crumble?: number;
 }
@@ -104,6 +116,8 @@ export interface Port {
  * - otherwise: the platform of `p` is the nearer one, and beyond its edge the eye sees the floor `f`, at any angle.
  */
 export interface Link { p: Port; q: Port | null; f: Surface; real: boolean; /** The marble is on the far side. */ far: boolean; e: Vector3 }
+/** One end of a tunnel. */
+export interface Mouth { body: Body; p: Vector3; s: Surface }
 export interface Door { pad: string; body: Body; x0: number; x1: number; z0: number; z1: number; y: number; open: number }
 /** A place where the marble fits over an edge: `e` on the edge, `margin` is how much room there is. All in the world. */
 export interface Way { p: Port; f: Surface; e: Vector3; margin: number }
@@ -115,7 +129,7 @@ export interface Lip { surface: Surface; x0: number; x1: number; z0: number; z1:
 interface Box { body: Body; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 
 /** The marble. `p` is its centre, at its true place in the world. `on` is the stone that it rests on or last touched. */
-export interface Ball { p: Vector3; v: Vector3; on: Surface; up: Vector3; air: number; high: number; lost: number; loose: number; flying: boolean }
+export interface Ball { p: Vector3; v: Vector3; on: Surface; up: Vector3; air: number; high: number; lost: number; loose: number; flying: boolean; /** On the way through a tunnel: `t` runs from 0 to 1. */ tube: { from: Mouth; to: Mouth; t: number } | null }
 
 export interface PadState { id: string; body: Body; p: Vector3; down: boolean }
 /** `through`: this point lies across an edge. `at` is the crossing point in the world, `dir` the direction of travel. */
@@ -132,12 +146,19 @@ export class World {
   readonly lights: { body: Body; p: Vector3; got: boolean }[];
   readonly springs: { body: Body; p: Vector3; to: Vector3; rise: number; kick: number }[];
   readonly doors: Door[] = [];
+  readonly switches: { body: Body; p: Vector3; armed: boolean }[];
+  readonly tunnels: { ends: [Mouth, Mouth]; armed: boolean }[];
+  readonly bumpers: { body: Body; p: Vector3; r: number; kick: number }[];
+  /** Which colour is there now. */
+  tone: 0 | 1 = 0;
   readonly goal: { body: Body; p: Vector3 };
   links: Link[] = [];
   /** Surfaces that the marble could touch in the last step, and those of them that it is still inside. */
   /** Pairs of surfaces that share an edge in one building. */
   private readonly joined = new Set<number>();
   private readonly start = new Vector3(); private readonly before = new Vector3(); private readonly moved = new Vector3(); private readonly contact = new Vector3();
+  /** How far the marble was in front of each edge that it can roll over. */
+  private readonly fore = new Map<number, number>();
   private met = new Set<string>(); private readonly ghosts = new Set<string>();
   readonly ball: Ball;
   /** Speed of the hardest knock in the last step, for sound. */
@@ -145,6 +166,8 @@ export class World {
   falls = 0;
   readonly view = new View();
   time = 0;
+  /** After a fall, keep the lights and the discs that were already found. */
+  gentle = false;
 
   constructor(readonly def: LevelDef) {
     this.bodies = def.bodies.map((b, i) => new Body(b, i));
@@ -152,6 +175,10 @@ export class World {
     this.pads = (def.pads ?? []).map(p => ({ id: p.id, body: this.body(p.body), p: new Vector3(...p.at), down: false }));
     this.lights = (def.lights ?? []).map(l => ({ body: this.body(l.body), p: new Vector3(...l.at), got: false }));
     this.springs = (def.springs ?? []).map(l => ({ body: this.body(l.body), p: new Vector3(...l.at), to: new Vector3(...l.to), rise: l.rise ?? 1.6, kick: 0 }));
+    this.switches = (def.switches ?? []).map(l => ({ body: this.body(l.body), p: new Vector3(...l.at), armed: true }));
+    this.bumpers = (def.bumpers ?? []).map(l => ({ body: this.body(l.body), p: new Vector3(...l.at), r: l.r, kick: 0 }));
+    const mouth = (m: { body: string; at: [number, number, number] }): Mouth => { const body = this.body(m.body), p = new Vector3(...m.at), s = this.surfaceAt(body, p); if (!s) throw new Error(`${def.name}: a tunnel ends in the air`); return { body, p, s }; };
+    this.tunnels = (def.tunnels ?? []).map(t => ({ ends: [mouth(t.a), mouth(t.b)], armed: true }));
     for (const d of def.doors ?? []) {
       const door: Door = { pad: d.pad, body: this.body(d.body), x0: d.x0, x1: d.x1, z0: d.z0, z1: d.z1, y: d.y, open: 0 };
       const s = this.surfaceAt(door.body, new Vector3((d.x0 + d.x1) / 2, d.y, (d.z0 + d.z1) / 2));
@@ -164,7 +191,7 @@ export class World {
     if (!s) throw new Error(`${def.name}: start is not on a surface`);
     if (!this.surfaceAt(this.goal.body, this.goal.p)) throw new Error(`${def.name}: goal is not on a surface`);
     this.view.set(def.view.yaw * DEG, def.view.pitch * DEG);
-    this.ball = { p: new Vector3(), v: new Vector3(), on: s, up: new Vector3(0, 1, 0), air: 0, high: 0, lost: 0, loose: 0, flying: false };
+    this.ball = { p: new Vector3(), v: new Vector3(), on: s, up: new Vector3(0, 1, 0), air: 0, high: 0, lost: 0, loose: 0, flying: false, tube: null };
     this.respawn(0);
     this.refresh();
   }
@@ -186,7 +213,7 @@ export class World {
         }
         continue;
       }
-      this.surfaces.push({ id: this.surfaces.length, body, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, y0: b.y, sx: 0, sz: 0, by: 0, slick: b.slick });
+      this.surfaces.push({ id: this.surfaces.length, body, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, y0: b.y, sx: 0, sz: 0, by: 0, slick: b.slick, belt: b.belt && dirOf[b.belt] });
       const depth = b.style === 'tower' ? 30 : b.style === 'arcade' ? b.depth ?? 4 : b.style === 'float' ? 1.4 : 0.6;
       this.boxes.push({ body, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, y0: b.y - depth, y1: b.y });
       this.addBox(body, this.surfaces.at(-1)!, b.x0, b.x1, b.y - depth, b.y, b.z0, b.z1);
@@ -307,8 +334,8 @@ export class World {
     return best;
   }
 
-  /** The body that the marble rests on now. */
-  carries(b: Body): boolean { return this.ball.on.body === b && !this.ball.lost && this.ball.air < 0.4; }
+  /** The marble rests on this body, on the floor or on a kerb. */
+  carries(b: Body): boolean { return this.ball.on.body === b && !this.ball.lost && !this.ball.flying && this.ball.loose < 0.4; }
   /** Where a loose stone stands now, away from its place in the whole bridge. */
   stray(s: Surface, out: Vector3): Vector3 {
     return s.by ? s.body.dirToWorld(s.body.shardDir!, out).multiplyScalar(s.by * s.body.scatter) : out.set(0, 0, 0);
@@ -331,8 +358,21 @@ export class World {
     const m = b.def.mirage;
     return m ? m.half - Math.abs(Math.atan2(Math.sin(this.view.yaw - m.yaw * DEG), Math.cos(this.view.yaw - m.yaw * DEG))) / DEG : 180;
   }
+  /** Seconds until a part that comes and goes will go. Negative: seconds until it is back. */
+  pulse(b: Body): number {
+    const k = b.def.blink; if (!k) return 99;
+    const t = (((this.time / k.period + (k.phase ?? 0)) % 1) + 1) % 1 * k.period;
+    return t < k.on ? k.on - t : t - k.period;
+  }
   /** Is this stone there now? */
   present(f: Surface): boolean {
+    const { tint, mist } = f.body.def;
+    if (tint !== undefined && tint !== this.tone) return false;
+    if (mist && (this.view.pitch < mist.from * DEG || this.view.pitch > mist.to * DEG)) return false;
+    if (f.body.used === 2) return false;
+    // Far down in the cloud nobody can see it.
+    if (f.body.def.lift && f.body.lift < 0.9 && Math.abs(f.body.def.lift.by[1]) > 20) return false;
+    if (this.pulse(f.body) < 0) return false;
     if (this.glint(f.body) < 0) return false;
     return !f.crumble || f.crumble < CRUMBLE;
   }
@@ -390,7 +430,7 @@ export class World {
   /** Glass, tiles and loose stones hide nothing for the eye, but the marble on them still does not touch what lies under them. */
   private under(p: Vector3): boolean {
     const b = this.ball.on;
-    if (!b.by && b.crumble === undefined && !b.body.def.mirage) return false;
+    if (!b.by && b.crumble === undefined && !thin(b.body)) return false;
     for (const f of this.surfaces) if (f.body === b.body && this.present(f)) {
       const k = this.cast(p, f); if (!(k > 0.02)) continue;
       const l = f.body.toLocal(tmp1.copy(p).addScaledVector(this.view.c, k).sub(this.stray(f, tmp2)), tmp3);
@@ -455,7 +495,7 @@ export class World {
   /** Does stone stand between this point and the camera? */
   blocked(from: Vector3): boolean {
     for (const x of this.boxes) {
-      if (x.body.shardDir || x.body.def.mirage) continue;
+      if (thin(x.body)) continue;
       const o = x.body.toLocal(from, tmp3), d = x.body.dirToLocal(this.view.c, tmp4);
       let t0 = 0.02, t1 = 1e9;
       // One slab at a time, without making any objects: this runs very often.
@@ -492,8 +532,11 @@ export class World {
   respawn(height = 1.1) {
     const b = this.ball, body = this.body(this.def.start.body), at = new Vector3(...this.def.start.at);
     b.on = this.surfaceAt(body, at)!; body.toWorld(at, b.p); b.p.y += RADIUS + height;
-    b.v.set(0, 0, 0); b.air = b.lost = b.loose = 0; b.flying = false; b.high = b.p.y - height - RADIUS; this.links = [];
+    b.v.set(0, 0, 0); b.air = b.lost = b.loose = 0; b.flying = false; b.high = b.p.y - height - RADIUS; this.links = []; this.fore.clear();
     for (const s of this.surfaces) if (s.crumble) s.crumble = 0;
+    // Everything starts again. If the lights stayed, a fall would be the quick way back.
+    if (!this.gentle) { for (const l of this.lights) l.got = false; for (const p of this.pads) p.down = false; }
+    this.tone = 0; b.tube = null; for (const x of this.bodies) x.used = 0;
   }
 
   /** Everything solid close to the marble: what is truly there, and what seems to be there. */
@@ -568,6 +611,7 @@ export class World {
       const climb = Math.max(0, dir.y);
       if (climb > 0) dir.multiplyScalar(1 - (1 - CLIMB_SPEED / TOP_SPEED) * Math.min(1, climb * 2));
       const want = dir.multiplyScalar(TOP_SPEED).sub(tmp6.copy(b.v).addScaledVector(slope, -b.v.dot(slope)));
+      if (down && b.on.belt) want.add(b.on.body.dirToWorld(tmp6.set(b.on.belt[0], 0, b.on.belt[1]), tmp7).multiplyScalar(BELT));
       if (!down) want.y = 0;
       const most = (pushing ? (down ? PUSH : PUSH * 0.3) : down ? COAST : 0) * (b.on.slick && down ? 0.3 : 1) * (b.flying ? 0 : 1) * dt, l = want.length();
       if (l > 1e-9) b.v.addScaledVector(want, Math.min(1, most / l));
@@ -598,10 +642,18 @@ export class World {
         if (face.dot(tmp7) > 0.995) { b.air = 0; up.copy(tmp7); }
       }
     }
+    for (const s of this.bumpers) if (s.body === b.on.body && !b.lost) {
+      const c = s.body.toWorld(s.p, tmp7), dx = b.p.x - c.x, dz = b.p.z - c.z, d = Math.hypot(dx, dz), h = b.p.y - RADIUS - c.y;
+      if (d >= s.r + RADIUS || h > 0.5 || h < -0.3) continue;
+      const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, out = b.v.x * nx + b.v.z * nz;
+      b.p.x += nx * (s.r + RADIUS - d); b.p.z += nz * (s.r + RADIUS - d);
+      if (out < BUMP) { b.v.x += nx * (BUMP - out); b.v.z += nz * (BUMP - out); s.kick = 1; this.knock = Math.max(this.knock, 4); }
+    }
     // Stone may only ease the marble out, never throw it.
     const eased = b.p.distanceTo(start);
     if (eased > most0) b.p.lerpVectors(start, b.p, most0 / eased);
     if (b.lost) return;
+    for (const k of this.fore.keys()) if (!this.links.some(l => l.far && l.p.id * 4096 + l.f.id === k)) this.fore.delete(k);
     for (const l of this.links) if (!l.real) {
       // Past the edge, the marble goes to the true depth of the other stone. This moves it
       // only along the line of sight, so it cannot be seen, and its speed does not change.
@@ -613,13 +665,18 @@ export class World {
         if (past <= 0 || over >= 0 || over < -1 || side > q.hw + RADIUS || b.p.y - s.y < q.worldMid.y + RADIUS - 0.05) continue;
       } else {
         const mx = b.p.x - (l.far ? s.x : 0), mz = b.p.z - (l.far ? s.z : 0), past = (mx - l.p.worldMid.x) * l.p.worldOut.x + (mz - l.p.worldMid.z) * l.p.worldOut.z;
-        // An edge that passes over the marble because the view turns does not pick it up. The marble itself must roll over it.
-        if (l.far && (this.before.x - s.x - l.p.worldMid.x) * l.p.worldOut.x + (this.before.z - s.z - l.p.worldMid.z) * l.p.worldOut.z < 0) continue;
-        if (l.far ? past >= 0 || past < -1 || Math.abs((mx - l.p.worldMid.x) * l.p.worldOut.z - (mz - l.p.worldMid.z) * l.p.worldOut.x) > l.p.hw : past <= 0) continue;
+        if (l.far) {
+          // An edge that passes over the marble because the view turns does not pick it up. The marble itself must roll over it.
+          // The edge can also move between two steps, so the last place is kept as seen from the edge.
+          const k = l.p.id * 4096 + l.f.id, was = this.fore.get(k) ?? past - (b.p.x - this.before.x) * l.p.worldOut.x - (b.p.z - this.before.z) * l.p.worldOut.z;
+          const side = Math.abs((mx - l.p.worldMid.x) * l.p.worldOut.z - (mz - l.p.worldMid.z) * l.p.worldOut.x);
+          if (was < 0 || past >= 0 || past < -1 || side > l.p.hw || b.v.x * l.p.worldOut.x + b.v.z * l.p.worldOut.z > -0.2) { this.fore.set(k, past); continue; }
+          this.fore.set(k, was);
+        } else if (past <= 0) continue;
         const g = to.body.toLocal(tmp1.copy(b.p).sub(s).sub(this.stray(to, tmp2)), tmp6);
         if (!within(to, g.x, g.z) || g.y < heightAt(to, g.x, g.z) + RADIUS - 0.05) continue;
       }
-      b.p.sub(s); b.high -= s.y; b.on = to;
+      b.p.sub(s); b.high -= s.y; b.on = to; this.fore.clear();
       this.met.clear(); this.refresh(); near.length = 0; near.push(...this.around());
       return;
     }
@@ -685,33 +742,46 @@ export class World {
   /** Advance everything. Nothing here ever jumps: every value follows a continuous curve. */
   advance(dt: number, push: Vector3 = ZERO) {
     this.time += dt;
-    const ball = this.ball, held = ball.air < 0.1 && !ball.lost, home = ball.on;
+    const ball = this.ball, held = Math.min(ball.air, Math.abs(ball.loose)) < 0.1 && !ball.lost && !ball.flying, home = ball.on;
     const foot = home.body.toLocal(tmp1.copy(ball.p).sub(this.stray(home, tmp2)), new Vector3()), way = home.body.dirToLocal(ball.v, new Vector3());
     for (const b of this.bodies) {
       if (b.def.rotor) {
         if (b.def.rotor.heavy && this.carries(b)) b.spin *= Math.exp(-dt * 12);
-        b.angle += b.spin * dt;
+        if (b.def.rotor.gear) {
+          // The one that turns faster leads. Both are set once in each step, so that the two angles always add up to the same.
+          const o = this.body(b.def.rotor.gear); if (b.index < o.index) { if (Math.abs(b.spin) >= Math.abs(o.spin)) o.spin = -b.spin; else b.spin = -o.spin; }
+        }
+        b.angle += (b.spin + (b.def.rotor.auto ?? 0) * DEG) * dt;
         b.spin *= Math.exp(-dt * 5);
       }
-      if (b.def.lift && this.pads.some(p => p.id === b.def.lift!.pad && p.down)) b.lift = Math.min(1, b.lift + dt / 4.5);
+      if (b.def.lift) b.lift = clamp(b.lift + (this.pads.some(p => p.id === b.def.lift!.pad && p.down) ? dt / 4.5 : -dt / 1.5), 0, 1);
+      if (b.def.pan) {
+        // The weight must rest for a moment first, so that the marble has time to roll clear of the edge.
+        const down = ball.on.body.def.id === b.def.pan.on && !ball.lost && !ball.flying && !ball.tube;
+        b.load = clamp(b.load + (down ? dt : -dt), 0, PAN.wait); b.pan = clamp(b.pan + (b.load === 0 ? -dt : b.load === PAN.wait ? dt : 0) / PAN.move, 0, 1);
+      }
       if (b.shardDir) {
         // Loose stones are loose until the marble is on one of them and the view is right. Then
         // they draw together just enough for the error to stay out of sight.
         const a = this.shardAngle(b), on = this.carries(b);
-        if (on && a < SHARD_CONE) b.whole = true; else if (!on) b.whole = false;
-        if (b.whole) b.scatter = Math.max(Math.min(b.scatter, (HOLD / Math.max(HOLD, Math.sin(Math.min(Math.PI / 2, a)))) ** 2), b.scatter - dt * 1.4);
-        else if (!on) b.scatter = Math.min(1, b.scatter + dt * 0.6);
+        if (on && held && a < SHARD_CONE) b.whole = true; else if (!on) b.whole = false;
+        // The stones wait while the marble is in the air, so that none moves away from under it.
+        if (b.whole && held) b.scatter = Math.max(Math.min(b.scatter, (HOLD / Math.max(HOLD, Math.sin(Math.min(Math.PI / 2, a)))) ** 2), b.scatter - dt * 1.4);
+        else if (!b.whole && !on) b.scatter = Math.min(1, b.scatter + dt * 0.6);
       }
     }
-    for (const d of this.doors) if (this.pads.some(p => p.id === d.pad && p.down)) d.open = Math.min(1, d.open + dt / 1.2);
+    for (const d of this.doors) d.open = clamp(d.open + (this.pads.some(p => p.id === d.pad && p.down) ? dt : -dt) / 1.2, 0, 1);
     for (const s of this.surfaces) if (s.crumble !== undefined) {
       if (s.crumble > 0) { s.crumble += dt; if (s.crumble > CRUMBLE + 5 && this.ball.on !== s) s.crumble = 0; }
       else if (this.ball.on === s && this.ball.air < 0.05 && !this.ball.lost) s.crumble = 1e-3;
     }
+    for (const b of this.bodies) if (b.def.once) { if (b.used === 0 && ball.on.body === b && ball.air < 0.1 && !ball.lost) b.used = 1; else if (b.used === 1 && ball.on.body !== b) b.used = 2; }
     for (const s of this.springs) s.kick *= Math.exp(-dt * 5);
+    for (const s of this.bumpers) s.kick *= Math.exp(-dt * 6);
     this.pose();
+    if (ball.tube) { this.crawl(dt); return; }
     // Whatever moves under the marble takes it along.
-    if (held) { home.body.toWorld(foot, ball.p).add(this.stray(home, tmp2)); home.body.dirToWorld(way, ball.v); }
+    if (held) { const y = ball.p.y; home.body.toWorld(foot, ball.p).add(this.stray(home, tmp2)); home.body.dirToWorld(way, ball.v); ball.high += ball.p.y - y; }
     this.refresh();
     this.knock = 0;
     const n = Math.max(1, Math.ceil(dt * 240)), near = this.around();
@@ -719,9 +789,30 @@ export class World {
     if (!ball.lost && ((ball.p.y - RADIUS < ball.high - 4 && !(ball.flying && ball.v.y > 0)) || ball.loose > 1.6)) ball.lost = 1e-6;
     if (ball.lost) { ball.lost += dt; if (ball.lost > 1.1) { this.falls++; this.respawn(); } return; }
     if (ball.air < 0.1) for (const s of this.springs) if (s.body === ball.on.body && s.p.distanceTo(this.local()) < 0.45) this.launch(s);
-    for (const l of this.lights) if (!l.got && l.body === ball.on.body && l.p.distanceTo(this.local()) < 0.8) l.got = true;
+    if (ball.air < 0.1) {
+      const l = this.local(), at = (m: { body: Body; p: Vector3 }) => m.body === ball.on.body ? m.p.distanceTo(l) : 9;
+      for (const s of this.switches) { const d = at(s); if (d > 1) s.armed = true; else if (d < 0.6 && s.armed) { s.armed = false; this.tone = this.tone ? 0 : 1; } }
+      for (const t of this.tunnels) {
+        const d = t.ends.map(at);
+        if (Math.min(...d) > 0.85) t.armed = true;
+        else if (t.armed && Math.min(...d) < 0.42) { const i = d[0] < d[1] ? 0 : 1; t.armed = false; ball.tube = { from: t.ends[i], to: t.ends[1 - i], t: 0 }; ball.v.set(0, 0, 0); this.links = []; return; }
+      }
+    }
+    for (const [i, l] of this.lights.entries()) if (!l.got && (!this.def.ordered || this.lights.every((o, k) => k >= i || o.got)) && l.body === ball.on.body && l.p.distanceTo(this.local()) < 0.8) l.got = true;
     if (ball.air < 0.1) for (const p of this.pads)
       if (!p.down && p.body === ball.on.body && p.p.distanceTo(this.local()) < 0.75) p.down = true;
+  }
+
+  /** Down through one ring and up through the other. */
+  private crawl(dt: number) {
+    const b = this.ball, u = b.tube!, was = u.t; u.t = Math.min(1, u.t + dt / 0.9);
+    const m = u.t < 0.5 ? u.from : u.to, deep = 1 - Math.abs(u.t * 2 - 1);
+    // Drawn to the middle of the ring first, so that nothing jumps.
+    const at = m.body.toWorld(m.p, tmp1); at.y += RADIUS - deep * deep * 1.6;
+    if (u.t < 0.5) { const k = 1 - Math.exp(-dt * 14); b.p.x += (at.x - b.p.x) * k; b.p.z += (at.z - b.p.z) * k; b.p.y = at.y; } else b.p.copy(at);
+    if (was < 0.5 && u.t >= 0.5) b.on = u.to.s;
+    b.v.set(0, 0, 0); b.air = b.loose = 0; b.high = at.y - RADIUS; this.links = [];
+    if (u.t === 1) { b.tube = null; this.met.clear(); this.refresh(); }
   }
 
   /** A true arc, worked out from the weight of the marble. */
@@ -755,10 +846,17 @@ function sharedEdge(s: Surface, o: Surface, from: Vector3): { a: Vector3; b: Vec
   return { a: step(s, 1), b: step(o, 1) };
 }
 
+/** The eye sees through these. */
+const thin = (b: Body) => !!(b.shardDir || b.def.mirage || b.def.mist || b.def.tint !== undefined || b.def.once || b.def.blink);
 const drifting = (b: Body) => b.scatter > 0 && b.scatter < 1 && !b.whole;
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Height of a door. */
 export const DOOR = 1.1;
+/** Speed of a running floor, and of the marble when a post has thrown it back. */
+export const BELT = 1.9;
+const BUMP = 3.4;
+/** Seconds for a balance to move. */
+const PAN = { wait: 0.8, move: 3.2 };
 /** Seconds that a cracked tile holds. */
 export const CRUMBLE = 2.2;
 /** Thickness of a loose stone. */

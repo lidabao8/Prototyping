@@ -9,23 +9,26 @@ import { World, type Body, type Surface } from '../src/logic/world';
 import { DEG, PITCH_MAX, PITCH_MIN } from '../src/logic/view';
 
 /** One crossing or one jump, in a form that the bot can carry out. */
-export interface Step { from: number; to: number; at: [number, number, number]; yaw: number; pitch: number; turn: [number, number][]; spring?: number }
+export interface Step { from: number; to: number; at: [number, number, number]; yaw: number; pitch: number; turn: [number, number][]; spring?: number; tunnel?: number }
 /** Things to do between crossings: press a disc or fetch a light, by index. */
-export interface Task { pad?: number; light?: number }
+export interface Task { pad?: number; light?: number; flip?: number }
 export type Move = Step | Task;
 export interface Solution { moves: Move[]; path: string[]; crossings: number; reached: string[]; edges: string[] }
-interface State { surface: number; pads: string; lights: number; heavy: number | null; crossings: number; moves: Move[]; path: string[] }
+interface State { surface: number; pads: string; lights: number; heavy: number | null; tone: 0 | 1; gone: number; crossings: number; moves: Move[]; path: string[] }
 interface Hop { to: number; heavy: number | null; score: number; step: Step; text: string }
 
 /** Parts of the level that can be switched off, to prove that each of them is needed. */
-export interface Without { pads?: boolean; springs?: boolean; bodies?: string[]; views?: 'fixed' }
+export interface Without { pads?: boolean; springs?: boolean; bodies?: string[]; views?: 'fixed'; switches?: boolean; tunnels?: boolean;
+  /** A quick player: whatever a weight moves may be at either end, wherever the marble is. */
+  hasty?: boolean }
 
 /** What was already found out about a level. Leaving a part out only removes ways, so all searches share this. */
 const known = new WeakMap<LevelDef, Record<string, { w: World; shut: Map<string, number[]>; hops: Map<string, Hop[]> }>>();
 
 export function solve(def: LevelDef, without: Without = {}, coarse: boolean | 'fine' = false): Solution | null {
   const all0 = known.get(def) ?? {}; known.set(def, all0);
-  const { w, shut, hops } = all0[`${coarse}`] ??= { w: new World(def), shut: new Map(), hops: new Map() };
+  // Its own copy of the level: the search changes the clocks of parts that come and go.
+  const { w, shut, hops } = all0[`${coarse}${without.hasty ? ' hasty' : ''}`] ??= { w: new World(def.bodies.some(b => b.blink) ? structuredClone(def) : def), shut: new Map(), hops: new Map() };
   const rotors = w.bodies.filter(b => b.def.rotor);
   const turn = coarse === 'fine' ? 10 : coarse ? 30 : 15, dy = coarse === 'fine' ? 2 : coarse ? 10 : 5, dp = coarse === 'fine' ? 2 : coarse ? 6 : 4;
   const gone = (b: Body) => !!without.bodies?.includes(b.def.id);
@@ -48,23 +51,31 @@ export function solve(def: LevelDef, without: Without = {}, coarse: boolean | 'f
     shut.set(pads, id); return id;
   };
   /** All ways out of one island. */
-  const from = (home: number, pads: string, heavy: number | null): Hop[] => {
-    const id = islands(pads), key = `${home}|${pads}|${heavy}`, old = hops.get(key);
+  const from = (home: number, pads: string, heavy: number | null, tone: 0 | 1, gone = 0): Hop[] => {
+    const id = islands(pads), key = `${home}|${pads}|${heavy}|${tone}|${gone}`, old = hops.get(key);
     if (old) return old;
     const mine = w.surfaces.filter(s => id[s.id] === home), body = mine[0].body, best = new Map<string, Hop>();
     for (const b of w.bodies) { b.lift = b.def.lift && pads.includes(b.def.lift.pad) ? 1 : 0; if (b.shardDir) b.scatter = b === body ? 0 : 1; }
     for (const s of w.surfaces) if (s.crumble !== undefined) s.crumble = 0;
-    w.ball.on = mine[0]; w.ball.air = 0;
+    w.ball.on = mine[0]; w.ball.air = 0; w.tone = tone;
+    for (const b of w.bodies) b.used = gone & (1 << b.index) ? 2 : 0;
+    const scales = w.bodies.filter(b => b.def.pan);
     for (const other of w.bodies) {
       const rest = w.surfaces.filter(s => s.body === other && id[s.id] !== home);
       if (!rest.length) continue;
       const spin = rotors.filter(r => r === body || r === other), moving = [body, other].filter(b => b.def.drift), clock = moving.length ? Math.max(...moving.map(b => b.def.drift!.period)) * (moving.length > 1 ? 2 : 1) : 0;
       const mp = w.ports.filter(p => mine.includes(p.surface)), rp = w.ports.filter(p => rest.includes(p.surface));
-      for (let c = 0; c < (clock ? (moving.length > 1 ? 16 : 8) : 1); c++) for (const angles of product(spin.length, Math.round(360 / turn))) {
+      for (const pans of without.hasty ? product(scales.filter(b => b === body || b === other).length, 2) : [[]]) for (let c = 0; c < (clock ? (moving.length > 1 ? 16 : 8) : 1); c++) for (const angles of product(spin.length, Math.round(360 / turn))) {
         w.time = clock * c / (moving.length > 1 ? 16 : 8);
+        // Whatever comes and goes is there, if one waits for it.
+        for (const b of w.bodies) if (b.def.blink) b.def.blink.phase = (((0.1 - w.time / b.def.blink.period) % 1) + 1) % 1;
+        for (const b of scales) b.pan = b.def.pan!.on === body.def.id ? 1 : 0;
+        if (without.hasty) scales.filter(b => b === body || b === other).forEach((b, i) => { b.pan = pans[i]; });
         let ok = true;
         for (const r of rotors) r.angle = r.def.rotor!.angle * DEG;
         spin.forEach((r, i) => { const a = angles[i] * turn; if (r === body && r.def.rotor!.heavy && a !== heavy) ok = false; r.angle = a * DEG; });
+        // Two bridges on one gear: the angle of the second follows from the first.
+        if (spin.length === 2 && spin[0].def.rotor!.gear === spin[1].def.id) { if (angles[1]) continue; spin[1].angle = (spin[0].def.rotor!.angle + spin[1].def.rotor!.angle) * DEG - spin[0].angle; }
         if (!ok) continue;
         w.pose();
         const weight = other.def.rotor?.heavy ? Math.round(other.angle / DEG) : null;
@@ -108,11 +119,15 @@ export function solve(def: LevelDef, without: Without = {}, coarse: boolean | 'f
       const land = w.surfaces.find(f => { const l = f.body.toLocal(s.to, new Vector3()); return !f.by && l.x > f.x0 && l.x < f.x1 && l.z > f.z0 && l.z < f.z1 && Math.abs(l.y - f.y0) < 0.1; });
       if (land) best.set(`s${i}`, { to: land.id, heavy: null, score: 0, step: { from: w.surfaceAt(s.body, s.p)!.id, to: land.id, at: [s.p.x, s.p.y, s.p.z], yaw: 0, pitch: 0, turn: [], spring: i }, text: `${name(w.surfaceAt(s.body, s.p)!)}=>${name(land)} spring` });
     }
+    for (const [i, t] of w.tunnels.entries()) for (const k of [0, 1]) if (t.ends[k].body === body && id[t.ends[k].s.id] === home) {
+      const { s, p } = t.ends[k], o = t.ends[1 - k].s;
+      best.set(`t${i}${k}`, { to: o.id, heavy: null, score: 0, step: { from: s.id, to: o.id, at: [p.x, p.y, p.z], yaw: 0, pitch: 0, turn: [], tunnel: i }, text: `${name(s)}=>${name(o)} tunnel` });
+    }
     const r = [...best.values()]; hops.set(key, r); return r;
   };
   const name = (s: Surface) => { const same = w.surfaces.filter(o => o.body === s.body); return s.body.def.id + (same.length > 1 && !s.by && s.crumble === undefined ? same.indexOf(s) : ''); };
   const start = w.surfaceAt(w.bodies.find(b => b.def.id === def.start.body)!, new Vector3(...def.start.at))!.id, end = w.surfaceAt(w.goal.body, w.goal.p)!.id, all = (1 << w.lights.length) - 1;
-  const queue: State[] = [{ surface: start, pads: '', lights: 0, heavy: null, crossings: 0, moves: [], path: [] }], seen = new Set<string>(), reached = new Set<string>(), edges = new Set<string>();
+  const queue: State[] = [{ surface: start, pads: '', lights: 0, heavy: null, tone: 0, gone: 0, crossings: 0, moves: [], path: [] }], seen = new Set<string>(), reached = new Set<string>(), edges = new Set<string>();
   while (queue.length) {
     let s = queue.shift()!;
     // Whatever can be picked up on this island is picked up.
@@ -121,16 +136,17 @@ export function solve(def: LevelDef, without: Without = {}, coarse: boolean | 'f
       const id = islands(s.pads), here = id[s.surface];
       w.pads.forEach((p, i) => { if (!without.pads && !s.pads.includes(p.id) && id[w.surfaceAt(p.body, p.p)!.id] === here) { s = { ...s, pads: [...s.pads, p.id].sort().join(''), moves: [...s.moves, { pad: i }], path: [...s.path, `[disc ${p.id}]`] }; again = true; } });
       if (again) continue;
-      w.lights.forEach((l, i) => { if (!(s.lights & (1 << i)) && id[w.surfaceAt(l.body, l.p)!.id] === here) { s = { ...s, lights: s.lights | (1 << i), moves: [...s.moves, { light: i }], path: [...s.path, `(light ${i + 1})`] }; } });
+      w.lights.forEach((l, i) => { if (!(s.lights & (1 << i)) && (!def.ordered || (s.lights & ((1 << i) - 1)) === (1 << i) - 1) && id[w.surfaceAt(l.body, l.p)!.id] === here) { s = { ...s, lights: s.lights | (1 << i), moves: [...s.moves, { light: i }], path: [...s.path, `(light ${i + 1})`] }; } });
     }
-    const id = islands(s.pads), key = `${id[s.surface]}|${s.pads}|${s.lights}|${s.heavy}`;
+    const id = islands(s.pads), key = `${id[s.surface]}|${s.pads}|${s.lights}|${s.heavy}|${s.tone}|${s.gone}`;
     if (seen.has(key)) continue;
     seen.add(key); reached.add(name(w.surfaces[s.surface]));
     if (s.lights === all && id[s.surface] === id[end]) return { moves: s.moves, path: s.path, crossings: s.crossings, reached: [...reached], edges: [...edges] };
-    for (const h of from(id[s.surface], s.pads, s.heavy)) {
-      if (gone(w.surfaces[h.to].body) || (without.springs && h.step.spring !== undefined)) continue;
+    if (!without.switches) { const i = w.switches.findIndex(l => id[w.surfaceAt(l.body, l.p)!.id] === id[s.surface]); if (i >= 0) queue.unshift({ ...s, tone: s.tone ? 0 : 1, moves: [...s.moves, { flip: i }], path: [...s.path, '(colour)'] }); }
+    for (const h of from(id[s.surface], s.pads, s.heavy, s.tone, s.gone)) {
+      if (gone(w.surfaces[h.to].body) || (without.springs && h.step.spring !== undefined) || (without.tunnels && h.step.tunnel !== undefined)) continue;
       edges.add(h.text.split(' ')[0].replace(/@.*/, ''));
-      queue.push({ surface: h.to, pads: s.pads, lights: s.lights, heavy: h.heavy, crossings: s.crossings + 1, moves: [...s.moves, h.step], path: [...s.path, h.text] });
+      queue.push({ surface: h.to, pads: s.pads, lights: s.lights, tone: s.tone, gone: s.gone | (w.surfaces[s.surface].body.def.once ? 1 << w.surfaces[s.surface].body.index : 0), heavy: h.heavy, crossings: s.crossings + 1, moves: [...s.moves, h.step], path: [...s.path, h.text] });
     }
   }
   last = { reached: [...reached], edges: [...edges] };

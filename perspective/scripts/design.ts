@@ -8,9 +8,9 @@ import type { BodyDef, LevelDef, Side } from '../src/logic/types';
 import { play } from './bot';
 import { solve, type Without } from './solver';
 
-type Kind = 'tower' | 'long' | 'small' | 'ice' | 'crumble' | 'rotor' | 'stones' | 'wheel' | 'ferry' | 'tide' | 'glass' | 'glassrotor' | 'ramp' | 'heavy' | 'gated' | 'sunk';
-interface Part { id: string; kind: Kind; light?: boolean; disc?: string; opens?: string; spring?: string }
-interface Plan { target: number; parts: Part[]; goal: string }
+type Kind = 'tower' | 'long' | 'small' | 'ice' | 'crumble' | 'rotor' | 'stones' | 'wheel' | 'ferry' | 'tide' | 'glass' | 'glassrotor' | 'ramp' | 'heavy' | 'gated' | 'sunk' | 'mist' | 'red' | 'blue' | 'sinker' | 'riser' | 'belt' | 'field' | 'mill' | 'paper' | 'blink' | 'gear';
+interface Part { id: string; kind: Kind; light?: boolean; disc?: string; opens?: string; spring?: string; /** Has a switch for the colours. */ flip?: boolean; /** Two parts with the same name here are joined. */ tunnel?: string }
+interface Plan { target: number; parts: Part[]; goal: string; ordered?: boolean }
 const P = (id: string, kind: Kind, more: Partial<Part> = {}): Part => ({ id, kind, ...more });
 /** `a` is always the start. */
 export const PLANS: Record<number, Plan> = {
@@ -28,20 +28,66 @@ export const PLANS: Record<number, Plan> = {
   13: { target: 9, goal: 'd', parts: [P('a', 'tower'), P('w', 'rotor'), P('b', 'small', { spring: 'c' }), P('c', 'long', { light: true }), P('g', 'stones'), P('e', 'tower', { disc: 'p' }), P('d', 'sunk', { opens: 'p' })] },
   14: { target: 10, goal: 'd', parts: [P('a', 'tower'), P('m', 'glass'), P('g', 'stones'), P('b', 'small', { light: true }), P('t', 'tide'), P('c', 'tower', { spring: 'i' }), P('i', 'ice', { light: true }), P('d', 'tower')] },
   15: { target: 12, goal: 'd', parts: [P('a', 'tower'), P('r', 'rotor'), P('b', 'small', { light: true }), P('k', 'crumble'), P('c', 'tower', { disc: 'p' }), P('m', 'glass'), P('e', 'sunk', { opens: 'p', spring: 'h' }), P('h', 'long', { light: true }), P('f', 'ferry'), P('d', 'tower')] },
+  16: { target: 7, goal: 'd', parts: [P('a', 'tower'), P('k', 'belt'), P('f', 'field', { light: true }), P('b', 'small', { light: true }), P('d', 'tower')] },
+  17: { target: 7, goal: 'd', parts: [P('a', 'tower'), P('b', 'tower', { tunnel: 't' }), P('c', 'long', { light: true, tunnel: 't' }), P('f', 'field'), P('e', 'small', { light: true }), P('d', 'tower')] },
+  18: { target: 8, goal: 'd', parts: [P('a', 'tower'), P('m', 'mist'), P('b', 'small', { light: true }), P('n', 'mist'), P('c', 'tower', { light: true }), P('k', 'belt'), P('d', 'tower')] },
+  19: { target: 8, goal: 'd', parts: [P('a', 'tower'), P('w', 'mill'), P('b', 'small', { light: true }), P('k', 'belt'), P('c', 'tower', { light: true }), P('d', 'tower')] },
+  20: { target: 8, goal: 'd', parts: [P('a', 'tower'), P('s', 'tower', { flip: true }), P('r', 'red'), P('b', 'small', { light: true }), P('u', 'blue'), P('c', 'tower', { light: true }), P('d', 'tower')] },
+  21: { target: 8, goal: 'd', parts: [P('a', 'tower'), P('e', 'sinker'), P('b', 'small', { light: true }), P('m', 'glass'), P('c', 'tower', { light: true }), P('h', 'long', { light: true }), P('d', 'tower')] },
+  22: { target: 6, goal: 'd', parts: [P('a', 'tower'), P('c', 'small', { light: true }), P('r', 'riser', { opens: 'c' }), P('b', 'tower', { light: true }), P('f', 'field'), P('d', 'tower')] },
+  23: { target: 9, goal: 'd', parts: [P('a', 'tower'), P('m', 'mist'), P('i', 'ice', { light: true }), P('b', 'tower', { tunnel: 't' }), P('c', 'long', { tunnel: 't', light: true }), P('g', 'stones'), P('d', 'tower')] },
+  24: { target: 9, goal: 'd', parts: [P('a', 'tower'), P('w', 'mill'), P('s', 'tower', { flip: true }), P('r', 'red'), P('b', 'small', { light: true }), P('c', 'tower', { disc: 'p' }), P('d', 'gated', { opens: 'p' })] },
+  25: { target: 7, goal: 'd', parts: [P('a', 'tower'), P('m', 'glass'), P('c', 'small', { light: true }), P('r', 'riser', { opens: 'c' }), P('k', 'belt'), P('b', 'tower', { light: true }), P('d', 'tower')] },
+  26: { target: 8, goal: 'd', parts: [P('a', 'tower'), P('e', 'sinker'), P('b', 'tower', { tunnel: 't' }), P('c', 'long', { tunnel: 't', light: true }), P('k', 'crumble'), P('h', 'small', { light: true }), P('d', 'tower')] },
+  27: { target: 10, goal: 'd', parts: [P('a', 'tower'), P('s', 'tower', { flip: true }), P('r', 'red'), P('m', 'mist'), P('b', 'small', { light: true }), P('u', 'blue'), P('c', 'tower', { disc: 'p' }), P('d', 'sunk', { opens: 'p' })] },
+  28: { target: 9, goal: 'd', parts: [P('a', 'tower'), P('w', 'mill'), P('g', 'stones'), P('b', 'tower', { tunnel: 't' }), P('c', 'long', { tunnel: 't', light: true }), P('e', 'tower', { spring: 'f' }), P('f', 'field', { light: true }), P('d', 'tower')] },
+  29: { target: 11, goal: 'd', parts: [P('a', 'tower'), P('s', 'tower', { flip: true }), P('u', 'blue'), P('f', 'ferry'), P('c', 'small', { light: true }), P('r', 'red'), P('b', 'small', { light: true }), P('m', 'mist'), P('d', 'tower')] },
+  30: { target: 13, goal: 'd', parts: [P('a', 'tower'), P('w', 'mill'), P('b', 'small', { light: true }), P('s', 'tower', { flip: true }), P('r', 'red'), P('c', 'tower', { disc: 'p' }), P('e', 'sunk', { opens: 'p', tunnel: 't' }), P('h', 'long', { tunnel: 't', light: true }), P('m', 'mist'), P('d', 'tower')] },
+  31: { target: 8, goal: 'd', ordered: true, parts: [P('a', 'tower'), P('b', 'small', { light: true }), P('c', 'long', { light: true }), P('r', 'rotor'), P('e', 'small', { light: true }), P('d', 'tower')] },
+  32: { target: 8, goal: 'd', parts: [P('a', 'tower'), P('p', 'paper'), P('b', 'small', { light: true }), P('q', 'paper'), P('c', 'tower', { light: true }), P('k', 'belt'), P('d', 'tower')] },
+  33: { target: 8, goal: 'd', parts: [P('a', 'tower'), P('x', 'blink'), P('b', 'small', { light: true }), P('y', 'blink'), P('c', 'tower', { light: true }), P('d', 'tower')] },
+  34: { target: 9, goal: 'd', parts: [P('a', 'tower'), P('v', 'gear'), P('w', 'gear'), P('b', 'small', { light: true }), P('c', 'tower', { light: true }), P('d', 'tower')] },
+  35: { target: 9, goal: 'd', ordered: true, parts: [P('a', 'tower'), P('b', 'tower', { tunnel: 't', light: true }), P('c', 'long', { tunnel: 't', light: true }), P('m', 'mist'), P('e', 'small', { light: true }), P('d', 'tower')] },
+  36: { target: 9, goal: 'd', parts: [P('a', 'tower'), P('p', 'paper'), P('s', 'tower', { flip: true }), P('r', 'red'), P('b', 'small', { light: true }), P('f', 'field', { light: true }), P('d', 'tower')] },
+  37: { target: 9, goal: 'd', parts: [P('a', 'tower'), P('x', 'blink'), P('w', 'mill'), P('b', 'small', { light: true }), P('c', 'tower', { tunnel: 't' }), P('h', 'long', { tunnel: 't', light: true }), P('d', 'tower')] },
+  38: { target: 9, goal: 'd', parts: [P('a', 'tower'), P('v', 'gear'), P('w', 'gear'), P('c', 'small', { light: true }), P('b', 'tower', { disc: 'p' }), P('d', 'sunk', { opens: 'p' })] },
+  39: { target: 7, goal: 'd', ordered: true, parts: [P('a', 'tower'), P('c', 'small', { light: true }), P('r', 'riser', { opens: 'c' }), P('m', 'glass'), P('b', 'tower', { light: true }), P('i', 'ice', { light: true }), P('d', 'tower')] },
+  40: { target: 10, goal: 'd', parts: [P('a', 'tower'), P('s', 'tower', { flip: true }), P('r', 'red'), P('x', 'blink'), P('u', 'blue'), P('b', 'small', { light: true }), P('c', 'tower', { light: true }), P('d', 'tower')] },
+  41: { target: 10, goal: 'd', parts: [P('a', 'tower'), P('p', 'paper'), P('b', 'tower', { tunnel: 't' }), P('c', 'long', { tunnel: 't', light: true }), P('k', 'crumble'), P('g', 'stones'), P('e', 'small', { light: true }), P('d', 'tower')] },
+  42: { target: 11, goal: 'd', ordered: true, parts: [P('a', 'tower'), P('w', 'mill'), P('m', 'mist'), P('b', 'small', { light: true }), P('k', 'belt'), P('c', 'tower', { light: true }), P('e', 'small', { light: true }), P('d', 'tower')] },
+  43: { target: 10, goal: 'd', parts: [P('a', 'tower'), P('v', 'gear'), P('w', 'gear'), P('x', 'blink'), P('b', 'small', { light: true }), P('i', 'ice', { light: true }), P('d', 'tower')] },
+  44: { target: 12, goal: 'd', ordered: true, parts: [P('a', 'tower'), P('s', 'tower', { flip: true }), P('u', 'blue'), P('p', 'paper'), P('b', 'small', { light: true }), P('r', 'red'), P('c', 'tower', { light: true, tunnel: 't' }), P('e', 'long', { tunnel: 't', light: true }), P('d', 'tower')] },
+  45: { target: 13, goal: 'd', ordered: true, parts: [P('a', 'tower'), P('w', 'mill'), P('b', 'small', { light: true }), P('x', 'blink'), P('c', 'tower', { disc: 'p' }), P('m', 'mist'), P('e', 'sunk', { opens: 'p', spring: 'h' }), P('h', 'long', { light: true }), P('p', 'paper'), P('i', 'small', { light: true }), P('d', 'tower')] },
 };
+/** Number 100 and up: parts by chance, for the daily puzzles. */
+export function chance(n: number): Plan {
+  let s = n * 7919 + 13; const r = () => (s = (s * 48271) % 2147483647) / 2147483647; for (let i = 0; i < 5; i++) r();
+  const some = <T>(l: T[]) => l.splice(Math.floor(r() * l.length), 1)[0];
+  const ways: (Kind | 'colors')[] = ['rotor', 'stones', 'crumble', 'ferry', 'glass', 'glassrotor', 'belt', 'field', 'mist', 'mill', 'paper', 'blink', 'ice', 'tide', 'colors'], ends = ['spring', 'tunnel', 'disc', 'sunk', 'none', 'none'], parts: Part[] = [P('a', 'tower')];
+  const lights = 2 + (r() < 0.35 ? 1 : 0), names = [...'bcefgh']; let goal: Kind = 'tower';
+  for (let i = 0; i < lights; i++) parts.push(P(names.shift()!, r() < 0.6 ? 'small' : 'tower', { light: true }));
+  for (let i = 0, k = 2 + Math.floor(r() * 2); i < k; i++) { const w = some(ways); if (w === 'colors') parts.push(P('s', 'tower', { flip: true }), P('r', 'red')); else if (w === 'riser') parts.push(P(names.shift()!, 'riser', { opens: 'b' })); else parts.push(P('mnop'[i], w)); }
+  const e = some(ends);
+  if (e === 'spring') parts.push(P('j', 'tower', { spring: 'k' }), P('k', 'long', { light: true })); if (e === 'tunnel') parts.push(P('j', 'tower', { tunnel: 't' }), P('k', 'long', { tunnel: 't', light: true }));
+  if (e === 'disc') { parts.push(P('j', 'small', { disc: 'p' })); goal = 'gated'; } if (e === 'sunk') { parts.push(P('j', 'small', { disc: 'p' })); goal = 'sunk'; }
+  parts.push(P('d', goal, goal === 'tower' ? {} : { opens: 'p' }));
+  return { target: 7 + Math.floor(r() * 3), goal: 'd', parts, ...(r() < 0.25 ? { ordered: true } : {}) };
+}
+/** How far a weight moves a platform. */
+const FAR = 4;
 
 interface Spot { x: number; z: number; y: number; w: number; d: number; a: number; b: number; end: number }
 let seed = 1;
 const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, pick = <T>(l: T[]) => l[Math.floor(rnd() * l.length)], int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
 
-const SIZE: Record<Kind, [number, number]> = { tower: [2, 5], long: [2, 7], small: [2, 4], ice: [3, 6], crumble: [2, 5], rotor: [2, 6], stones: [2, 5], wheel: [2, 6], ferry: [3, 4], tide: [2, 4], glass: [2, 5], glassrotor: [2, 6], ramp: [2, 9], heavy: [2, 8], gated: [2, 9], sunk: [2, 5] };
+const SIZE: Record<Kind, [number, number]> = { tower: [2, 5], long: [2, 7], small: [2, 4], ice: [3, 6], crumble: [2, 5], rotor: [2, 6], stones: [2, 5], wheel: [2, 6], ferry: [3, 4], tide: [2, 4], glass: [2, 5], glassrotor: [2, 6], ramp: [2, 9], heavy: [2, 8], gated: [2, 9], sunk: [2, 5], mist: [2, 5], red: [2, 5], blue: [2, 5], sinker: [3, 4], riser: [3, 4], belt: [2, 6], field: [4, 6], mill: [2, 6], paper: [2, 5], blink: [3, 5], gear: [2, 6] };
 function spot(p: Part, R: number, tall: number): Spot {
-  const [n, l] = SIZE[p.kind], flip = p.kind === 'rotor' || p.kind === 'wheel' || p.kind === 'glassrotor' || p.kind === 'heavy' ? true : rnd() < 0.5;
+  const [n, l] = SIZE[p.kind], flip = p.kind === 'rotor' || p.kind === 'wheel' || p.kind === 'glassrotor' || p.kind === 'heavy' || p.kind === 'mill' || p.kind === 'gear' ? true : rnd() < 0.5;
   return { x: int(-R, R), z: int(-R, R), y: int(0, tall), w: flip ? l : n, d: flip ? n : l, a: int(-36, 35) * 5, b: int(18, 48), end: rnd() < 0.5 ? 0 : 1 };
 }
 
 function build(n: number, plan: Plan, at: Record<string, Spot>): LevelDef | null {
-  const bodies: BodyDef[] = [], lights: NonNullable<LevelDef['lights']> = [], pads: NonNullable<LevelDef['pads']> = [], springs: NonNullable<LevelDef['springs']> = [], doors: NonNullable<LevelDef['doors']> = [];
+  const bodies: BodyDef[] = [], lights: NonNullable<LevelDef['lights']> = [], pads: NonNullable<LevelDef['pads']> = [], springs: NonNullable<LevelDef['springs']> = [], doors: NonNullable<LevelDef['doors']> = [], switches: NonNullable<LevelDef['switches']> = [], bumpers: NonNullable<LevelDef['bumpers']> = [], mouths: Record<string, { body: string; at: [number, number, number] }[]> = {};
   let start!: LevelDef['start'], goal!: LevelDef['goal'];
   const room: { x0: number; x1: number; z0: number; z1: number; y: number }[] = [];
   const middle = (s: Spot) => [s.x + s.w / 2, s.z + s.d / 2];
@@ -61,6 +107,19 @@ function build(n: number, plan: Plan, at: Record<string, Spot>): LevelDef | null
     else if (p.kind === 'ferry') { const by: [number, number, number] = s.b % 2 ? [4, 0, 0] : [0, 0, 4]; body.drift = { by, period: 30, phase: (s.b % 10) / 10 }; body.blocks = [{ ...rect, y, style: 'float' }]; }
     else if (p.kind === 'tide') { body.drift = { amp: 1.2, period: 30, phase: (s.b % 10) / 10 }; body.blocks = [{ ...rect, y, style: 'tower' }]; }
     else if (p.kind === 'crumble') body.blocks = [{ ...rect, y, style: 'slab', crumble: true }];
+    else if (p.kind === 'mist') { const from = [14, 26, 38][s.b % 3]; body.mist = { from, to: from + 18 }; body.blocks = [{ ...rect, y, style: 'slab' }]; }
+    else if (p.kind === 'red' || p.kind === 'blue') { body.tint = p.kind === 'red' ? 1 : 0; body.blocks = [{ ...rect, y, style: 'slab' }]; }
+    else if (p.kind === 'sinker') { body.pan = { on: p.id, by: [0, -FAR, 0] }; body.blocks = [{ ...rect, y, style: 'float' }]; }
+    else if (p.kind === 'riser') { y -= FAR; body.pan = { on: p.opens!, by: [0, FAR, 0] }; body.blocks = [{ ...rect, y, style: 'float' }]; }
+    else if (p.kind === 'paper') { body.once = true; body.blocks = [{ ...rect, y, style: 'slab' }]; }
+    else if (p.kind === 'blink') { body.blink = { period: 14, on: 10.5, phase: (s.b % 10) / 10 }; body.blocks = [{ ...rect, y, style: 'slab' }]; }
+    else if (p.kind === 'gear') { body.rotor = { pivot: [mx, y, mz], angle: s.a, gear: plan.parts.find(q => q.kind === 'gear' && q !== p)!.id }; body.blocks = [{ ...rect, y, style: 'slab' }]; }
+    else if (p.kind === 'belt') body.blocks = [{ ...rect, y, style: 'tower', belt: `${long ? 'x' : 'z'}${s.b % 2 ? '+' : '-'}` as Side }];
+    else if (p.kind === 'mill') { body.rotor = { pivot: [mx, y, mz], angle: s.a, auto: s.b % 2 ? 6 : -6 }; body.blocks = [{ ...rect, y, style: 'slab' }]; }
+    else if (p.kind === 'field') {
+      body.blocks = [{ ...rect, y, style: 'tower' }];
+      for (const [k, side] of [[0.3, 0.9], [0.52, -0.9], [0.8, 0.9]]) { const [x, z] = on(k); bumpers.push({ body: p.id, at: [x + (long ? 0 : side), y, z + (long ? side : 0)], r: 0.35 }); }
+    }
     else if (p.kind === 'ice') body.blocks = [{ ...rect, y, style: 'tower', slick: true }];
     else if (p.kind === 'ramp' || p.kind === 'heavy') {
       const e = p.kind === 'heavy' ? 2 : 2.5, up = 3, len = (long ? s.w : s.d) - e * 2, k = s.end ? -1 : 1, style = p.kind === 'heavy' ? 'slab' as const : 'tower' as const;
@@ -76,8 +135,8 @@ function build(n: number, plan: Plan, at: Record<string, Spot>): LevelDef | null
       doors.push(long ? { pad: p.opens!, body: p.id, x0: cut - 0.15, x1: cut + 0.15, z0, z1, y } : { pad: p.opens!, body: p.id, x0, x1, z0: cut - 0.15, z1: cut + 0.15, y });
     } else body.blocks = [{ ...rect, y, style: 'tower' }];
     // A tower at one end marks what the place is for.
-    const roof = p.id === 'a' ? 'dome' : p.id === plan.goal ? 'spire' : p.disc || p.spring ? 'lantern' : p.light ? 'dome' : null, solid = ['tower', 'long', 'small', 'ice', 'sunk', 'gated'].includes(p.kind);
-    if (roof && solid && !p.spring) { const [ex, ez] = on(0), k = s.end ? 1 : -1; body.deco = [{ x: long ? ex + k : ex, z: long ? ez : ez + k, w: 2, y: y + (roof === 'spire' ? 3 : 2), roof }]; }
+    const roof = p.id === 'a' ? 'dome' : p.id === plan.goal ? 'spire' : p.disc || p.spring || p.flip || p.tunnel ? 'lantern' : p.light ? 'dome' : null, solid = ['tower', 'long', 'small', 'ice', 'sunk', 'gated'].includes(p.kind);
+    if (roof && solid && !p.spring && !p.flip && !p.tunnel) { const [ex, ez] = on(0), k = s.end ? 1 : -1; body.deco = [{ x: long ? ex + k : ex, z: long ? ez : ez + k, w: 2, y: y + (roof === 'spire' ? 3 : 2), roof }]; }
     const m = body.deco ? 2 : 0;
     room.push({ x0: x0 - (long && !s.end ? m : 0), x1: x1 + (long && s.end ? m : 0), z0: z0 - (!long && !s.end ? m : 0), z1: z1 + (!long && s.end ? m : 0), y: s.y });
     if (body.rotor) { const q = room.at(-1)!, r = Math.max(s.w, s.d) / 2; q.x0 = mx - r; q.x1 = mx + r; q.z0 = mz - r; q.z1 = mz + r; }
@@ -87,37 +146,51 @@ function build(n: number, plan: Plan, at: Record<string, Spot>): LevelDef | null
     if (p.id === 'a') start = { body: 'a', at: put(0.3) };
     if (p.id === plan.goal) goal = { body: p.id, at: put(0.2), face: `${long ? 'x' : 'z'}${s.end ? '-' : '+'}` as Side };
     const hi = p.kind === 'ramp' ? 0.88 : 0.75, level = p.kind === 'ramp' ? top : y;
-    if (p.light) lights.push({ body: p.id, at: put(p.spring ? 0.3 : hi, level) });
+    if (p.light) lights.push({ body: p.id, at: put(p.spring ? 0.3 : p.kind === 'field' ? 0.95 : hi, level) });
     if (p.disc) pads.push({ id: p.disc, body: p.id, at: put(p.kind === 'ramp' ? hi : 0.6, level) });
+    if (p.flip) switches.push({ body: p.id, at: put(0.17) });
+    if (p.tunnel) (mouths[p.tunnel] ??= []).push({ body: p.id, at: put(0.17) });
     if (p.spring) { const t = at[p.spring], q = plan.parts.find(o => o.id === p.spring)!, [tx, tz] = middle(t); void q; springs.push({ body: p.id, at: put(0.17), to: [tx, t.y, tz], rise: 2 }); }
   }
   for (let i = 0; i < room.length; i++) for (let j = i + 1; j < room.length; j++) {
     const a = room[i], b = room[j], gap = Math.max(a.x0 - b.x1, b.x0 - a.x1, a.z0 - b.z1, b.z0 - a.z1);
     if (gap < 2) return null;
   }
-  return { name: `L${n}`, hint: '', help: '', view: { yaw: 30, pitch: 35 }, crossings: plan.target, start, goal, ...(pads.length ? { pads } : {}), ...(lights.length ? { lights } : {}), ...(springs.length ? { springs } : {}), ...(doors.length ? { doors } : {}), bodies };
+  return { name: `L${n}`, hint: '', help: '', view: { yaw: 30, pitch: 35 }, crossings: plan.target, start, goal, ...(pads.length ? { pads } : {}), ...(lights.length ? { lights } : {}), ...(plan.ordered ? { ordered: true } : {}), ...(springs.length ? { springs } : {}), ...(doors.length ? { doors } : {}), ...(switches.length ? { switches } : {}), ...(bumpers.length ? { bumpers } : {}), ...(Object.keys(mouths).length ? { tunnels: Object.values(mouths).map(([a, b]) => ({ a, b })) } : {}), bodies };
 }
 
+/** The same level, in which no terrace lifts another. Null if none does. */
+const still = new WeakMap<LevelDef, LevelDef>();
+export function resting(def: LevelDef): LevelDef | null {
+  if (!def.bodies.some(b => b.pan && b.pan.on !== b.id)) return null;
+  if (!still.has(def)) still.set(def, { ...def, bodies: def.bodies.map(b => b.pan && b.pan.on !== b.id ? { ...b, pan: undefined } : b) });
+  return still.get(def)!;
+}
 /** Which parts can be left out and still leave a solution. */
 export function idle(def: LevelDef, coarse: boolean): string[] {
   const r: string[] = [], t = (n: string, o: Without) => { if (solve(def, o, coarse)) r.push(n); };
   if (def.pads) t('discs', { pads: true });
   if (def.springs) t('springs', { springs: true });
-  for (const b of def.bodies) if (b.id !== def.start.body && b.id !== def.goal.body && !def.pads?.some(p => p.body === b.id) && !def.lights?.some(p => p.body === b.id)) t(b.id, { bodies: [b.id] });
+  if (def.tunnels) t('tunnels', { tunnels: true });
+  if (def.switches) t('switches', { switches: true });
+  if (resting(def) && solve(resting(def)!, {}, coarse)) r.push('weights');
+  for (const b of def.bodies) if (b.id !== def.start.body && b.id !== def.goal.body && !def.pads?.some(p => p.body === b.id) && !def.lights?.some(p => p.body === b.id) && !def.switches?.some(p => p.body === b.id)) t(b.id, { bodies: [b.id] });
   return r;
 }
 
 // ------------------------------------------------------------------ a fast picture of what can connect
 
 /** One place to stand, as rectangles at some moments and angles. */
-interface Node { part: number; poses: { x: number; z: number; ux: number; uz: number; a: number; b: number; y: number }[]; look?: { yaw: number; half: number }; behind?: Node }
+interface Node { part: number; poses: { x: number; z: number; ux: number; uz: number; a: number; b: number; y: number }[]; look?: { yaw: number; half: number }; behind?: Node; tint?: 0 | 1; /** Where it is while the marble is on part `on`. */ pan?: { on: number; poses: Node['poses'] } }
 const T = Math.tan, D = Math.PI / 180;
 /** Plan distance per unit of height that some view can close: [every view, comfortable views]. */
 const WIDE = [T(21 * D), T(77 * D)], EASY = [T(32 * D), T(71 * D)];
 /** 0: no view can ever connect these. 1: some view may. 2: a comfortable view should. */
-function join(m: Node, n: Node): number {
+function join(m: Node, n: Node, home = -2): number {
+  // -2: a weight may be anywhere.
+  const at = (o: Node) => !o.pan ? o.poses : home === -2 ? [...o.poses, ...o.pan.poses] : o.pan.on === home ? o.pan.poses : o.poses;
   let r = 0;
-  for (const p of m.poses) for (const q of n.poses) {
+  for (const p of at(m)) for (const q of at(n)) {
     const [h, l] = p.y > q.y ? [p, q] : [q, p], dy = h.y - l.y;
     if (dy < 0.5) continue;
     const cx = l.x - h.x, cz = l.z - h.z, far = Math.hypot(cx, cz), size = Math.hypot(h.a, h.b) + Math.hypot(l.a, l.b);
@@ -144,21 +217,23 @@ function join(m: Node, n: Node): number {
 }
 
 interface Item { kind: 'light' | 'pad'; node: number }
+/** For the walk below: lights in order, and places that can be visited only once. */
+let ordered = false, onceOnly: number[] = [];
 /** Fewest crossings over a graph of what may connect. */
-function walk(count: number, start: number, goal: number, items: Item[], ok: (a: number, b: number, pad: boolean) => boolean, shut = false): number {
-  const all = (1 << items.length) - 1, seen = new Set<number>(), queue: [number, number, number][] = [[start, 0, 0]], pad = items.findIndex(i => i.kind === 'pad');
+function walk(count: number, start: number, goal: number, items: Item[], ok: (a: number, b: number, pad: boolean, tone: number) => boolean, shut = false, flips: boolean[] = []): number {
+  const all = (1 << items.length) - 1, seen = new Set<number>(), queue: [number, number, number, number, number][] = [[start, 0, 0, 0, 0]], pad = items.findIndex(i => i.kind === 'pad');
   for (let q = 0; q < queue.length; q++) {
-    let [n, got, c] = queue[q];
-    items.forEach((it, i) => { if (it.node === n) got |= 1 << i; });
+    let [n, got, c, tone, gone] = queue[q];
+    items.forEach((it, i) => { if (it.node === n && !(ordered && it.kind === 'light' && items.some((o, k) => k < i && o.kind === 'light' && !(got & (1 << k))))) got |= 1 << i; });
     const lights = items.every((it, i) => it.kind !== 'light' || got & (1 << i));
     if (n === goal && lights && (!shut || got & (1 << pad))) return c;
-    const key = n * (all + 1) + got; if (seen.has(key)) continue; seen.add(key);
-    for (let m = 0; m < count; m++) if (m !== n && ok(n, m, pad < 0 || !!(got & (1 << pad)))) queue.push([m, got, c + 1]);
+    const key = (n * (all + 1) + got) * 2 + tone + gone * 65536; if (seen.has(key)) continue; seen.add(key);
+    for (const k of flips[n] ? [0, 1] : [tone]) for (let m = 0; m < count; m++) if (m !== n && !(onceOnly[m] >= 0 && gone & (1 << onceOnly[m])) && ok(n, m, pad < 0 || !!(got & (1 << pad)), k)) queue.push([m, got, c + 1, k, onceOnly[n] >= 0 ? gone | (1 << onceOnly[n]) : gone]);
   }
   return Infinity;
 }
 
-const sticks: Kind[] = ['rotor', 'wheel', 'glassrotor'];
+const sticks: Kind[] = ['rotor', 'wheel', 'glassrotor', 'mill', 'gear'];
 function nodes(plan: Plan, at: Record<string, Spot>): Node[] {
   const out: Node[] = [];
   plan.parts.forEach((p, part) => {
@@ -174,24 +249,28 @@ function nodes(plan: Plan, at: Record<string, Spot>): Node[] {
       // Behind the door is a place of its own, that nothing else may reach.
       const L = (long ? s.w : s.d) - 4, [far, near] = [[4 + L / 2, L / 2], [2, 2]].map(([at, half]) => { const o = (s.end ? -1 : 1) * (at - (long ? a : b)); return { ...base, x: x + (long ? o : 0), z: z + (long ? 0 : o), a: long ? half : a, b: long ? b : half }; });
       out.push({ part, poses: [far], behind: { part, poses: [near] } });
-    } else out.push({ part, poses: [base] });
+    } else if (p.kind === 'red' || p.kind === 'blue') out.push({ part, poses: [base], tint: p.kind === 'red' ? 1 : 0 });
+    else if (p.kind === 'sinker') out.push({ part, poses: [base], pan: { on: part, poses: [{ ...base, y: s.y - FAR }] } });
+    else if (p.kind === 'riser') out.push({ part, poses: [{ ...base, y: s.y - FAR }], pan: { on: plan.parts.findIndex(q => q.id === p.opens), poses: [base] } });
+    else out.push({ part, poses: [base] });
   });
   return out;
 }
 
 if (process.argv[1]?.endsWith('design.ts')) {
-  const n = +process.argv[2], limit = +process.argv[3] * 1000, plan = PLANS[n], N = plan.parts.length; seed = 7919 * (+process.argv[4] || 1) + n * 104729;
+  const n = +process.argv[2], limit = +process.argv[3] * 1000, plan = PLANS[n] ?? chance(n), N = plan.parts.length; seed = 7919 * (+process.argv[4] || 1) + n * 104729;
   const t0 = Date.now(), R = 4 + Math.ceil(N * 0.75), tall = 5;
   const items: Item[] = plan.parts.flatMap((p, node) => [...(p.light ? [{ kind: 'light' as const, node }] : []), ...(p.disc ? [{ kind: 'pad' as const, node }] : [])]);
-  const goal = plan.parts.findIndex(p => p.id === plan.goal), throwTo = plan.parts.map(p => p.spring ? plan.parts.findIndex(q => q.id === p.spring) : -1), sunk = plan.parts.map(p => p.kind === 'sunk');
-  const must = plan.parts.map((p, i) => i).filter(i => i && i !== goal && !plan.parts[i].disc && !plan.parts[i].light);
+  const goal = plan.parts.findIndex(p => p.id === plan.goal), throwTo = plan.parts.map(p => p.spring ? plan.parts.findIndex(q => q.id === p.spring) : -1), sunk = plan.parts.map(p => p.kind === 'sunk'), flips = plan.parts.map(p => !!p.flip), hole = plan.parts.map(p => p.tunnel ? plan.parts.findIndex(q => q !== p && q.tunnel === p.tunnel) : -1);
+  const must = plan.parts.map((p, i) => i).filter(i => i && i !== goal && !plan.parts[i].disc && !plan.parts[i].light && !plan.parts[i].flip);
+  ordered = !!plan.ordered; { let k = 0; onceOnly = plan.parts.map(p => p.kind === 'paper' ? k++ : -1); }
   let count = 0, real = 0, top = -1e9, out: LevelDef | null = null, note = '';
   const apart = (m: Record<string, Spot>) => {
     let v = 0; const box = plan.parts.map(p => {
       const s = m[p.id], q = { x0: s.x, x1: s.x + s.w, z0: s.z, z1: s.z + s.d }, long = s.w >= s.d;
       if (sticks.includes(p.kind)) { const r = Math.max(s.w, s.d) / 2, x = s.x + s.w / 2, z = s.z + s.d / 2; return { x0: x - r, x1: x + r, z0: z - r, z1: z + r }; }
       if (p.kind === 'ferry') { const k = s.b % 2; q.x0 -= k ? 4 : 0; q.x1 += k ? 4 : 0; q.z0 -= k ? 0 : 4; q.z1 += k ? 0 : 4; return q; }
-      if (['tower', 'long', 'small', 'ice', 'sunk', 'gated'].includes(p.kind)) { if (long) s.end ? q.x1 += 2 : q.x0 -= 2; else s.end ? q.z1 += 2 : q.z0 -= 2; }
+      if (['tower', 'long', 'small', 'ice', 'sunk', 'gated'].includes(p.kind) && !p.spring && !p.flip && !p.tunnel) { if (long) s.end ? q.x1 += 2 : q.x0 -= 2; else s.end ? q.z1 += 2 : q.z0 -= 2; }
       return q;
     });
     for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { const a = box[i], b = box[j], g = Math.max(a.x0 - b.x1, b.x0 - a.x1, a.z0 - b.z1, b.z0 - a.z1); if (g < 2) v += 2 - g; }
@@ -200,15 +279,24 @@ if (process.argv[1]?.endsWith('design.ts')) {
   };
   const score = (m: Record<string, Spot>, detail = false): number => {
     count++;
-    const g = nodes(plan, m), J = g.map(() => new Int8Array(N));
+    const g = nodes(plan, m), J = g.map(() => new Int8Array(N)), S = J;
     for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) J[i][j] = J[j][i] = join(g[i], g[j]);
-    const ok = (min: number, without: number, discs = true, springs = true) => (a: number, b: number, pad: boolean) => b !== without && ((springs && throwTo[a] === b) || (J[a][b] >= min && (!(sunk[a] || sunk[b]) || (pad && discs))));
-    const shut = !!g[goal].behind, loose = walk(N, 0, goal, items, ok(1, -1), shut), sure = walk(N, 0, goal, items, ok(2, -1), shut);
+    // With weights, what connects depends on where the marble is.
+    const K = g.some(n => n.pan) ? g.map((_, i) => Int8Array.from(g, (_, j) => i === j ? 0 : g[i].pan || g[j].pan ? join(g[i], g[j], i) : J[i][j])) : S;
+    const ok = (min: number, without: number, discs = true, springs = true, holes = true) => (a: number, b: number, pad: boolean, tone: number) => b !== without && ((springs && throwTo[a] === b) || (holes && hole[a] === b && (!(sunk[a] || sunk[b]) || (pad && discs))) || ((min > 1 ? K : J)[a][b] >= min && (g[a].tint ?? tone) === tone && (g[b].tint ?? tone) === tone && (!(sunk[a] || sunk[b]) || (pad && discs))));
+    const shut = !!g[goal].behind, loose = walk(N, 0, goal, items, ok(1, -1), shut, flips), sure = walk(N, 0, goal, items, ok(2, -1), shut, flips);
     let v = (sure < Infinity ? 0 : -60) + (loose < Infinity ? Math.min(loose, plan.target) * 10 : -40);
     let free = 0;
-    for (const k of must) if (walk(N, 0, goal, items, ok(1, k), shut) < Infinity) free++;
-    if (throwTo.some(t => t >= 0) && walk(N, 0, goal, items, ok(1, -1, true, false), shut) < Infinity) free++;
-    if (items.some(i => i.kind === 'pad') && sunk.some(x => x) && walk(N, 0, goal, items, ok(1, -1, false)) < Infinity) free++;
+    for (const k of must) if (walk(N, 0, goal, items, ok(1, k), shut, flips) < Infinity) free++;
+    if (throwTo.some(t => t >= 0) && walk(N, 0, goal, items, ok(1, -1, true, false), shut, flips) < Infinity) free++;
+    if (hole.some(t => t >= 0) && walk(N, 0, goal, items, ok(1, -1, true, true, false), shut, flips) < Infinity) free++;
+    if (flips.some(t => t) && walk(N, 0, goal, items, ok(1, -1), shut) < Infinity) free++;
+    if (items.some(i => i.kind === 'pad') && sunk.some(x => x) && walk(N, 0, goal, items, ok(1, -1, false), false, flips) < Infinity) free++;
+    // A balance that is never needed is no puzzle.
+    if (g.some((n, i) => n.pan && n.pan.on !== i)) {
+      const h = g.map((n, i) => n.pan && n.pan.on !== i ? { ...n, pan: undefined } : n), R = g.map((_, i) => Int8Array.from(g, (_, j) => i === j ? 0 : h[i] !== g[i] || h[j] !== g[j] ? join(h[i], h[j]) : J[i][j]));
+      if (walk(N, 0, goal, items, (a, b, pad, tone) => (throwTo[a] === b) || hole[a] === b || (R[a][b] > 0 && (g[a].tint ?? tone) === tone && (g[b].tint ?? tone) === tone && (!(sunk[a] || sunk[b]) || pad)), shut, flips) < Infinity) free += 2.5;
+    }
     // A throw stays within sight.
     plan.parts.forEach((p, i) => { if (throwTo[i] >= 0) { const a = m[p.id], b = m[p.spring!]; v -= Math.max(0, Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.z + a.d / 2 - b.z - b.d / 2) - 13) * 2; } });
     if (shut) g.forEach((q, i) => { if (i !== goal && join(q, g[goal].behind!)) v -= 9; });
@@ -239,7 +327,9 @@ if (process.argv[1]?.endsWith('design.ts')) {
       const def = build(n, plan, m); if (!def) continue;
       real++;
       const rough = solve(def, {}, true); if (!rough || rough.crossings < plan.target - 2) continue;
-      const fine = solve(def); if (!fine) continue;
+      const fine = solve(def); if (!fine || fine.crossings > plan.target + 4) continue;
+      // The same, for a player who is faster than the weights.
+      if (def.bodies.some(b => b.pan)) { const h = solve(def, { hasty: true }); if (h && h.crossings < fine.crossings) continue; }
       const free = idle(def, false), steep = fine.moves.filter(x => 'to' in x && x.spring === undefined && (x.pitch < 0.28 || x.pitch > 1.05)).length, val = Math.min(fine.crossings, plan.target + 1) * 10 - free.length * 12 - steep;
       if (val <= top) continue;
       const r = play(def, fine.moves); if (process.env.LOUD) console.error('   real', fine.crossings, free.join(' '), r.ok, r.why);
