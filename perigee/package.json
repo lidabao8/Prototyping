@@ -1,0 +1,10 @@
+{
+  "name": "perigee",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=esm --target=es2022 --outfile=dist/perigee.js",
+    "test": "node tools/play.cjs"
+  },
+  "devDependencies": { "esbuild": "^0.25.0", "three": "^0.188.0" }
+}
