@@ -32,8 +32,8 @@ vec2 slopes(out float h){ S=textureSize(tH,0); ivec2 i=ivec2(uv*vec2(S)); float 
 // ---------------------------------------------------------------- Mars
 const marsH = head + /* glsl */`
 float volc(vec3 p,vec3 c,float R,float H,float cal){ float x=acos(clamp(dot(p,c),-1.,1.))/R; if(x>1.25) return 0.; vec3 t=normalize(p-c*dot(p,c)+1e-5); float a=n3(t*7.+c*9.);
-  x+=(a-.5)*.12*smoothstep(.1,.6,x); float h=H*pow(max(1.-x,0.),1.18); h+=H*.10*smoothstep(1.02,.97,x); h-=H*.030*(n3(t*26.+c*5.)-.5)*smoothstep(.12,.4,x)*smoothstep(1.,.8,x); // lava flows run down
-  float k=smoothstep(cal,cal*.82,x+(a-.5)*.02); return h-k*H*.34-smoothstep(cal*.55,cal*.45,length(p-c-t*0.-normalize(cross(c,vec3(0,1,0)))*R*cal*.3)/R)*H*.10; }
+  x+=(a-.5)*.12*smoothstep(.1,.6,x); float h=H*1.75*pow(max(1.-x,0.),1.12); h+=H*.22*smoothstep(1.02,.97,x); h-=H*.030*(n3(t*26.+c*5.)-.5)*smoothstep(.12,.4,x)*smoothstep(1.,.8,x); // lava flows run down
+  float k=smoothstep(cal,cal*.82,x+(a-.5)*.02); return h-k*H*.62-smoothstep(cal*.55,cal*.45,length(p-c-t*0.-normalize(cross(c,vec3(0,1,0)))*R*cal*.3)/R)*H*.10; }
 vec3 seg(vec2 q,vec2 a,vec2 b){ vec2 d=b-a; float t=clamp(dot(q-a,d)/dot(d,d),0.,1.); return vec3(length(q-a-d*t),t,sign(d.x*(q-a).y-d.y*(q-a).x)); }
 void main(){
   vec3 p=P(); float lat=asin(p.y), lon=(uv.x-.5)*6.2831853; vec3 w=warp(p,2.1), w2=warp(p,7.);
@@ -55,11 +55,11 @@ void main(){
     for(int i=0;i<7;i++){ vec3 s=seg(q,L[i],L[i+1]); float W1=mix(W[i],W[i+1],s.y), k=smoothstep(W1+.35,W1-.75,s.x+wall*.8); cv=max(cv,k); dep=max(dep,k*(i>5?1.-s.y*.85:1.)); }
     vec3 s=seg(q,vec2(-80.,-5.2),vec2(-66.,-6.)); float k=smoothstep(1.5,.4,s.x+wall*.7); dep=max(dep,k*.8); s=seg(q,vec2(-76.,-3.),vec2(-69.,-2.6)); k=smoothstep(1.2,.3,s.x+wall*.6); dep=max(dep,k*.62); s=seg(q,vec2(-73.,-13.6),vec2(-62.,-15.2)); k=smoothstep(.55,.1,s.x+wall*.3); dep=max(dep,k*.4);
     float mz=smoothstep(12.,5.,length((q-vec2(-102.,-7.))*vec2(1.,1.3))), cr=min(abs(n3(vec3(q*.42,1.))-.5),abs(n3(vec3(q*.55+9.,4.))-.5)); dep=max(dep,mz*smoothstep(.055,.02,cr)*.55); }
-  h-=dep*.0082*(1.-.16*fbm(p*70.,4));
+  h-=dep*.0128*(1.-.20*fbm(p*70.,4)-.12*smoothstep(.45,.6,n3(p*31.)));
   // polar caps: layered ice, cut by spiral valleys
   float cl=1.5707963-abs(lat), sp=sin(lon*sign(lat)*-1.+log(max(cl,.004))*5.2+w.x*3.), e=cl+(fbm(p*13.,5)-.48)*.13+w.y*.05; float cap=lat>0.?smoothstep(.205,.180,e):smoothstep(.150,.125,length(p-ll(-86.5,-40.))+(e-cl));
   h+=cap*(.0042-.0016*smoothstep(.55,.95,sp)*smoothstep(.02,.07,cl));
-  o=vec4(h,0.,0.,1.); }`;
+  o=vec4(h,dep,0.,1.); }`;
 const marsC = head + slope + /* glsl */`uniform float uPart;
 void main(){
   float h; vec2 g=slopes(h); vec3 p=P(); float lat=asin(p.y), lon=(uv.x-.5)*6.2831853, sl=length(g); vec3 w=warp(p,2.1), w2=warp(p,7.);
@@ -70,7 +70,8 @@ void main(){
   vec3 dust=mix(vec3(.475,.240,.110),vec3(.560,.330,.175),fbm(p*4.3+20.,5)*1.3-.12); dust=mix(dust,vec3(.420,.175,.075),smoothstep(.5,.72,fbm(p*3.1+51.,5))*.7);
   vec3 rock=mix(vec3(.150,.083,.053),vec3(.215,.128,.082),fbm(p*17.,5)); vec3 c=mix(dust,rock,dk*.86);
   c*=.62+.76*fbm(p*38.+w*2.,6); c*=.80+.42*fbm(vec3(lon*26.,lat*110.,2.)*vec3(max(cos(lat),.1),1.,1.)+w2*2.,5); c=mix(c,rock*1.15,smoothstep(.16,.42,sl)*.5*(1.-bulge*.5)); c*=1.-.22*smoothstep(-.0004,-.0016,h-(texelFetch(tH,(ivec2(uv*vec2(S))+ivec2(5,0))%S,0).r+texelFetch(tH,(ivec2(uv*vec2(S))+ivec2(0,5))%S,0).r+texelFetch(tH,(ivec2(uv*vec2(S))+ivec2(S.x-5,0))%S,0).r+texelFetch(tH,(ivec2(uv*vec2(S))+ivec2(0,S.y-5))%S,0).r)*.25);                           // steep walls lose their dust
-  float ca=smoothstep(-.0068,-.0100,h-(-.0052*low))*smoothstep(.45,.2,length(p-ll(-10.,-64.))); c=mix(c,vec3(.33,.155,.075),ca*.45);   // canyon floor
+  { vec4 V[5]=vec4[5](vec4(ll(18.5,-134.),.128),vec4(ll(-9.,-121.),.088),vec4(ll(1.,-112.),.076),vec4(ll(11.5,-104.),.082),vec4(ll(25.,147.),.078)); for(int i=0;i<5;i++){ vec3 d=p-V[i].xyz; float x=length(d)/V[i].w; if(x<1.5){ vec3 t=normalize(d+1e-5); float ray=n3(t*24.+V[i].xyz*5.)*.6+n3(t*61.)*.4; c=mix(c,vec3(.34,.165,.085)*(.72+.6*ray),smoothstep(1.25,.75,x)*.62); c*=1.-.35*smoothstep(.24,.15,x); } } }   // lava flows
+  float ca=texelFetch(tH,ivec2(uv*vec2(S)),0).y, wl=smoothstep(.10,.45,ca)*smoothstep(1.,.62,ca), la=.5+.5*sin(ca*34.+n3(p*60.)*2.); c=mix(c,mix(vec3(.225,.098,.050),vec3(.135,.075,.052),smoothstep(.45,.62,fbm(p*22.,4))),smoothstep(.55,.95,ca)*.80); c=mix(c,mix(vec3(.30,.135,.065),vec3(.50,.27,.14),la),wl*.75);   // the canyon: a dark floor, and walls of many layers
   vec3 bas=vec3(length(p-ll(-42.,70.))); c=mix(c,vec3(.60,.40,.23),smoothstep(.30,.12,bas.x)*.6);
   float sp=sin(lon*sign(lat)*-1.+log(max(cl,.004))*5.2+w.x*3.), e=cl+(fbm(p*13.,5)-.48)*.13+w.y*.05; float cap=lat>0.?smoothstep(.205,.186,e):smoothstep(.150,.131,length(p-ll(-86.5,-40.))+(e-cl));
   if(lat>0.) c=mix(c,vec3(.105,.062,.045),smoothstep(.30,.22,e)*smoothstep(.17,.23,e)*.8*(.5+.8*streak)); // dunes around the northern cap

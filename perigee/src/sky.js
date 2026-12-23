@@ -225,7 +225,7 @@ vec3 rockMoon(vec3 s,vec3 rd,inout float sv){
   vec4 g=pits(p,1.7,.75,.62)+pits(p,3.7,.8,.5)+pits(p,8.,.7,.42); vec4 w=nd(p*5.); vec3 x=p-vec3(.93,.12,.34); float l=length(x)/.42; if(l<1.5){ float e=l-1.; g.xyz+=normalize(x+1e-4)*(l<1.?1.35*l:0.)-normalize(x+1e-4)*2.*e*8.*.3*exp(-e*e*8.)*.9; }  // one crater is almost as large as the moon
   vec3 n=normalize(p/ax*uGR-g.xyz*.9-(w.yzw)*.13), sb=M*uSun; float m=max(dot(n,sb),0.), gr=smoothstep(.6,.9,n3(vec3(p.y*9.,p.z*22.,1.)));
   vec3 D=vec3(0.,1.+uAlt,0.)+uG; float bs=dot(D,uSun), lit=bs<0.?smoothstep(.99,1.01,sqrt(max(dot(D,D)-bs*bs,0.))):1.; // in the shadow of the planet
-  vec3 k=vec3(.105,.088,.074)*(.75+.5*w.x)*(1.-gr*.15); vec3 col=k*(m*lit*1.25+vec3(.10,.055,.03)*max(dot(n,M*vec3(0.,-1.,0.)),0.)*.35+.004); sv*=1.-cov; return mix(s,col,cov); }
+  vec3 k=vec3(.165,.138,.116)*(.75+.5*w.x)*(1.-gr*.15); vec3 col=k*(m*lit*1.25+vec3(.10,.055,.03)*max(dot(n,M*vec3(0.,-1.,0.)),0.)*.35+.004); sv*=1.-cov; return mix(s,col,cov); }
 // Dust clouds. x: cover, yzw: slope for the light
 vec4 dustAt(vec3 e,float fp){ vec3 q=e*3.1+vec3(uT*.0011,0.,uT*.0007); vec4 a=nd(q+vec3(4.,0.,9.)), b=nd(q*2.3+a.yzw*.25), c=nd(q*6.1+b.yzw*.42+uT*.004); vec4 d=nd(q*15.+c.yzw*.55), f=6e1*fp<1.?nd(q*39.+d.yzw*.6):vec4(.5,0.,0.,0.);
   float k=a.x*.46+b.x*.26+c.x*.16+d.x*.08+f.x*.04; return vec4(smoothstep(1.02-uDust*.98,1.20-uDust*.98,k+.32),a.yzw*.16+b.yzw*.24+c.yzw*.36+d.yzw*.40+f.yzw*.34)+vec4(0.,vec3(0.)); }
@@ -276,7 +276,7 @@ vec4 bigG(vec3 o,vec3 rd,out float T1){
     c=alb*warm*(max(mu,0.)*1.12+day*.06)*(1.+rel)*(1.-rs*.80); if(day<.99){ vec3 ce=floor(e*22.), r3=h33(ce+floor(uT*.6)*3.1); float tw=fract(uT*.6); vec3 lp=normalize((ce+.4+.2*r3.yzx)/22.); c+=step(.986,r3.x)*exp(-tw*7.)*(1.-day)*vec3(.5,.55,1.)*exp(-length(e-lp)*140.)*.7; c+=alb*vec3(.0032,.0036,.005)*(1.-day); }
     float hz=1.-exp(-.07/(cv+.07)); vec3 hc=mix(vec3(.80,.30,.12),vec3(.60,.66,.74),smoothstep(-.05,.28,mu))*smoothstep(-.17,.22,mu); c=mix(c,hc*.95,hz); }
   float a=max(pd-1.,0.), x=a/.0095; vec3 q=normalize(o-rd*b); float mu=dot(q,sun), lit=smoothstep(-.24,.12,mu), cs=max(dot(rd,sun),0.), m1=pow(cs,24.), m2=pow(cs,180.), lo=exp(-x*1.05), mi=exp(-pow(max(x-.5,0.)*.62,1.35)), hi=exp(-x*.34);
-  vec3 dayc=vec3(.86,.80,.70)*lo*1.1+vec3(.42,.55,.78)*mi*.6+vec3(.10,.17,.42)*hi*.34, dusk=vec3(1.,.30,.07)*lo*1.6+vec3(1.,.62,.32)*exp(-pow((x-1.1)*1.1,2.))*.5+vec3(.34,.36,.72)*exp(-pow((x-3.)*.6,2.))*.3; vec3 at=mix(dusk,dayc,smoothstep(-.02,.24,mu))*lit*(1.+m1*3.+m2*9.); // when the Sun is behind it, all the air around the edge glows red
+  vec3 dayc=vec3(.86,.80,.70)*lo*1.1+vec3(.42,.55,.78)*mi*.6+vec3(.10,.17,.42)*hi*.34, dusk=vec3(1.,.30,.07)*lo*1.6+vec3(1.,.62,.32)*exp(-pow((x-1.1)*1.1,2.))*.5+vec3(.34,.36,.72)*exp(-pow((x-3.)*.6,2.))*.3; vec3 at=mix(dusk,dayc,smoothstep(-.02,.24,mu))*lit*(1.+m1*3.+m2*9.); // when the Sun is just behind the edge, the air there glows red
   return vec4(mix(at*min(1.,.012/max(px,1e-5)),c,cov),max(cov,exp(-x*1.4)*.8)); }
 `;
 const ice = giantFar + /* glsl */`
@@ -308,10 +308,10 @@ vec3 shade(vec3 rd){
     if(mu>-.02&&mu<.6&&uLow<.5){ vec3 td=sb-e*mu; td/=max(length(td),.05); float s1=samp(tDay,uvOf(normalize(e+td*.0055)),dx,dy).a, s2=samp(tDay,uvOf(normalize(e+td*.0150)),dx,dy).a, tn=max(mu,.015)/sqrt(1.-min(mu*mu,.99)); sh=1.-smoothstep(0.,.005,(s1-T.a)/30.-.0055*tn*.6)*.9; sh*=1.-smoothstep(0.,.009,(s2-T.a)/30.-.0150*tn*.6)*.9; }
     // fresh ice sends light back to where it came from, so the full side looks flat, and there is no air: the edge of the night is hard
     float op=1.+.16*pow(max(dot(v,uSun),0.),6.), lm=mix(ml,ml*2./max(ml+cosv,.08)*.62,.35), dir=min(lm,1.1)*smoothstep(-.004,.012,mu)*sh*uSunK*op; vec3 hv=normalize(v+uSun); float gl=pow(max(dot(normalize(mix(n,normalize(n+(nb-e)*.5),.5)),hv),0.),46.)*bl*.55*uSunK*smoothstep(0.,.05,mu);
-    col=alb*(vec3(1.,.985,.96)*dir*.98+uShine*max(dot(nb,gb),0.)*(.75+.25*max(dot(n,gd),0.))+vec3(.0020,.0025,.0034))+gl*vec3(.8,.95,1.)+vec3(.30,.075,.022)*alb*(1.-uSunK)*.030*max(dot(n,gd)*.8+.2,0.); // in an eclipse only the red ring of air around the giant gives light
+    col=alb*(vec3(1.,.985,.96)*dir*.98+uShine*max(dot(nb,gb),0.)*(.75+.25*max(dot(n,gd),0.))+vec3(.0020,.0025,.0034))+gl*vec3(.8,.95,1.)+vec3(.30,.25,.19)*alb*(1.-uSunK)*.040*max(dot(n,gd)*.8+.2,0.); // in an eclipse only the rings give light
     sv=0.;
   } else {
-    col=stars(uSky*rd); vec3 o=(ro-uG)/uGR; float T1; vec4 G=bigG(o,rd,T1), R=vec4(0.); if(abs(dot(rd,uPole))>1e-5){ float tr=-dot(o,uPole)/dot(rd,uPole); gW=gX*max(tr,.5); R=ringAt(o,rd,1e9); if(tr>T1) R=vec4(R.rgb,R.a*(1.-smoothstep(1.+gX*2.,1.-gX*2.,length(cross(o,rd))))); }
+    col=stars(uSky*rd); vec3 o=(ro-uG)/uGR; float T1; vec4 G=bigG(o,rd,T1), R=vec4(0.); if(abs(dot(rd,uPole))>1e-5){ float tr=-dot(o,uPole)/dot(rd,uPole); gW=gX*max(tr,.5)*clamp(.45/max(abs(dot(rd,uPole)),.004),1.,60.); R=ringAt(o,rd,1e9); if(tr>T1) R=vec4(R.rgb,R.a*(1.-smoothstep(1.+gX*2.,1.-gX*2.,length(cross(o,rd))))); }
     col=col*(1.-G.a)+G.rgb; col=mix(col,R.rgb,R.a); sv=(1.-R.a*.9)*(1.-smoothstep(.0,.5,G.a));
   }
   if(uLow<.5) col+=plumes(ro,rd,tm); else col+=plumes(ro,rd,tm)*.6;
@@ -419,8 +419,8 @@ export class Sky {
     for (; n < 6; n++) { const q = w[n], a = u.uV.value, h = .55 + .45 * Math.sin(q.i * 2.4 + t * .0041) ** 2; a[n * 4] = q.v.x; a[n * 4 + 1] = q.v.y; a[n * 4 + 2] = q.v.z; a[n * 4 + 3] = q.d > -.2 ? h : 0; const r = up * Math.sin(Math.acos(Math.min(q.d, 1))) / plumeW(this.alt); if (q.d > .5) near = Math.max(near, h * Math.exp(-r * r)); } this.plume = near;
   }
   shadow(t, l = this.moon(t), orb = this.orb) { const G = BODY.giant.R, a = BODY.ice.orbit, L = moonDir(l), s = this.sunI, th = this.angle(t), r = (1 + (orb ? orb.alt(t) : this.alt)) * BODY.ice.R / G; let x = L[0] * a, y = 0, z = L[2] * a; if (orb?.left()) return 1; x += Math.cos(th) * r; y += Math.sin(th) * SI * r; z -= Math.sin(th) * CI * r; const b = x * s.x + y * s.y + z * s.z; if (b > 0) return 1; return THREE.MathUtils.smoothstep(Math.sqrt(Math.max(x * x + y * y + z * z - b * b, 0)), .985, 1.012); } // the part of the Sun that the giant leaves free
-  // --- the dark moon of Mars. It is drawn five times its true size, so that its shape shows.
-  phobos(t, th, I) { const u = this.u, a = t / 2316 * Math.PI * 2 + .9, r = 2.766, D = 1 + this.alt, g = this.g3.set(Math.cos(a) * r, .05 * Math.sin(a + 1), -Math.sin(a) * r).applyMatrix3(I); g.y -= D; u.uG.value.copy(g); u.uGR.value = .0165; const e = -Math.atan2(-Math.sin(a), Math.cos(a)), c = Math.cos(e), s = Math.sin(e); /* one end always points to Mars */ u.uMoonM.value.set(c, 0, -s, 0, 1, 0, s, 0, c).multiply(u.uSky.value); this.ph = g; }
+  // --- the dark moon of Mars. It is drawn larger than it is, so that its shape shows.
+  phobos(t, th, I) { const u = this.u, a = t / 2316 * Math.PI * 2 + .9, r = 2.766, D = 1 + this.alt, g = this.g3.set(Math.cos(a) * r, .05 * Math.sin(a + 1), -Math.sin(a) * r).applyMatrix3(I); g.y -= D; u.uG.value.copy(g); u.uGR.value = .036; const e = -Math.atan2(-Math.sin(a), Math.cos(a)), c = Math.cos(e), s = Math.sin(e); /* one end always points to Mars */ u.uMoonM.value.set(c, 0, -s, 0, 1, 0, s, 0, c).multiply(u.uSky.value); this.ph = g; }
   maps_(m) { const u = this.u; u.tDay.value = m.day || null; u.tNight.value = m.night || m.day || null; u.tCloud.value = m.cloud || m.day || null; }
   setWorld(maps, key) { this.key = key; this.W = WORLDS[key]; this.near = maps; this.far = maps.far || maps; this.sunI.set(...this.W.sky.sun).normalize(); this.sunL = Math.atan2(-this.sunI.z, this.sunI.x); if (!this.orb) this.alt = this.W.sky.alt; this.mesh.material = this.kind(key); this.maps_(maps); this.u.uDust.value = 0; }
   // Fraction of the orbit, and where the dark part lies. For the orbit strip in the HUD.
