@@ -9,10 +9,10 @@ cd "$(dirname "$0")"
 # folder | source branch | folder in that branch (. = root) | files to publish
 GAMES='
 long-burn|longburn|.|index.html gallery.html mercury.html style.css js
-roche-limit|claude/gracious-babbage-b3pukh|.|index.html style.css src vendor
-perspective|claude/great-euler-d6i04r|perspective|BUILD
-delta-v|claude/optimistic-carson-hti4n7|delta-v|index.html dist
-fireline|claude/loving-galileo-8ucsru|fireline|index.html dist
+roche-limit|roche-limit|.|index.html style.css src vendor
+perspective|perspective|perspective|BUILD
+delta-v|delta-v|delta-v|index.html dist
+fireline|fireline|fireline|index.html dist
 hard-entry|hard-entry|hard-entry|index.html js
 holdout|holdout|.|index.html
 '
