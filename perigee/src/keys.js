@@ -12,8 +12,8 @@ export const ACTIONS = [
   ['down', 0, 'Down', 'KeyC', ['KeyC', 'KeyQ'], 4],
   ['fast', 0, 'Faster', 'ShiftLeft', ['ShiftLeft', 'ShiftRight'], 10],
   ['home', 0, 'Return to the airlock', 'KeyH', ['KeyH'], 12],
-  ['fire', 1, 'Use the tool. Hold to reel, weld, or cut', '', ['Mouse0'], 7],
-  ['alt', 1, 'Release the grapple, or open the build page', '', ['Mouse2'], 1],
+  ['fire', 1, 'Use the tool', '', ['Mouse0'], 7],
+  ['alt', 1, 'Release the grapple, or choose a part', '', ['Mouse2'], 1],
   ['zoom', 1, 'Zoom', 'KeyZ', ['KeyZ'], 6],
   ['lamp', 1, 'Helmet light', 'KeyL', ['KeyL'], 11],
   ['tool1', 1, 'Grapple', 'Digit1', ['Digit1']],
@@ -25,8 +25,8 @@ export const ACTIONS = [
   ['prev', 1, 'Last tool', '', ['WheelUp'], 14],
   ['use', 2, 'Use, take, or open', 'KeyE', ['KeyE'], 0],
   ['use2', 2, 'Second use', 'KeyF', ['KeyF'], 2],
-  ['turn', 2, 'Turn a part before you place it', 'KeyR', ['KeyR'], 12],
-  ['apart', 2, 'Take a part away. Hold', 'KeyX', ['KeyX'], 13],
+  ['turn', 2, 'Turn a new part', 'KeyR', ['KeyR'], 12],
+  ['apart', 2, 'Take apart', 'KeyX', ['KeyX'], 13],
   ['inv', 3, 'Inventory', 'Tab', ['Tab'], 3],
   ['build', 3, 'Build', 'KeyB', ['KeyB'], 8],
   ['photo', 3, 'Photo mode', 'KeyO', ['KeyO']],
@@ -77,7 +77,7 @@ export function keyName(id) {
   if (!ACT[id]) return id; if (pad) { const n = padLabel(padOf(id)); if (n) return n; if (/^tool/.test(id)) return padLabel(padOf('next')) || keyLabel(id); } return keyLabel(id) || 'no key'; }
 // Caps as the code writes them: the standard keys.
 const LEG = { E: 'use', F: 'use2', B: 'build', R: 'turn', X: 'apart', H: 'home', L: 'lamp', Z: 'zoom', C: 'down', O: 'photo', P: 'pause', Tab: 'inv', Space: 'up', Shift: 'fast', Click: 'fire', 'Right click': 'alt', Mouse: 'look', Esc: 'esc', 'W A S D': 'move', 1: 'tool1', 2: 'tool2', 3: 'tool3', 4: 'tool4', 5: 'tool5' };
-export const capName = s => LEG[s] ? keyName(LEG[s]) : ACT[s] ? keyName(s) : s;
+export const capName = s => LEG[s] ? keyName(LEG[s]) : ACT[s] || /^(move|look|esc|ok|all)$/.test(s) ? keyName(s) : s;
 const ROUND = { A: 'pa', B: 'pb', X: 'px', Y: 'py', Cross: 'pa', Circle: 'pb', Square: 'px', Triangle: 'py' }, esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 export const capHtml = s => { const n = capName(s); return `<kbd${S.dev === 'pad' ? ` class="pad${ROUND[n] ? ' ' + ROUND[n] : ''}"` : ''}>${esc(n)}</kbd>`; };
 // Puts the player's own keys in a sentence. It takes {use} and also plain forms such as "Press E" and "(Tab)".
@@ -132,7 +132,7 @@ function target(g) {
   const P = g.pl, T = S.v ||= P.p.clone(), D = S.d ||= P.p.clone(); P.dir(D); const hook = g.hands.name === 'grapple', max = hook ? (P.ups.grap2 ? 58 : 36) : 3.2; let b = null, best = .14; const see = (x, y, z, r, far) => { T.set(x - P.p.x, y - P.p.y, z - P.p.z); const l = T.length(); if (l > far || l < .5) return; const a = R.max(0, R.acos(cl(T.dot(D) / l, -1, 1)) - R.min(r / l, .06)); if (a < best) { best = a; b = { a, yaw: R.atan2(-T.x, -T.z), pitch: R.asin(T.y / l) }; } };
   for (const i of g.world.items) if (!i.net && !i.pull) see(i.p.x, i.p.y, i.p.z, .4, max); for (const l of g.st.leaks) see(l.pos.x, l.pos.y, l.pos.z, .1, 3.2); const s = g.world.site; if (s && g.hands.name === 'cutter') for (const n of s.nodes) see(n.p.x + s.g.position.x, n.p.y + s.g.position.y, n.p.z + s.g.position.z, n.r * .5, 5); return b; }
 export function poll(g, dt) {
-  const p = find(); auto(g, dt); if (!p) return; if (S.idx !== p.index) { S.idx = p.index; S.pb = []; S.style = /054c|dualsense|dualshock|playstation|wireless controller|sony/i.test(p.id || '') ? 'sony' : 'xbox'; }
+  const p = find(); auto(g, dt); if (!p) return; if (S.idx !== p.index) { S.idx = p.index; S.pb = []; S.style = /^(?!.*(xbox|xinput)).*(054c|dualsense|dualshock|playstation|wireless controller|sony)/i.test(p.id || '') ? 'sony' : 'xbox'; }
   const sw = set.swap ? 2 : 0; curve(p.axes[0 ^ sw] || 0, p.axes[1 ^ sw] || 0, L); curve(p.axes[2 ^ sw] || 0, p.axes[3 ^ sw] || 0, Q); let any = L.m > .3 || Q.m > .3; const now = [], was = S.pb; for (let i = 0; i < p.buttons.length; i++) { const b = p.buttons[i]; now[i] = (b.pressed && i !== 6 && i !== 7) || b.value > .35 ? 1 : 0; if (now[i] && !was[i]) any = true; } S.pb = now; if (any) use('pad'); if (S.dev !== 'pad') { S.ax.r = S.ax.f = S.ax.mag = 0; return; }
   if (S.cap) { for (let i = 0; i < now.length; i++) if (now[i] && !was[i]) { if (S.cap.kind !== 'pad') { if (i === 1) take('Escape'); } else take('Pad' + i); break; } S.eatPad = 1; return; } if (S.eatPad) { if (now.some(Boolean)) return; S.eatPad = 0; }
   if (g.photo?.pad?.(L, Q, now, was, dt)) return;

@@ -4,7 +4,7 @@ import { SYS } from './machines.js';
 import { Sound } from './audio.js';
 import { V3 } from './geo.js';
 import { CELL, ORBIT, WORLDS, MODES, GOALS, BUILDS } from './data.js';
-import { onKeys, fixKeys, capHtml, device, release } from './keys.js';
+import { onKeys, fixKeys, capHtml, keyName, device, release } from './keys.js';
 import { nav } from './focus.js';
 import * as saves from './saves.js';
 import './photo.js';
@@ -31,14 +31,14 @@ function captions(g) {
 
 // ---- parts of the game object
 export function join(g) {
-  G = g; captions(g); saves.watch(g); onKeys(() => { const u = g.ui; if (!u) return; u.ph = null; u.gk = null; u.dirty = 1; fixKeys(u.r); foot(u); });
+  G = g; captions(g); saves.watch(g); onKeys(() => { const u = g.ui; if (!u) return; u.ph = null; u.gk = u.gi = null; u.dirty = 1; u.hs.forEach((d, i) => { d.children[1].textContent = device() === 'pad' ? '' : keyName('tool' + (i + 1)); }); for (const r of [u.p, u.t, $('.scope')]) if (r) fixKeys(r); foot(u); });
   const canvas = g.r.domElement; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); g.saveGame(); g.playing = false; g.manual = true; g.stop('The picture stopped', 'The graphics driver ended the 3D view. Your station is saved. Load the game again to go on.'); });
   document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) navigator.keyboard?.lock?.(['Escape']).catch?.(() => { }); else navigator.keyboard?.unlock?.(); if (g.ui.panel === 'settings' || g.ui.panel === 'pause') g.ui.draw(); foot(g.ui); });
   addEventListener('gamepadconnected', () => foot(g.ui)); }
 const P = {
   // Shows a station on the title. A save that does not load gives the first station instead.
   showStation(sv) { let ok = 0; if (sv) try { this.reset(sv.st.w, sv); ok = 1; } catch (e) { console.warn('The last station does not load', e); this.badSave = sv.slot; } if (!ok) this.reset(this.world_ || 'giant', null); this.slot = null; this.lost = 0; Object.assign(this.world, { leakT: 1e9, showerT: 1e9, nextSite: 1e9 }); this.time = lit(this, this.time); this.tourA = null; },
-  tour(dt) { const B = this.tourB ||= {}; if (this.tourA == null || this.tourS !== this.st) { this.tourS = this.st; this.tourA = 2.35; this.tourT = 0; bounds(this.st, B); } const q = this.motion ? 1 : .35; this.tourA += dt * .026 * q; const t = this.tourT += dt * q, n = innerWidth < innerHeight ? 0 : .25; frameShot(this.cam, B, this.tourA, .30 + .34 * Math.sin(t * .043 + .4), 1.55 + .28 * Math.sin(t * .031 + 1.2), n, 47); },
+  tour(dt) { const B = this.tourB ||= {}; if (this.tourA == null || this.tourS !== this.st) { this.tourS = this.st; this.tourA = 2.35; this.tourT = 0; bounds(this.st, B); } const q = this.motion ? 1 : .35; this.tourA += dt * .026 * q; const t = this.tourT += dt * q, n = innerWidth < innerHeight ? 0 : .23; frameShot(this.cam, B, this.tourA, .30 + .34 * Math.sin(t * .043 + .4), 1.72 + .26 * Math.sin(t * .031 + 1.2), n, 47); },
   // A small picture of the station from outside, for the list of stations.
   portrait() {
     const C = this.cam, F = this.post.f, id = this.slot; if (!id || !this.st || this.manual === 2) return; const keep = { p: C.position.clone(), q: C.quaternion.clone(), f: C.fov, exp: this.exp }, U = ['uVis', 'uFrost', 'uHurt', 'uFade', 'uCO2', 'uBlack', 'uFlare', 'uRad'].map(k => [F[k], F[k].value]), H = this.hands, hv = [H.root.visible, H.claw.visible], s = document.createElement('canvas'), W = 320, hh = 180; let url = '';
