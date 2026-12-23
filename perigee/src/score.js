@@ -16,7 +16,7 @@ export const PALETTE = {
   ice: { key: 3, tempo: .94, wet: 1.35, mel: 'bell', mel2: 'voice', pad: 'glass', low: 'choir', bass: 'sub', arp: 'vibe', high: 'glass', keys: 'bell' },
 };
 const PARTS = { // the usual parts, which a piece can change
-  bass: { i: 'bass', g: .60 }, pad: { i: 'pad', g: .40, w: .5 }, low: { of: 'pad', i: 'low', g: .42, w: .4 }, mel: { i: 'mel', g: .80, p: .06 }, cm: { i: 'mel2', g: .44, p: -.28 }, hi: { i: 'high', g: .34, p: .34 }, arp: { i: 'arp', g: .34, p: -.2, step: .5, pat: '0 2 1 3 2 4 1 3' }, hits: { i: 'tick', g: .5, p: .2, step: .5 }, drum: { of: 'hits', i: 'drum', g: .6, step: .5 }, swell: { i: 'swell', g: .5 },
+  bass: { i: 'bass', g: .46 }, pad: { i: 'pad', g: .29, w: .5 }, low: { of: 'pad', i: 'low', g: .31, w: .4 }, mel: { i: 'mel', g: .80, p: .06 }, cm: { i: 'mel2', g: .44, p: -.28 }, hi: { i: 'high', g: .34, p: .34 }, arp: { i: 'arp', g: .34, p: -.2, step: .5, pat: '0 2 1 3 2 4 1 3' }, hits: { i: 'tick', g: .5, p: .2, step: .5 }, drum: { of: 'hits', i: 'drum', g: .6, step: .5 }, swell: { i: 'swell', g: .5 },
 };
 export const PIECES = {
   title: { n: 'Perigee', use: 'title', bpm: 58, beats: 4, V: { Bm9: 'B1 F#2 / D3 A3 C#4 F#4', G: 'G1 D2 / B2 F#3 A3 D4', DF: 'F#1 D2 / A2 F#3 A3 E4', A: 'A1 E2 / A2 E3 C#4 E4', Em9: 'E2 B2 / G3 B3 D4 F#4', Fm: 'F#1 C#2 / A2 E3 A3 C#4', AG: 'G1 / A2 E3 C#4 E4', As: 'A1 E2 / A2 E3 B3 D4', D: 'D2 A2 / F#3 A3 D4 E4' },
@@ -84,7 +84,7 @@ export const PIECES = {
 
   // --- danger. The loop starts with the pulse only. Layers t2 and t3 come in with more danger.
   breach: { n: 'Pressure loss', use: 'danger', bpm: 96, beats: 4, loop: 1, V: { Dm: 'D2 / A2 D3 F3 A3', Db: 'D2 / A#2 D3 F3 A#3', Gm: 'D2 / A#2 D3 G3 A#3', Ed: 'E2 / A#2 E3 G3 D4', A7: 'A1 / G2 C#3 E3 A#3', Bb: 'A#1 / F2 D3 F3 A3', G: 'G1 / A#2 D3 G3 D4', D: 'D2 A2 / F#3 A3 D4 E4' },
-    parts: { bass: { i: 'pluck', rh: [[0, .4], [.5, .4], [1, .4], [1.5, .4], [2, .4], [2.5, .4], [3, .4], [3.5, .4]], g: .9 }, low: { i: 'dark', g: .5 }, mel: { i: 'horn', g: .8, y: 't2' }, pad: { i: 'voice', g: .34, y: 't2' }, hits: { pat: 'x.xxx.xx', g: .5, y: 't2' }, drum: { pat: 'X..x..X.', g: .8, y: 't3' }, arp: { i: 'plate', pat: '3 2 3 1', step: .5, g: .3, y: 't3' }, hi: { i: 'glass', g: .3, y: 't3' } },
+    parts: { bass: { i: 'pluck', rh: [[0, .4], [.5, .4], [1, .4], [1.5, .4], [2, .4], [2.5, .4], [3, .4], [3.5, .4]], g: .9 }, low: { i: 'dark', g: .38 }, mel: { i: 'horn', g: .8, y: 't2' }, pad: { i: 'voice', g: .34, y: 't2' }, hits: { pat: 'x.xxx.xx', g: .5, y: 't2' }, drum: { pat: 'X..x..X.', g: .8, y: 't3' }, arp: { i: 'plate', pat: '3 2 3 1', step: .5, g: .3, y: 't3' }, hi: { i: 'glass', g: .3, y: 't3' } },
     S: { I: { ch: 'Dm Dm' }, A: { ch: 'Dm Dm Db Db Gm Gm Ed A7', mel: '-:4 | -:4 | F4:1.5 D4:.5 A#3:2 | -:4 | G4:1.5 D4:.5 A#3:2 | -:4 | A#4:1.5 G4:.5 E4:2 | C#4:4', hi: '-:8 | F5:4 | A#5:4 | G5:4 | A#5:4 | E5:4 | G5:4' }, B: { ch: 'Bb Bb G G Ed Ed A7 A7', mel: 'D5:1.5 A4:.5 F4:2 | -:2 F4:1 A4:1 | D5:1.5 A#4:.5 G4:2 | -:4 | E4:1.5 G4:.5 D5:2 | C5:2 A#4:2 | C#5:1.5 G4:.5 E4:2 | -:4', hi: 'A5:8 | D6:8 | A#5:8 | C#6:8' }, Z: { ch: 'G Dm D:2', mel: 'D4:2 G4:2 | F4:2 A4:2 | F#4:4 | -:4' } },
     form: ['I@.7 bass low', 'A@.85 bass low mel pad hits drum hi', 'B bass low mel pad hits drum arp hi', 'A bass low mel pad hits drum arp hi', 'B bass low mel pad hits drum arp hi'], out: 'Z@.7 low mel>horn' },
 
