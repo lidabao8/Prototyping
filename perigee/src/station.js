@@ -80,6 +80,7 @@ export class Hull {
 }
 
 const PRIO = ['scrubber', 'o2gen', 'heater', 'water', 'recycler', 'sabatier', 'laser', 'nav', 'dish', 'hydro', 'research', 'galley', 'furnace'];
+const prio = e => (PRIO.indexOf(e.type) + 1) || 99; // machines that are not in the list get power last
 let uid = 1;
 export class Station extends Hull {
   constructor(scene, mats, world) {
@@ -139,7 +140,7 @@ export class Station extends Hull {
     for (const e of this.eqs) { e.want = false; if (e.hp <= 0 || !e.on) continue; if (e.type === 'solar') { const k = this.sunV.dot(e.fwd); e.out = 3 * Math.sqrt(Math.max(0, 1 - k * k)) * this.sunI * e.dep; gen += e.out; } if (e.type === 'rtg') gen += e.out = 1.8; const X = MACH[e.type]; if (X?.gen) gen += X.gen(this, e) || 0;
       const s = e.st; e.want = { scrubber: A.co2 > .12, o2gen: A.o2 < 21.2 && this.water > .02, heater: this.T < 19 || (e.run && this.T < 20.5), water: s.ice > 0 && this.water < this.waterCap - .01, recycler: this.water < this.waterCap, sabatier: A.co2 > .3 && this.water < this.waterCap, hydro: s.p?.seed && s.p.t < 1 && this.water > .01, furnace: s.n > 0, galley: s.n > 0, research: true, nav: true, dish: true, laser: true }[e.type] || X?.want?.(this, e) || false; }
     const lights = .08 * n; let av = gen + (this.bat > .001 ? 99 : 0), used = 0; const lit = av >= lights; if (lit) { av -= lights; used += lights; } this.dark = !lit;
-    let inside = lit ? lights : 0, short = false; const L = this.eqs.filter(e => e.want).sort((a, b) => PRIO.indexOf(a.type) - PRIO.indexOf(b.type));
+    let inside = lit ? lights : 0, short = false; const L = this.eqs.filter(e => e.want).sort((a, b) => prio(a) - prio(b));
     for (const e of this.eqs) if (!e.want) e.run = 0; for (const e of L) { const q = MACH[e.type]?.load?.(this, e) ?? BUILDS[e.type].load ?? 0; e.kw = q; if (av >= q) { av -= q; used += q; e.run = 1; if (e.kind === 'rack') inside += q; } else { e.run = 0; short = true; } }
     const cap = this.batCap; this.bat = cl(this.bat + (gen - used) * m, 0, cap); S.gen = gen; S.used = used; S.short = short || this.dark;
     // air

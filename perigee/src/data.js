@@ -140,6 +140,15 @@ export const MODES = {
   harsh:  { n: 'Harsh', d: 'More debris, more storms, and less time.', ev: 1.6, use: 1.25 },
 };
 
+// Automation. cap: items a locker takes from the ducts. step: seconds for one item in a duct. water, seat: ice kept in a processor and a plant. spare: ice kept back for drinking water.
+// drone and fixer: v is top speed in m/s, a is thrust in m/s², range is how far they fly, rest is the shortest time between two launches in seconds, max is what a dock holds.
+// fixer: heal is condition per second, seal is seconds for one puncture. keep: low is how far the station falls in km before a burn, kg is one burn.
+export const AUTO = {
+  cap: 240, step: .9, water: 3, seat: 4, spare: 4, stockMax: 200,
+  drone: { v: 7, a: 3, range: 42, rest: 14, max: 24 }, fixer: { v: 5.5, a: 2.6, range: 60, rest: 2, heal: .12, seal: 5 },
+  propel: { max: 12, t: 6, kg: 6 }, keep: { min: 400, max: 620, step: 20, low: 6, kg: 10, clear: 14 },
+};
+
 export const PROC = {
   furnace: [
     { in: { scrap: 2 }, out: { alloy: 1 }, t: 14 },
