@@ -145,7 +145,7 @@ void main(){
   vec3 col=shade(rd);
   // Far away the edge of the planet and the rings are thinner than a pixel, so take more samples there.
   if(uAlt>.4&&uLow<.5&&rd.y<0.){ float D=1.+uAlt, pd=D*length(rd.xz), w=px*D*1.5; bool edge=abs(pd-1.)<w+.03;
-    if(edge||(uGiant>.5&&pd<2.5)){ col=min(col,vec3(20.)); gN=1; for(int i=1;i<4;i++){ vec2 j=vec2(i==1?.5:i==2?-.25:.25,i==1?.12:i==2?.5:-.45); col+=min(shade(normalize(rd+dx*j.x+dy*j.y)),vec3(20.)); } col*=.25; } }
+    if(edge||(uAlt>3.&&pd<1.)||(uGiant>.5&&uAlt>1.4&&pd>1.&&pd<2.5)){ gN=1; for(int i=1;i<4;i++){ vec2 j=vec2(i==1?.5:i==2?-.25:.25,i==1?.12:i==2?.5:-.45); col+=shade(normalize(rd+dx*j.x+dy*j.y)); } col*=.25; } }
   o=vec4(col,1.);
 }`;
 // Cloud bands for the giant, baked once. RGB is color and A is cloud height.
