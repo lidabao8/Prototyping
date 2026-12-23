@@ -14,10 +14,11 @@ let Z = null; // the state of this game. It is also game.hz, for tests and other
 // --- fire: the look
 // Without gravity there is no "up" for hot gas, so a flame is a round blue shell where fuel meets air. Soot glows orange only near the machine, where the fans feed it.
 const quad = new THREE.PlaneGeometry(2, 2), flameV = /* glsl */`varying vec3 vW; void main(){ vec4 p=modelMatrix*vec4(position,1.); vW=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }`;
+const noise3 = `float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+1.),f.x),f.y),f.z); }`;
 const flameF = /* glsl */`
 uniform vec3 uC,uN,uB; uniform float uR,uS,uT,uSeed; varying vec3 vW;
-float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+1.),f.x),f.y),f.z); }
+${noise3}
 float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 void main(){
   vec3 rd=normalize(vW-cameraPosition), oc=(cameraPosition-uC)/uR; float b=dot(oc,rd), c=dot(oc,oc)-3.24, d=b*b-c; if(d<0.) discard;
@@ -28,30 +29,32 @@ void main(){
   for(int i=0;i<N;i++){
     vec3 p=oc+rd*(t0+dt*(float(i)+j)); float g=dot(p-uB,uN); if(g<0.) continue;                    // the front panel of the machine
     float w=n3(p*2.1-uN*uT*.42+uSeed), w2=n3(p*5.2-uN*uT*.9+uSeed*2.);
-    float s=smin(length(p)-.70,length(p-k1)-.52,.34); s=smin(s,length(p-k2)-.44,.30); s=smin(s,length(p-k3)-.50,.34); s+=(w-.5)*.46+(w2-.5)*.13;
-    float sh=exp(-s*s*92.), in_=smoothstep(.02,-.22,s), core=smoothstep(-.20,-.74,s+g*.20)*(.35+1.1*w2);
-    col+=dt*(vec3(.16,.50,2.1)*sh*2.9+vec3(.42,.74,1.35)*exp(-pow((s+.085)*11.,2.))*1.35+vec3(.09,.17,.42)*in_*.55+vec3(3.6,1.18,.20)*core*2.2*uS);
-    sm+=dt*exp(-max(s,0.)*3.6)*step(0.,s)*.05*w;
+    float s=smin(length(p)-.70,length(p-k1)-.52,.34); s=smin(s,length(p-k2)-.44,.30); s=smin(s,length(p-k3)-.50,.34); s+=(w-.5)*.30+(w2-.5)*.07;
+    float sh=exp(-s*s*70.), in_=smoothstep(.02,-.22,s), core=smoothstep(-.10,-.62,s+g*.16)*(.35+1.1*w2);
+    col+=dt*(vec3(.13,.46,2.3)*sh*4.2+vec3(.45,.80,1.40)*exp(-(s+.10)*(s+.10)*81.)*1.5+vec3(.10,.20,.52)*in_*1.3+vec3(3.6,.92,.09)*core*2.5*uS);
+    sm+=dt*(in_*.55+exp(-max(s,0.)*4.)*.05*w);
   }
-  gl_FragColor=vec4(col*(.55+.45*uS)*1.55,min(sm*uS,.4));
+  gl_FragColor=vec4(col*(.55+.45*uS)*1.55,min(sm,.62));
 }`;
 const pool = []; // drawn flames, used again for each fire
 function flame(g, i) {
   if (pool[i]) return pool[i]; const m = new THREE.Mesh(quad, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, toneMapped: false, vertexShader: flameV, fragmentShader: flameF, uniforms: { uC: { value: V3() }, uN: { value: V3(0, 0, 1) }, uB: { value: V3() }, uR: { value: .3 }, uS: { value: 1 }, uT: { value: 0 }, uSeed: { value: i * 7.3 } } }));
   m.frustumCulled = false; m.renderOrder = 948; m.visible = false; g.scene.add(m); return pool[i] = m;
 }
-// Soot on the machine. It stays until the machine is repaired.
-const soot = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, toneMapped: false, vertexShader: 'varying vec2 u; void main(){ u=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `varying vec2 u; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
-    void main(){ float r=length(u*vec2(1.,1.06)), a=atan(u.y,u.x), f=n(u*4.)*.5+n(u*9.+3.)*.3+n(u*23.)*.2, k=n(vec2(a*5.,r*1.6))*.5; float d=smoothstep(1.02,.12,r+(f-.5)*.62+(k-.25)*.35); gl_FragColor=vec4(vec3(.010,.009,.008)+vec3(.05,.045,.04)*smoothstep(.62,.8,f)*d,d*.93); }` });
-function char(e) { const on = e.st.char > .02 && e.hp < 1; if (!on) { if (e.hp >= 1 && e.st.char) e.st.char = 0; if (e.soot) e.soot.visible = false; return; } if (!e.soot) { const m = e.soot = new THREE.Mesh(quad, soot); m.position.set(.04, -.04, .372); m.renderOrder = 4; e.g.add(m); } e.soot.visible = true; e.soot.scale.setScalar(.26 + .44 * e.st.char); }
+// Soot on the machine. It draws the machine again in black around the place of the fire, so it follows every part. It stays until a repair.
+const sootM = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, toneMapped: false, uniforms: { uM: { value: new THREE.Matrix4() }, uC: { value: V3() }, uA: { value: 0 } }, vertexShader: 'uniform mat4 uM; varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=(uM*w).xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+  fragmentShader: `uniform vec3 uC; uniform float uA; varying vec3 vP; ${noise3} void main(){ vec3 q=vP-uC; float r=length(q*vec3(1.,1.,.55))/(.26+.62*uA), f=n3(vP*7.)*.55+n3(vP*17.+4.)*.30+n3(vP*48.)*.15; float d=smoothstep(1.05,.42,r+(f-.5)*.80); d*=.80+.35*n3(vP*31.+9.); float ash=smoothstep(.60,.80,n3(vP*38.+2.))*d; if(d<.004) discard; gl_FragColor=vec4(vec3(.007,.006,.0055)+vec3(.045,.042,.040)*ash,min(d,1.)*.95); }` });
+function char(e) {
+  const s = e.st; if (!(s.char > .02 && e.hp < 1)) { if (e.hp >= 1) s.char = 0; if (e.soot) e.soot.visible = false; return; }
+  if (!e.soot) { const m = e.soot = sootM(), L = []; m.uniforms.uM.value.copy(e.g.matrix).invert(); m.uniforms.uC.value.set(s.cx || 0, s.cy || 0, .42); e.g.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry.attributes.normal) L.push(o); }); for (const o of L) { const q = new THREE.Mesh(o.geometry, m); q.renderOrder = 6; o.add(q); } }
+  e.soot.visible = true; e.soot.uniforms.uA.value = s.char; }
 
 // --- fire: the rules
 const linked = (S, a, b) => a === b || !!a && !!b && [0, 1, 2, 3, 4, 5].some(d => S.nb(a, d) === b && S.open(a, d));
 const place = (S, f) => { const e = f.e; f.n = e.fwd.clone(); f.b = e.pos.clone().addScaledVector(e.fwd, .40); f.cell = e.cell; f.o = f.b.clone().addScaledVector(V3().setFromMatrixColumn(e.g.matrix, 0), f.x).addScaledVector(V3().setFromMatrixColumn(e.g.matrix, 1), f.y); f.p = f.o.clone(); return f; };
 const burns = e => e.kind === 'rack' && e.hp > 0 && !SAFE.has(e.type) && !Z.fires.some(f => f.e === e);
 // Starts a fire at machine e. spark: seconds of sparks before the flame shows.
-export function ignite(g, e, spark = 0, s = .02) { if (!e || Z.fires.length >= F.most) return null; const f = place(g.st, { e, s, sp: spark, hot: 0, seed: R() * 40, x: (R() - .5) * .3, y: (R() - .5) * .3, r: .1 }); Z.fires.push(f); Z.fireT = F.gap / g.M.ev; Z.last = Z.play; if (!spark) alarm(g, f); return f; }
+export function ignite(g, e, spark = 0, s = .02) { if (!e || Z.fires.length >= F.most) return null; const f = place(g.st, { e, s, sp: spark, hot: 0, seed: R() * 40, x: (R() - .5) * .3, y: (R() - .5) * .3, r: .1 }); Z.fires.push(f); if (!e.st.char) { e.st.cx = f.x; e.st.cy = f.y; } Z.fireT = F.gap / g.M.ev; Z.last = Z.play; if (!spark) alarm(g, f); return f; }
 function alarm(g, f) { f.said = 1; g.note(BUILDS[f.e.type].n + ' on fire', g.pl.inv.firex > 0 ? 'Aim at the flame and hold E to use a fire bottle.' : 'You have no fire bottle. Craft one, or turn the machine off to stop its air.', 'bad'); g.snd.play('alarm'); if (g.pl.p.distanceTo(f.p) < 14) g.snd.play('flame'); }
 const away = g => g.st.ambient(g.pl.p) < .1 && g.pl.stationDist() > F.far;
 const stormy = g => Z.stormT < 60 && !g.world.quiet;
@@ -59,8 +62,8 @@ function maybe(g, dt) { // a short in a busy or damaged machine
   if (Z.play < F.after || Z.fireT > 0 || Z.fires.length || Z.play - Z.last < F.quiet || g.world.quiet || g.world.shower || g.burn || stormy(g) || g.st.air.o2 < F.min + 3 || away(g)) return;
   let w = 0; const L = g.st.eqs.filter(e => e.run && burns(e)).map(e => { const k = (BUSY[e.type] || 1) * (e.hp < 1 ? 5 : 1); w += k; return [k, e]; }); if (!L.length || R() > dt * Math.min(w, 16) / 16 / F.mean * g.M.ev) return;
   let r = R() * w; for (const [k, e] of L) if ((r -= k) <= 0) { ignite(g, e, 2.6); return; } }
-function douse(g, f, how) { if (f.out) return; f.out = 1; f.how = how; if (how === 'bottle') { g.pl.inv.firex--; g.snd.play('seal'); fog(g, f.p, f.n, 34, 1.5); } }
-function fog(g, p, n, k, v) { for (let i = 0; i < k; i++) { const c = .20 + R() * .14; g.fx.add(p.clone().add(any(.16)), any(v * .55).addScaledVector(n, v * (.1 + R() * .5)), [c, c * 1.05, c * 1.12], .16, .05 + R() * .05, 1.6 + R() * 1.4, 0, .32); } }
+function douse(g, f, how) { if (f.out) return; f.out = 1; f.how = how; if (how === 'bottle') { g.pl.inv.firex--; g.snd.play('seal'); fog(g, f.p, f.n, 70, 1.5); } }
+function fog(g, p, n, k, v) { for (let i = 0; i < k; i++) { const c = (.50 + R() * .3) * lit(g); g.fx.add(p.clone().add(any(.16)), any(v * .55).addScaledVector(n, v * (.1 + R() * .5)), [c * 1.4, c * 1.44, c * 1.5], .62, .07 + R() * .05, 1.6 + R() * 1.6, 0, .5); } }
 function fires(g, dt, t) {
   const S = g.st, P = g.pl, A = S.air, m = dt / 60, n = S.n; let heat = 0;
   for (const f of [...Z.fires]) {
@@ -68,7 +71,7 @@ function fires(g, dt, t) {
     if (f.sp > 0 && e) { f.sp -= dt; if ((f.zt = (f.zt || 0) - dt) < 0) { f.zt = .18 + R() * .55; g.fx.sparks(f.o, 9, f.n); f.zap = 1; if (P.p.distanceTo(f.o) < 12) g.snd.play('zap'); } f.zap = Math.max(0, (f.zap || 0) - dt * 9); if (!e.run) { f.sp = 0; Z.fires.splice(Z.fires.indexOf(f), 1); continue; } if (f.sp <= 0) alarm(g, f); continue; }
     f.sp = 0; const air = cl((A.o2 - F.min) / 5, 0, 1), fed = !!e && e.on && !S.dark && air > 0 && S.pressure > 30;   // fans bring oxygen to the flame. Without them it smothers in its own exhaust.
     if (f.out) f.s -= dt / .55; else if (f.gas) f.s -= dt / Q.out * 1.05; else if (air <= 0 || S.pressure <= 30) f.s -= dt / 5; else if (fed) f.s = Math.min(1, f.s + dt / F.grow * (.4 + .6 * air)); else f.s -= dt / (e ? 70 : 12);
-    f.fed = fed; if (f.s <= 0) { Z.fires.splice(Z.fires.indexOf(f), 1); if (e && !BUILDS[e.type].load) e.on = true; if (e && f.how !== 'spread') g.note('The fire is out', e.hp <= 0 ? `Repair the ${lower(e)}.` : e.hp < 1 ? `The ${lower(e)} is damaged.` : '', 'good'); for (let i = 0; i < 9; i++) g.fx.add(f.p.clone().add(any(.12)), any(.16).addScaledVector(f.n, .14), [.012, .012, .013], .2, .05, 4 + R() * 3, 0, .3); continue; }
+    f.fed = fed; if (f.s <= 0) { Z.fires.splice(Z.fires.indexOf(f), 1); if (e && !BUILDS[e.type].load) e.on = true; if (e && f.how !== 'spread') g.note('The fire is out', e.hp <= 0 ? `Repair the ${lower(e)}.` : e.hp < 1 ? `The ${lower(e)} is damaged.` : '', 'good'); for (let i = 0; i < 26; i++) g.fx.add(f.p.clone().add(any(.12)), any(.16).addScaledVector(f.n, .14), [.025, .025, .027], .24, .10, 4 + R() * 3, 0, .16); continue; }
     const s = f.s; A.o2 = Math.max(0, A.o2 - F.o2 * s * m / n); A.co2 += F.co2 * s * m / n; heat += F.heat * s;
     if (e) { e.hp = Math.max(0, e.hp - dt / F.hurt * s); e.st.char = Math.max(e.st.char || 0, Math.min(1, .25 + s * .75)); if (e.hp <= 0 && !f.dead) { f.dead = 1; g.note(BUILDS[e.type].n + ' damaged', 'The fire destroyed it. Put the fire out, then repair it.', 'bad'); }
       if (s >= 1 && (f.hot += dt) > F.spread) { f.hot = 0; let b = null, bd = 9; for (const q of S.eqs) if (q.cell === e.cell && burns(q)) { const d = q.pos.distanceTo(e.pos); if (d < bd) { bd = d; b = q; } } if (b) { const q = ignite(g, b, 0, .05); if (q) { for (let i = 0; i < 12; i++) g.fx.add(f.p.clone().lerp(q.p, i / 12).add(any(.08)), any(.1), [5, 1.9, .4], 0, .008, .9 + i * .06); } } } }
@@ -82,20 +85,22 @@ function fires(g, dt, t) {
 }
 function drawFires(g, dt, t) {
   const S = g.st, C = g.cam.position; for (let i = 0; i < F.most; i++) { const f = Z.fires[i], m = f || pool[i] ? flame(g, i) : null; if (!m) continue; m.visible = false; if (!f || f.sp > 0) continue;
-    const r = f.r = damp(f.r, .085 + .27 * Math.sqrt(Math.max(f.s, 0)), 5, dt), U = m.material.uniforms; f.a = (f.a || 0) + dt * (f.fed === false ? .5 : 1);
+    const r = f.r = damp(f.r, .07 + .37 * Math.max(f.s, 0) ** .6, 5, dt), U = m.material.uniforms; f.a = (f.a || 0) + dt * (f.fed === false ? .5 : 1);
     f.p.copy(f.o).addScaledVector(f.n, r * .72); U.uC.value.copy(f.p); U.uN.value.copy(f.n); U.uB.value.copy(f.b).sub(f.p).divideScalar(r); U.uR.value = r; U.uS.value = cl(f.s * 1.25, .12, 1) * (f.fed === false ? .45 : 1); U.uT.value = f.a; U.uSeed.value = f.seed;
     const B = r * 1.8, d = C.distanceTo(f.p), q = Math.max(d - B, .05), h = d > B * 1.05 ? q * B / Math.sqrt(d * d - B * B) : 4; m.visible = true; m.position.copy(C).lerp(f.p, q / Math.max(d, .01)); m.quaternion.copy(g.cam.quaternion); if (d > .05) m.lookAt(C); m.scale.setScalar(Math.min(h, 4) * 1.03);
-    if (dt > 0 && d < 16) { if (R() < dt * (3 + 9 * f.s)) g.fx.add(f.p.clone().add(any(r * .7)), any(.12).addScaledVector(f.n, .10 + R() * .16), [4.2, 1.5, .3], 0, .0035 + R() * .004, 1.4 + R()); if (R() < dt * 7 * f.s) { const v = .010 + R() * .012; g.fx.add(f.p.clone().addScaledVector(f.n, r * .7).add(any(r * .6)), any(.10).addScaledVector(f.n, .12), [v, v, v * 1.05], .13, .05, 5 + R() * 3, 0, .28); } } }
+    if (dt > 0 && d < 16) { if (R() < dt * (3 + 9 * f.s)) g.fx.add(f.p.clone().add(any(r * .7)), any(.12).addScaledVector(f.n, .10 + R() * .16), [4.2, 1.5, .3], 0, .0035 + R() * .004, 1.4 + R()); for (let i = many(dt, 24 * f.s); i > 0; i--) { const v = .022 + R() * .022; g.fx.add(f.p.clone().addScaledVector(f.n, r * .7).add(any(r * .6)), any(.10).addScaledVector(f.n, .12), [v, v, v * 1.05], .20, .10, 4 + R() * 3, 0, .16); } } }
   for (const e of S.eqs) if (e.st.char) char(e);
   // the fog of a suppression unit: a jet from its valve, and one from the duct of each module it protects
-  for (const e of S.eqs) if (e.type === 'suppress' && e.st.f > 0 && dt > 0) { const k = sm(e.st.f, 0, .5), o = e.pos.clone().addScaledVector(e.fwd, .5); for (let i = 0; i < 4; i++) jet(g, o, e.fwd, k); for (const f of Z.fires) if (f.cell !== e.cell && linked(S, e.cell, f.cell)) { const q = S.center(f.cell).add(V3(0, 1.7, 0)), n = f.p.clone().sub(q).normalize(); for (let i = 0; i < 3; i++) jet(g, q, n, k); } }
+  for (const e of S.eqs) if (e.type === 'suppress' && e.st.f > 0 && dt > 0) { const k = sm(e.st.f, 0, .5), o = e.pos.clone().addScaledVector(e.fwd, .5); for (let i = many(dt, 210); i > 0; i--) jet(g, o, e.fwd, k); for (const f of Z.fires) if (f.cell !== e.cell && linked(S, e.cell, f.cell)) { const q = S.center(f.cell).add(V3(0, 1.7, 0)), n = f.p.clone().sub(q).normalize(); for (let i = many(dt, 120); i > 0; i--) jet(g, q, n, k); } }
 }
-const jet = (g, o, n, k) => { const c = (.16 + R() * .12) * k; g.fx.add(o.clone().add(any(.05)), n.clone().multiplyScalar(2.2 + R() * 2.4).add(any(1.1)), [c, c * 1.05, c * 1.12], .12 * k, .05 + R() * .04, .7 + R() * .9, 0, .55); };
+const jet = (g, o, n, k) => { const c = (.62 + R() * .3) * k * lit(g); g.fx.add(o.clone().add(any(.05)), n.clone().multiplyScalar(1.6 + R() * 2.6).add(any(.95)), [c, c * 1.03, c * 1.08], .62 * k, .06 + R() * .05, 1.2 + R() * 1.7, 0, .75); };
+const many = (dt, rate) => { const n = dt * rate; return (n | 0) + (R() < n % 1 ? 1 : 0); };   // how many particles in this frame
+const lit = g => .10 + .90 * g.st.lamp;   // fog is as bright as the cabin
 // The bottle in the left hand, while E is down.
 function bottle(g, dt) {
-  const H = g.hands, on = g.playing && Z.spray > 0; Z.spray = Math.max(0, (Z.spray || 0) - dt); if (!Z.bot && on) { Z.bot = prop('firex', g.mats.hand); Z.bot.scale.setScalar(.62); Z.bot.position.set(.02, .07, -.03); Z.bot.rotation.set(-.35, .2, .1); H.left.add(Z.bot); } if (Z.bot) Z.bot.visible = on;
+  const H = g.hands, on = g.playing && Z.spray > 0; Z.spray = Math.max(0, (Z.spray || 0) - dt); if (!Z.bot && on) { Z.bot = prop('firex', g.mats.hand); Z.bot.scale.setScalar(.5); Z.bot.position.set(.02, .07, -.03); Z.bot.rotation.set(-.35, .2, .1); H.left.add(Z.bot); } if (Z.bot) Z.bot.visible = on;
   if (!g.playing || !(dt > 0) || !(H.pt > 0) || H.prompt?.t !== 'Fire') return; const eye = g.pl.eye(), dir = g.pl.dir(); let f = null, best = 9; for (const q of Z.fires) if (q.near) { const a = q.p.clone().sub(eye).angleTo(dir); if (a < best) { best = a; f = q; } } if (!f) return; Z.spray = .5; if ((Z.sst = (Z.sst || 0) - dt) < 0) { Z.sst = .42; g.snd.play('spray'); }
-  f.s = Math.max(.03, f.s - dt * .16); const o = Z.bot ? Z.bot.getWorldPosition(V3()) : g.pl.eye(), v = f.p.clone().sub(o), L = v.length(); v.divideScalar(L || 1); for (let i = 0; i < 4; i++) { const c = .20 + R() * .14; g.fx.add(o.clone().addScaledVector(v, .1 + R() * .1), v.clone().multiplyScalar(L / .42 * (.8 + R() * .4)).add(any(.55)), [c, c * 1.05, c * 1.12], .10, .012, .55, 0, .9); }
+  f.s = Math.max(.03, f.s - dt * .16); const o = Z.bot ? Z.bot.getWorldPosition(V3()) : g.pl.eye(), v = f.p.clone().sub(o), L = v.length(); v.divideScalar(L || 1); for (let i = many(dt, 260); i > 0; i--) { const c = (1.0 + R() * .5) * lit(g); g.fx.add(o.clone().addScaledVector(v, .1 + R() * .1), v.clone().multiplyScalar(L / .42 * (.8 + R() * .4)).add(any(.5)), [c, c * 1.03, c * 1.08], .85, .024, .6, 0, .75); }
 }
 
 // --- solar storm
@@ -112,13 +117,13 @@ function storm(g, dt, t) {
     if ((Z.trip -= dt) < 0) { Z.trip = (12 + R() * 16) / g.M.ev; const L = S.eqs.filter(e => TRIP.has(e.type) && e.on && e.hp > 0 && !S.eqs.some(q => q.type === 'shelter' && q.cell === e.cell && q.hp > 0)); if (L.length) { const e = L[R() * L.length | 0]; e.on = false; e.st.trip = 1; Z.tripped = 1; g.note(BUILDS[e.type].n + ' tripped', 'Radiation upset it. Switch it on again.', 'info'); g.snd.play('zap'); } }
     if (Z.stormT < -X.len) { Z.stormT = X.every[0] + R() * (X.every[1] - X.every[0]); Z.warned = Z.on = 0; g.storm = 0; S.sunK = S.dragK = 1; g.note('The solar storm is over', S.eqs.some(e => e.st.trip && !e.on) ? 'Switch the tripped machines on again.' : 'You can go outside.', 'good'); }
     // charged particles make flashes in the eye, with the eyelids open or shut
-    if (r > 0 && R() < dt * (2 + r * 9)) flash(g); if (r > 0 && R() < dt * (3 + r * 14)) g.snd.play('geiger', .7 + R() * .5);
+    if (r > 0 && R() < dt * (3 + r * 14)) flash(g); if (r > 0 && R() < dt * (3 + r * 14)) g.snd.play('geiger', .7 + R() * .5);
   }
   if (r > 0) g.dose = Math.min(100, g.dose + r * dt); else if (!on || !r) g.dose = Math.max(0, g.dose - 100 / X.decay * dt);
   if (g.dose > X.sick) { const q = (g.dose - X.sick) / (100 - X.sick); g.hurt((q * .75 + (P.food > 25 && P.water > 25 && P.hp < 100 ? .9 : 0)) * dt, 'The solar storm gave you too much radiation', true); }
   for (const e of S.eqs) if (e.st.trip && e.on) e.st.trip = 0;
 }
-function flash(g) { const C = g.cam, q = C.quaternion, a = R() * 6.28, r = Math.sqrt(R()) * .3, z = -.36, p = V3(Math.cos(a) * r * 1.6, Math.sin(a) * r, z).applyQuaternion(q).add(C.position), line = R() < .55, v = line ? V3(R() - .5, R() - .5, 0).normalize().multiplyScalar(1 + R() * 2).applyQuaternion(q) : V3(), k = 2.5 + R() * 6; g.fx.add(p, v, [k * .93, k * .97, k * 1.1], 0, .0006 + R() * .0009, .07 + R() * .09, line ? .012 + R() * .02 : 0); }
+function flash(g) { const C = g.cam, q = C.quaternion, a = R() * 6.28, r = Math.sqrt(R()) * .3, z = -.36, p = V3(Math.cos(a) * r * 1.6, Math.sin(a) * r, z).applyQuaternion(q).add(C.position), line = R() < .55, v = line ? V3(R() - .5, R() - .5, 0).normalize().multiplyScalar(1 + R() * 2).applyQuaternion(q) : V3(), k = 2.5 + R() * 6; g.fx.add(p, v, [k * .93, k * .97, k * 1.1], 0, .0006 + R() * .0009, .09 + R() * .10, line ? .012 + R() * .02 : 0); }
 // The best place to wait: the storm shelter, or a module with a full water processor.
 function cover(g) { const S = g.st; let b = null; for (const e of S.eqs) if (e.hp > 0) { if (e.type === 'shelter') return { k: 'safe', c: e.cell }; if (e.type === 'water' && S.water > X.liters && !b) b = { k: 'water', c: e.cell }; } return b; }
 
@@ -128,7 +133,7 @@ SYS.push({
   reset(g, sv) {
     for (const m of pool) if (m) m.visible = false; Z = g.hz = fresh(g); g.dose = 0; g.storm = 0; Z.play = Math.max(0, g.time - 40); if (Z.play) Z.stormT = Math.max(X.first - Z.play, 420 + R() * 600); if (!sv) { if (g.post) g.post.f.uRad.value = 0; return; }
     const N = v => Number.isFinite(v); for (const k of ['play', 'last', 'fireT', 'stormT', 'trip']) if (N(sv[k])) Z[k] = sv[k]; g.dose = N(sv.dose) ? sv.dose : 0; Z.warned = sv.warned ? 1 : 0; Z.on = active() ? 1 : 0; Z.au = Z.on;
-    for (const f of sv.fires || []) { const e = g.st.eqs[f.i]; if (e) Z.fires.push(Object.assign(place(g.st, { ...f, e, hot: 0 }), { r: .085 + .27 * Math.sqrt(f.s) })); }
+    for (const f of sv.fires || []) { const e = g.st.eqs[f.i]; if (e) Z.fires.push(Object.assign(place(g.st, { ...f, e, hot: 0 }), { r: .07 + .37 * f.s ** .6 })); }
   },
   save(g) { return { play: Z.play, last: Z.last, fireT: Z.fireT, stormT: Z.stormT, trip: Z.trip, warned: Z.warned, dose: g.dose, fires: Z.fires.filter(f => f.e && !f.out).map(f => ({ i: g.st.eqs.indexOf(f.e), s: f.s, sp: f.sp, seed: f.seed, x: f.x, y: f.y })) }; },
   update(g, dt, t) {

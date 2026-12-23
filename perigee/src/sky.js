@@ -51,15 +51,15 @@ vec3 aurora(vec3 ro, vec3 rd, float b, float pd, bool hit){
   float oval=uGiant>.5?.60:.66; vec3 col=vec3(0);
   float c0=abs((uMag*(ro+rd*ta)).y), c1=abs((uMag*(ro+rd*(ta+.5*T))).y), c2=abs((uMag*(ro+rd*(hit?t0:h1-b))).y);
   if(max(c0,max(c1,c2))<cos(oval+.42)) return col;
-  int N=hit?14:34; float dt=T/float(N), pt=0., ph=0.; vec3 s0=vec3(0); const vec3 W=vec3(.0036,.0050,.0030);
-  for(int i=0;i<=N;i++){
-    float x=dt*float(i), t=ta+x+(x>L?G:0.); vec3 p=ro+rd*t; float r=length(p); p/=r; vec3 q=uMag*p;
+  int N=hit?14:40; float dt=T/float(N), pt=0., ph=0., j=h13(vec3(gl_FragCoord.xy*.71,fract(uT)*97.)); vec3 s0=vec3(0); const vec3 W=vec3(.0036,.0050,.0030);
+  for(int i=0;i<=N+1;i++){
+    float x=clamp(dt*(float(i)-j),0.,T), t=ta+x+(x>L?G:0.); vec3 p=ro+rd*t; float r=length(p); p/=r; vec3 q=uMag*p;
     float th=acos(min(abs(q.y),1.)), u=atan(q.z,q.x)/6.2831853+(q.y<0.?.37:0.), h=(r-R0)/(R1-R0);
     vec4 A=textureLod(tAur,vec2(u*3.,uT*.0028),0.), B=textureLod(tAur,vec2(u*10.+(A.a-.5)*.35,th*1.6+uT*.011),0.);
     vec3 s=vec3(th-oval)-vec3(-.062,.0,.050)-(A.rgb-.5)*.20-(B.rgb-.5)*.052;
-    if(i>0&&t-pt<dt*1.6){
-      vec3 ds=s-s0, k=sign(ds)*max(abs(ds),1e-5), I=dt*W*.886*(tanh(clamp(1.2*s/W,-9.,9.))-tanh(clamp(1.2*s0/W,-9.,9.)))/k;
-      float night=1.-smoothstep(-.20,.02,dot(p,uSun)), wide=exp(-pow((th-oval)/.085,2.))*dt*.045;
+    float st=t-pt; if(i>0&&st>1e-6&&st<dt*1.6){
+      vec3 ds=s-s0, k=sign(ds)*max(abs(ds),1e-5), I=st*W*.886*(tanh(clamp(1.2*s/W,-9.,9.))-tanh(clamp(1.2*s0/W,-9.,9.)))/k;
+      float night=1.-smoothstep(-.20,.02,dot(p,uSun)), wd=(th-oval)/.085, wide=exp(-wd*wd)*st*.045;
       if(night>0.&&I.x+I.y+I.z+wide>1e-6){
         vec3 H=clamp(mix(vec3(ph),vec3(h),clamp(-s0/k,0.,1.)),0.,1.);
         vec3 C=textureLod(tAur,vec2(u*41.,uT*.021+.31),0.).gba, D=textureLod(tAur,vec2(u*113.,uT*.05+.7),0.).rgb, P=textureLod(tAur,vec2(u*2.+.5,uT*.0052+.13),0.).bra;
