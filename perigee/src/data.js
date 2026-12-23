@@ -25,6 +25,12 @@ export const ITEMS = {
   meal:     { n: 'Hot meal', d: 'Potatoes and greens. It also warms you.', food: 60, water: 12, warm: 25 },
   pouch:    { n: 'Water pouch', d: 'Half a liter to drink anywhere.', food: 0, water: 42 },
   patch:    { n: 'Hull patch', d: 'Seals one puncture. Aim at a leak and hold.' },
+  recorder: { n: 'Flight recorder', d: 'The last hours of a wreck. Decode it at a research bench for data.', data: 30 },
+  core:     { n: 'Drill core', d: 'Layers from inside a boulder. Analyze it at a research bench for data.', data: 10 },
+  super:    { n: 'Superalloy', d: 'Titanium and steel. It stays strong when it glows.' },
+  composite:{ n: 'Composite panel', d: 'Glass fiber in polymer. Light and stiff.' },
+  fuelrod:  { n: 'Fuel element', d: 'Fresh uranium in graphite. It is safe to hold until a reactor runs it.' },
+  firex:    { n: 'Fire bottle', d: 'Puts out one fire. Aim at the flame and hold.' },
   n2:       { n: 'Gas bottle', d: 'Nitrogen and oxygen. Vent it to raise cabin pressure.', use: 'vent' },
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
@@ -40,6 +46,7 @@ export const CRAFTS = [
   { id: 'patch', out: { patch: 2 }, cost: { foil: 1, polymer: 1, scrap: 1 }, t: 1 },
   { id: 'pouch', out: { pouch: 1 }, cost: { polymer: 1 }, liters: .5, t: .8 },
   { id: 'prop', n: 'Propellant', d: 'Ice packed into the thruster tank, 10 kg at a time.', icon: 'ice', cost: { ice: 2 }, prop: 10, t: 1 },
+  { id: 'firex', out: { firex: 1 }, cost: { alloy: 1, polymer: 1 }, need: ['alloy'], t: 1 },
   { id: 'n2', out: { n2: 1 }, cost: { alloy: 1, ice: 2 }, need: ['alloy'], t: 2 },
   { id: 'tank2', up: 'tank2', n: 'Large oxygen tank', d: 'Your suit holds twice the oxygen.', icon: 'n2', cost: { alloy: 3, polymer: 4, wire: 2 }, need: ['alloy'], t: 3 },
   { id: 'grap2', up: 'grap2', n: 'Long-line grapple', d: 'More range and a faster winch.', icon: 'grapple', cost: { steel: 2, wire: 5, alloy: 2 }, need: ['steel'], t: 3 },
@@ -82,14 +89,64 @@ export const BUILDS = {
   thruster: { kind: 'ext', g: 'Orbit', n: 'Thruster', d: 'Pushes the station. More thrusters waste less propellant.', cost: { steel: 3, titanium: 2, chip: 1 }, need: ['steel', 'titanium', 'chip'], reach: 1 },
   dish:     { kind: 'ext', g: 'Orbit', n: 'Radar dish', d: 'Finds more contacts and gives an earlier debris warning.', cost: { alloy: 3, chip: 1, wire: 4 }, need: ['chip', 'alloy'], reach: 1, load: .3 },
   laser:    { kind: 'ext', g: 'Orbit', n: 'Laser broom', d: 'Burns debris off course before it hits.', cost: { titanium: 3, lithium: 3, chip: 3, glass: 2 }, need: ['titanium', 'lithium', 'chip', 'glass'], reach: 1, load: .4 },
+
+  tether:   { kind: 'ext', g: 'Power', n: 'Tether', d: 'A long wire that cuts the magnetic field. It makes power and lowers the orbit, or it uses power and raises the orbit.', cost: { wire: 14, alloy: 4, chip: 1 }, proj: 'tether', reach: 2 },
+  suppress: { kind: 'rack', g: 'Safety', n: 'Fire suppression', d: 'Floods its module with nitrogen when a fire starts there. It protects the modules beside it too.', cost: { alloy: 3, wire: 3, n2: 2 }, proj: 'suppress', load: .1 },
+  shelter:  { kind: 'rack', g: 'Safety', n: 'Storm shelter', d: 'Water-filled walls. In a solar storm you are safe in the module it is in.', cost: { polymer: 6, steel: 3, alloy: 2 }, proj: 'dosimetry' },
+
+  telescope:{ kind: 'ext', g: 'Science', n: 'Telescope', d: 'Collects research data, most of it on the dark side. Look through it to take a star sighting.', cost: { glass: 4, chip: 1, alloy: 3 }, proj: 'optics', reach: 1, load: .3 },
+
+  router:   { kind: 'rack', g: 'Automation', n: 'Cargo router', d: 'Moves items through the ducts: from nets and drones to lockers, and from lockers to machines.', cost: { chip: 1, wire: 5, alloy: 3 }, proj: 'logistics', load: .3 },
+  drone:    { kind: 'ext', g: 'Automation', n: 'Drone dock', d: 'A drone that catches debris and brings it back.', cost: { chip: 2, lithium: 1, alloy: 3, wire: 3 }, proj: 'drones', reach: 1, load: .4 },
+  fixer:    { kind: 'ext', g: 'Automation', n: 'Repair drone dock', d: 'A drone that repairs outside equipment and seals punctures. It uses hull patches from a locker.', cost: { chip: 3, titanium: 2, lithium: 2, wire: 3 }, proj: 'repair', reach: 1, load: .4 },
+  arm:      { kind: 'rack', g: 'Automation', n: 'Garden arm', d: 'Harvests and replants every hydroponic rack in its module. The food goes to a locker.', cost: { alloy: 4, chip: 1, wire: 3 }, proj: 'agronomy', load: .2 },
+  propel:   { kind: 'rack', g: 'Automation', n: 'Propellant plant', d: 'Splits ice into hydrogen and oxygen propellant.', cost: { steel: 3, wire: 4, titanium: 1 }, proj: 'cryo', load: 1.1 },
+
+  bigtank:  { kind: 'ext', g: 'Departure', n: 'Cryogenic tank', d: 'Holds 160 kg more propellant.', cost: { composite: 3, alloy: 3, foil: 6 }, proj: 'cryo', reach: 2 },
+  guidance: { kind: 'rack', g: 'Departure', n: 'Guidance computer', d: 'Plans the escape and flies it. It needs three star sightings.', cost: { chip: 5, lithium: 2, glass: 2, super: 2 }, proj: 'trajectory', load: .5 },
+  engine:   { kind: 'ext', g: 'Departure', n: 'Nuclear engine', d: 'Heats hydrogen in a reactor. Mount it on the back of the station, facing away from the direction of flight.', cost: { super: 8, composite: 6, chip: 3, fuelrod: 3 }, proj: 'nuclear', reach: 3 },
 };
-export const GROUPS = ['Structure', 'Power', 'Water and air', 'Heat', 'Food', 'Work', 'Orbit'];
+export const GROUPS = ['Structure', 'Power', 'Water and air', 'Heat', 'Food', 'Work', 'Science', 'Safety', 'Automation', 'Orbit', 'Departure'];
+
+// Research. Materials you study open the first designs. Projects cost data, some material, and time at a powered bench.
+// data: what it costs. t: seconds of bench work. needs: finished projects. study: studied materials. x, y: place in the research chart.
+// A design with proj: 'id' in BUILDS, CRAFTS, or PROC opens when that project is finished. mod: changes to station.mod.
+export const PROJECTS = {
+  heatpipe:   { n: 'Heat pipes', d: 'Radiators shed 35% more heat.', data: 20, cost: { alloy: 2 }, t: 45, study: ['alloy'], mod: { rad: 1.35 }, x: 0, y: 0 },
+  cells:      { n: 'Cell balancing', d: 'Batteries hold 40% more.', data: 20, cost: { lithium: 1 }, t: 45, study: ['lithium'], mod: { bat: 1.4 }, x: 0, y: 1 },
+  light:      { n: 'Grow lights', d: 'Crops grow 40% faster.', data: 25, cost: { glass: 1 }, t: 45, study: ['glass'], mod: { crop: 1.4 }, x: 0, y: 2 },
+  logistics:  { n: 'Duct logistics', d: 'Opens the cargo router.', data: 25, cost: { chip: 1 }, t: 60, study: ['chip'], x: 0, y: 3 },
+  optics:     { n: 'Optics', d: 'Opens the telescope.', data: 20, cost: { glass: 1 }, t: 60, study: ['glass', 'chip'], x: 0, y: 4 },
+  suppress:   { n: 'Fire suppression', d: 'Opens automatic fire suppression.', data: 25, cost: { alloy: 1 }, t: 45, study: ['alloy', 'chip'], x: 1, y: 0 },
+  tether:     { n: 'Electrodynamic tether', d: 'Opens the tether.', data: 60, cost: { wire: 6 }, t: 75, study: ['steel'], needs: ['cells'], x: 1, y: 1 },
+  agronomy:   { n: 'Garden robotics', d: 'Opens the garden arm.', data: 50, cost: { alloy: 2 }, t: 75, needs: ['light', 'logistics'], x: 1, y: 2 },
+  drones:     { n: 'Drones', d: 'Opens the drone dock.', data: 60, cost: { chip: 1, lithium: 1 }, t: 90, needs: ['logistics'], x: 1, y: 3 },
+  dosimetry:  { n: 'Storm forecast', d: 'Warns of solar storms two minutes earlier. Opens the storm shelter.', data: 45, cost: { glass: 1 }, t: 60, needs: ['optics'], x: 1, y: 4 },
+  composite:  { n: 'Composites', d: 'Opens composite panels in the furnace.', data: 40, cost: { polymer: 4, glass: 1 }, t: 60, study: ['glass'], needs: ['heatpipe'], x: 2, y: 0 },
+  super:      { n: 'Superalloy', d: 'Opens superalloy in the furnace.', data: 50, cost: { titanium: 1, steel: 1 }, t: 75, study: ['titanium', 'steel'], needs: ['heatpipe'], x: 2, y: 1 },
+  cryo:       { n: 'Cryogenics', d: 'Opens the propellant plant and the cryogenic tank.', data: 60, cost: { steel: 2 }, t: 90, study: ['steel', 'titanium'], needs: ['composite'], x: 2, y: 2 },
+  repair:     { n: 'Repair drones', d: 'Opens the repair drone dock.', data: 90, cost: { chip: 1, titanium: 1 }, t: 100, needs: ['drones'], x: 2, y: 3 },
+  survey:     { n: 'Deep survey', d: 'Finds the nuclear tug that was lost here. It appears in the navigation console.', data: 80, cost: { chip: 1 }, t: 90, needs: ['optics'], x: 2, y: 4 },
+  keeping:    { n: 'Station keeping', d: 'The navigation console can hold your altitude by itself.', data: 70, cost: { chip: 1 }, t: 75, needs: ['cryo'], x: 3, y: 2 },
+  nuclear:    { n: 'Nuclear thermal rocket', d: 'Opens the engine that can leave.', data: 150, cost: { fuelrod: 1, super: 1 }, t: 150, needs: ['super', 'composite', 'survey'], x: 3, y: 1 },
+  trajectory: { n: 'Escape trajectory', d: 'Opens the guidance computer.', data: 120, cost: { chip: 1 }, t: 120, needs: ['survey', 'dosimetry'], x: 3, y: 4 },
+};
+// The escape. Three burns at perigee, where the station is fastest and each kilogram of propellant adds the most energy.
+export const DEPART = { burns: 3, kg: 120, sec: 48, alt: 600, water: 50, meals: 10, sights: 3 };
+// Difficulty: how often things go wrong, and how fast supplies run down.
+export const MODES = {
+  calm:   { n: 'Calm', d: 'Few accidents. Time to build.', ev: .5, use: .75 },
+  normal: { n: 'Standard', d: 'Things break. You have time to fix them.', ev: 1, use: 1 },
+  harsh:  { n: 'Harsh', d: 'More debris, more storms, and less time.', ev: 1.6, use: 1.25 },
+};
 
 export const PROC = {
   furnace: [
     { in: { scrap: 2 }, out: { alloy: 1 }, t: 14 },
     { in: { iron: 2 }, out: { steel: 1 }, t: 18 },
     { in: { silica: 2 }, out: { glass: 1 }, t: 18 },
+    { in: { polymer: 2, glass: 1 }, out: { composite: 1 }, t: 24, proj: 'composite' },
+    { in: { titanium: 1, steel: 1 }, out: { super: 1 }, t: 26, proj: 'super' },
   ],
   galley: [
     { in: { potato: 2 }, out: { meal: 1 }, t: 14, liters: .3 },
@@ -112,12 +169,13 @@ export const CAN_LOOT = [
 ];
 export const CRATE_LOOT = [
   [5, { lithium: 2 }], [5, { chip: 2 }], [4, { ration: 3, seedp: 1 }], [3, { titanium: 2, chip: 1 }],
-  [3, { alloy: 3 }], [2, { n2: 2, patch: 2 }], [2, { seedl: 2, lithium: 1 }],
+  [6, { recorder: 1 }], [3, { recorder: 1, chip: 1 }], [3, { alloy: 3 }], [2, { n2: 2, patch: 2 }], [2, { seedl: 2, lithium: 1 }],
 ];
 export const SITES = {
   module: { n: 'Dead module', d: 'Crates, titanium, avionics', r: 5 },
   sat: { n: 'Relay satellite', d: 'Lithium, avionics, wire', r: 4 },
-  rock: { n: 'Boulder', d: 'Nickel-iron, silicates, ice', r: 7 },
+  rock: { n: 'Boulder', d: 'Nickel-iron, silicates, ice, drill cores', r: 7 },
+  tug: { n: 'Nuclear tug', d: 'Four fuel elements, titanium, avionics', r: 9, once: 1 },
 };
 
 export const GOALS = [
@@ -132,7 +190,15 @@ export const GOALS = [
   { id: 'research', t: 'Study an item', h: 'Build a research bench and a furnace. Study an aluminum ingot first.', n: 1 },
   { id: 'cutter', t: 'Cut material from a wreck', h: 'Craft a plasma cutter. Wrecks drift past the station from time to time.', n: 1 },
   { id: 'nav', t: 'Fly to a contact', h: 'Study avionics boards, then build a navigation console. Pack ice into propellant.', n: 1 },
+  { id: 'data', t: 'Collect research data', h: 'Cut drill cores from boulders and take flight recorders from wrecks. Decode them at the research bench.', n: 1 },
+  { id: 'project', t: 'Finish a research project', h: 'Open the research page at the bench. Projects need data, material, and power.', n: 1 },
+  { id: 'telescope', t: 'Mount a telescope', h: 'Finish the Optics project. The telescope collects data by itself.', n: 1 },
+  { id: 'router', t: 'Automate the cargo', h: 'Finish Duct logistics and build a cargo router. Give it a locker, and set what it keeps in stock.', n: 1 },
   { id: 'high', t: 'Raise the orbit to 600 km', h: 'Above 600 km the air is too thin to pull the station down.', n: 1 },
+  { id: 'tug', t: 'Find the nuclear tug', h: 'Finish the Deep survey project, then fly there. Cut the fuel elements out of its reactor.', n: 1 },
+  { id: 'engine', t: 'Mount the nuclear engine', h: 'Put it on the back of the station. It pushes against the direction of flight.', n: 1 },
+  { id: 'guidance', t: 'Build the guidance computer', h: 'Then take three star sightings through the telescope, on the dark side.', n: 1 },
+  { id: 'depart', t: 'Leave', h: 'The guidance computer lists what is still missing. Burn three times at perigee.', n: 1 },
 ];
 export const count = (o, k) => o[k] || 0;
 export const pick = (table, r = Math.random()) => {

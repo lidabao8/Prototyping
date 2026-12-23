@@ -6,6 +6,7 @@ import { Kit, V3 } from './geo.js';
 import { buildEquip } from './equip.js';
 import { prop } from './props.js';
 import { U } from './mats.js';
+import { MACH } from './machines.js';
 export const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 export const key = (x, y, z) => x + ',' + y + ',' + z;
 export const pressurized = c => !!c && c.type !== 'truss';
@@ -83,7 +84,7 @@ let uid = 1;
 export class Station extends Hull {
   constructor(scene, mats, world) {
     super(scene, mats.int, mats.ext); this.mats = mats; this.world = world; this.W = WORLDS[world]; this.eqs = []; this.leaks = []; this.doors = [];
-    this.air = { o2: 21, co2: .35, n2: 79 }; this.T = 21.5; this.water = 6; this.prop = 0; this.bat = 5; this.alt = 420; this.lamp = 1; this.stat = {}; this.time = 0; this.sunV = V3(0, 1, 0); this.sunI = 1;
+    this.air = { o2: 21, co2: .35, n2: 79 }; this.T = 21.5; this.water = 6; this.prop = 0; this.bat = 5; this.alt = 420; this.lamp = 1; this.stat = {}; this.time = 0; this.mod = { rad: 1, bat: 1, crop: 1 }; this.use = 1; this.sunV = V3(0, 1, 0); this.sunI = 1;
     this.eg = new THREE.Group(); scene.add(this.eg); this.fx = null; this.emit = () => { }; this.sfx = () => { };
   }
   static start(scene, mats, world) {
@@ -109,17 +110,17 @@ export class Station extends Hull {
   }
   place(type, c, d, slot = 0, rot = 0, instant = false) {
     const kind = BUILDS[type]?.kind || 'rack', e = { id: uid++, type, kind, cell: c, dir: d, slot, rot, on: true, hp: 1, run: 0, want: false, st: {}, dep: instant ? 1 : 0, age: 0 };
-    if (type === 'hydro') e.st.p = Array(8).fill(null).length && { seed: null, t: 0 }; if (type === 'locker') e.st.inv = {}; if (PROC[type]) e.st = { r: -1, n: 0, t: 0, out: {} }; if (type === 'water') e.st = { ice: 0, t: 0 }; if (type === 'net') e.st = { inv: {}, n: 0 }; if (type === 'laser') e.st = { cd: 0 };
+    if (type === 'hydro') e.st.p = Array(8).fill(null).length && { seed: null, t: 0 }; if (type === 'locker') e.st.inv = {}; if (PROC[type]) e.st = { r: -1, n: 0, t: 0, out: {} }; if (type === 'water') e.st = { ice: 0, t: 0 }; if (type === 'net') e.st = { inv: {}, n: 0 }; if (type === 'laser') e.st = { cd: 0 }; MACH[type]?.init?.(e);
     this.mount(e); this.eqs.push(e); this.rebuild(); return e;
   }
   mount(e) { const g = buildEquip(e.type); g.matrixAutoUpdate = false; g.matrix.copy(this.matrix(e.kind, e.cell, e.dir, e.slot, e.rot)); g.matrixWorldNeedsUpdate = true; if (e.kind === 'ext') g.traverse(o => { }); this.eg.add(g); e.g = g; e.p = g.userData.p; e.pos = V3().setFromMatrixPosition(g.matrix); e.fwd = V3().setFromMatrixColumn(g.matrix, 2); if (e.kind === 'rack') g.traverse(o => { if (o.isMesh) o.castShadow = false; if (o.isMesh && o.name && this.mats.int[o.name] && o.material === this.mats.ext[o.name]) o.material = this.mats.int[o.name]; }); }
-  remove(e) { this.eg.remove(e.g); e.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); } }); this.eqs.splice(this.eqs.indexOf(e), 1); this.rebuild(); }
+  remove(e) { MACH[e.type]?.gone?.(this, e); this.eg.remove(e.g); e.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); } }); this.eqs.splice(this.eqs.indexOf(e), 1); this.rebuild(); }
   canRemoveCell(c) { if (c.x === 0 && c.y === 0 && c.z === 0) return 'This is the core module'; if (this.eqs.some(e => e.cell === c)) return 'Remove the equipment on it first'; if (c.type === 'airlock' && [...this.cells.values()].filter(q => q.type === 'airlock').length < 2) return 'This is the only airlock'; const seen = new Set(['0,0,0']), st = [this.cell(0, 0, 0)]; while (st.length) { const q = st.pop(); for (let d = 0; d < 6; d++) { const n = this.nb(q, d); if (n && n !== c && !seen.has(key(n.x, n.y, n.z))) { seen.add(key(n.x, n.y, n.z)); st.push(n); } } } return seen.size < this.cells.size - 1 ? 'Other parts hang from this one' : ''; }
   removeCell(c) { this.cells.delete(key(c.x, c.y, c.z)); this.leaks = this.leaks.filter(l => { if (l.cell === c) this.eg.remove(l.g); return l.cell !== c; }); this.rebuild(); }
   rebuild() {
     super.rebuild(); for (const e of this.eqs) {
       const m = e.g.matrix, add = (a, b) => { const p = V3(...a).applyMatrix4(m), q = V3(...b).applyMatrix4(m); this.boxes.push({ min: p.clone().min(q), max: p.clone().max(q), eq: e, cell: e.cell, dir: e.dir }); };
-      if (e.kind === 'rack') add([-.74, -.74, 0], [.74, .74, e.type === 'bunk' ? .28 : .46]); else { const S = { solar: [.8, .8, .95], radiator: [1.5, .5, .32], net: [.8, .8, .45], dish: [.7, .7, 1.2], thruster: [1.0, 1.0, 2.2], tank: [1.05, 1.05, 3.4], rtg: [.9, .9, 2.8], laser: [.8, .8, 1.5] }[e.type]; add([-S[0], -S[1], 0], S); if (e.type === 'radiator') add([-1.55, -.06, .3], [1.55, .06, 4.0]); }
+      if (e.kind === 'rack') add([-.74, -.74, 0], [.74, .74, e.type === 'bunk' ? .28 : .46]); else { const S = { solar: [.8, .8, .95], radiator: [1.5, .5, .32], net: [.8, .8, .45], dish: [.7, .7, 1.2], thruster: [1.0, 1.0, 2.2], tank: [1.05, 1.05, 3.4], rtg: [.9, .9, 2.8], laser: [.8, .8, 1.5] }[e.type] || MACH[e.type]?.size || [.8, .8, 1.5]; add([-S[0], -S[1], 0], S); if (e.type === 'radiator') add([-1.55, -.06, .3], [1.55, .06, 4.0]); }
     }
     // hatches
     const old = this.doors; this.doors = []; for (const c of this.cells.values()) if (c.type === 'airlock') { c.st ||= { p: 1, inner: 1, outer: 0, to: 1, ph: 0 }; for (let d = 0; d < 6; d++) { const out = c.out === d; if (!out && !this.open(c, d)) continue; let D = old.find(o => o.c === c && o.d === d); if (!D) { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(faceM[d]).setPosition(this.center(c).addScaledVector(faceN[d], 2.06)); const gs = pieceGeos('leaf'); const mk = () => { const h = new THREE.Group(); for (const k in gs) { const q = new THREE.Mesh(gs[k], this.mats.int[k]); q.castShadow = q.receiveShadow = k === 'paint'; h.add(q); } return h; }; const a = mk(), b = mk(); b.rotation.z = Math.PI; g.add(a, b); this.eg.add(g); D = { c, d, out, g, a, b, v: 0 }; } else old.splice(old.indexOf(D), 1); D.box = this.slab(c, d, -1.1, 1.1, -1.1, 1.1, 1.98, 2.14, { door: D }); this.doors.push(D); } } for (const o of old) this.eg.remove(o.g);
@@ -132,31 +133,31 @@ export class Station extends Hull {
   cycle(c) { const s = c.st; if (s.ph) return false; s.to = s.p > .5 ? 0 : 1; s.ph = 1; s.t = 0; this.sfx('hatch', this.center(c)); return true; }
 
   get pressure() { return this.air.o2 + this.air.co2 + this.air.n2; }
-  get waterCap() { return 20 + 40 * this.has('tank'); } get propCap() { return 60 + 60 * this.has('tank'); } get batCap() { return 10 * this.has('battery'); }
+  get waterCap() { return 20 + 40 * this.has('tank'); } get propCap() { return 60 + 60 * this.has('tank') + 160 * this.has('bigtank'); } get batCap() { return 10 * this.has('battery') * this.mod.bat; }
   tick(dt, breathing) { // dt in seconds
     const m = dt / 60, n = this.n, S = this.stat, A = this.air; this.time += dt; let gen = 0;
-    for (const e of this.eqs) { e.want = false; if (e.hp <= 0 || !e.on) continue; if (e.type === 'solar') { const k = this.sunV.dot(e.fwd); e.out = 3 * Math.sqrt(Math.max(0, 1 - k * k)) * this.sunI * e.dep; gen += e.out; } if (e.type === 'rtg') gen += e.out = 1.8;
-      const s = e.st; e.want = { scrubber: A.co2 > .12, o2gen: A.o2 < 21.2 && this.water > .02, heater: this.T < 19 || (e.run && this.T < 20.5), water: s.ice > 0 && this.water < this.waterCap - .01, recycler: this.water < this.waterCap, sabatier: A.co2 > .3 && this.water < this.waterCap, hydro: s.p?.seed && s.p.t < 1 && this.water > .01, furnace: s.n > 0, galley: s.n > 0, research: true, nav: true, dish: true, laser: true }[e.type] || false; }
+    for (const e of this.eqs) { e.want = false; if (e.hp <= 0 || !e.on) continue; if (e.type === 'solar') { const k = this.sunV.dot(e.fwd); e.out = 3 * Math.sqrt(Math.max(0, 1 - k * k)) * this.sunI * e.dep; gen += e.out; } if (e.type === 'rtg') gen += e.out = 1.8; const X = MACH[e.type]; if (X?.gen) gen += X.gen(this, e) || 0;
+      const s = e.st; e.want = { scrubber: A.co2 > .12, o2gen: A.o2 < 21.2 && this.water > .02, heater: this.T < 19 || (e.run && this.T < 20.5), water: s.ice > 0 && this.water < this.waterCap - .01, recycler: this.water < this.waterCap, sabatier: A.co2 > .3 && this.water < this.waterCap, hydro: s.p?.seed && s.p.t < 1 && this.water > .01, furnace: s.n > 0, galley: s.n > 0, research: true, nav: true, dish: true, laser: true }[e.type] || X?.want?.(this, e) || false; }
     const lights = .08 * n; let av = gen + (this.bat > .001 ? 99 : 0), used = 0; const lit = av >= lights; if (lit) { av -= lights; used += lights; } this.dark = !lit;
     let inside = lit ? lights : 0, short = false; const L = this.eqs.filter(e => e.want).sort((a, b) => PRIO.indexOf(a.type) - PRIO.indexOf(b.type));
-    for (const e of this.eqs) if (!e.want) e.run = 0; for (const e of L) { const q = BUILDS[e.type].load || 0; if (av >= q) { av -= q; used += q; e.run = 1; if (e.kind === 'rack') inside += q; } else { e.run = 0; short = true; } }
+    for (const e of this.eqs) if (!e.want) e.run = 0; for (const e of L) { const q = MACH[e.type]?.load?.(this, e) ?? BUILDS[e.type].load ?? 0; e.kw = q; if (av >= q) { av -= q; used += q; e.run = 1; if (e.kind === 'rack') inside += q; } else { e.run = 0; short = true; } }
     const cap = this.batCap; this.bat = cl(this.bat + (gen - used) * m, 0, cap); S.gen = gen; S.used = used; S.short = short || this.dark;
     // air
     if (breathing) { A.o2 -= .5 * m / n * breathing; A.co2 += .25 * m / n * breathing; }
     let rad = 0; for (const e of this.eqs) {
-      if (e.type === 'radiator' && e.hp > 0) { e.out = 2.2 * ((this.T + 273) / 294) ** 4 * cl((this.T - 20.2) / 2, 0, 1) * e.dep; rad += e.out; } if (!e.run) continue; const s = e.st;
+      if (e.type === 'radiator' && e.hp > 0) { e.out = 2.2 * this.mod.rad * ((this.T + 273) / 294) ** 4 * cl((this.T - 20.2) / 2, 0, 1) * e.dep; rad += e.out; } if (!e.run) continue; const s = e.st; MACH[e.type]?.run?.(this, e, dt, m);
       if (e.type === 'scrubber') A.co2 -= Math.min(A.co2, .9 * m / n * cl(A.co2 / .45, 0, 1)); if (e.type === 'o2gen') { A.o2 += 1.5 * m / n; this.water -= .25 * m; }
       if (e.type === 'water') { s.t += m / .28; if (s.t >= 1) { s.t = 0; s.ice--; } this.water = Math.min(this.waterCap, this.water + 2 * m / .28); } if (e.type === 'recycler') this.water += .07 * m; if (e.type === 'sabatier') { A.co2 = Math.max(0, A.co2 - .5 * m / n); this.water += .06 * m; }
-      if (e.type === 'hydro') { s.p.t = Math.min(1, s.p.t + dt / CROPS[s.p.seed].t * cl(1 - Math.abs(this.T - 21) / 16, .1, 1)); this.water -= .03 * m; A.o2 += .07 * m / n; A.co2 = Math.max(0, A.co2 - .06 * m / n); }
+      if (e.type === 'hydro') { s.p.t = Math.min(1, s.p.t + dt / CROPS[s.p.seed].t * this.mod.crop * cl(1 - Math.abs(this.T - 21) / 16, .1, 1)); this.water -= .03 * m; A.o2 += .07 * m / n; A.co2 = Math.max(0, A.co2 - .06 * m / n); }
       if (PROC[e.type]) { const r = PROC[e.type][s.r]; s.t += dt / r.t; if (s.t >= 1) { s.t = 0; s.n--; for (const k in r.out) s.out[k] = (s.out[k] || 0) + r.out[k]; this.sfx('done', e.pos); this.emit('proc', e); } }
     }
     this.water = cl(this.water, 0, this.waterCap);
     let lk = 0; for (const l of this.leaks) lk += l.s; S.leak = lk; if (lk) { const f = Math.exp(-.09 * lk * m / n); A.o2 *= f; A.n2 *= f; A.co2 *= f; } A.o2 = Math.max(0, A.o2);
     // heat
     const wins = [...this.cells.values()].reduce((a, c) => a + (c.win ? DIRS.reduce((q, _, d) => q + (c.win[d] ? Math.max(0, this.sunV.dot(faceN[d])) : 0), 0) : 0), 0);
-    S.sun = (.22 * n + .3 * wins) * this.sunI; S.loss = .30 * n * this.W.cold * ((this.T + 273) / 294) ** 4; S.elec = inside + .3 * this.has('rtg') * .5; S.body = .12; S.rad = rad; S.radCap = 2.2 * this.has('radiator'); const net = S.sun + S.elec + S.body - S.loss - rad; S.net = net; this.T = cl(this.T + net * m / (.5 * n), -80, 70);
+    S.sun = (.22 * n + .3 * wins) * this.sunI; S.loss = .30 * n * this.W.cold * ((this.T + 273) / 294) ** 4; S.elec = inside + .3 * this.has('rtg') * .5 + (this.heat || 0); this.heat = 0; S.body = .12; S.rad = rad; S.radCap = 2.2 * this.mod.rad * this.has('radiator'); const net = S.sun + S.elec + S.body - S.loss - rad; S.net = net; this.T = cl(this.T + net * m / (.5 * n), -80, 70);
     // orbit
-    S.drag = .75 * Math.exp(-(this.alt - 420) / 75) * this.W.drag * (1 + .05 * this.has('solar')); if (this.alt < 600) this.alt -= S.drag * m;
+    S.drag = .75 * Math.exp(-(this.alt - 420) / 75) * this.W.drag * (1 + .05 * this.has('solar')); if (this.alt < 600) this.alt -= S.drag * m * this.use;
     for (const e of this.eqs) { e.age += dt; if (e.dep < 1) e.dep = Math.min(1, e.dep + dt / 3.2); }
     for (const c of this.cells.values()) if (c.type === 'airlock') this.lock(c, dt);
   }
@@ -191,6 +192,7 @@ export class Station extends Hull {
       case 'radiator': { const d = 1 - (1 - e.dep) ** 3, a = (1 - d) * 1.5 + .012; let y = 0, z = .3; p.leaves.forEach((o, i) => { const u = i % 2 ? -1 : 1; o.position.set(0, y, z); o.rotation.x = u * a; y += -Math.sin(u * a) * .92; z += Math.cos(a) * .92; }); break; }
       case 'dish': p.rot.rotation.z = t * .35 * (e.run ? 1 : 0) + (e.a || 0); break;
       case 'laser': { if (s.tgt) { const loc = V.a.copy(s.tgt).sub(e.pos).applyMatrix4(V.m.copy(e.g.matrix).setPosition(0, 0, 0).invert()).normalize(); p.rot.rotation.z = Math.atan2(loc.y, loc.x) + Math.PI / 2; p.gun.rotation.x = Math.acos(cl(loc.z, -1, 1)); } else { p.rot.rotation.z += dt * .2; p.gun.rotation.x = damp(p.gun.rotation.x, .9, 2, dt); } break; }
+      default: MACH[e.type]?.anim?.(this, e, dt, t, r);
     }
     if (e.item) { e.item.rotation.y = t * .8; }
   }
@@ -204,6 +206,8 @@ export class Station extends Hull {
       const R = [['Oxygen', A.o2.toFixed(1) + ' kPa', A.o2 / 25, A.o2 < 17 ? rd : ok], ['CO₂', A.co2.toFixed(2) + ' kPa', A.co2 / 3, A.co2 > 1.4 ? rd : ok], ['Heat', this.T.toFixed(1) + ' °C', (this.T + 5) / 50, Math.abs(this.T - 21) > 7 ? rd : am], ['Water', this.water.toFixed(1) + ' L', this.water / this.waterCap, bl], ['Battery', (this.bat * KWH).toFixed(2) + ' kWh', this.bat / Math.max(this.batCap, .01), this.bat < 2 ? rd : ok]]; const h = (H - 92) / 5; R.forEach((r, i) => { const y = 58 + i * h; T(r[0], 16, y + 9, 21, dim); T(r[1], W - 16, y + 9, 23, fg, 'right', 700); bar(16, y + 24, W - 32, 6, r[2], r[3]); }); T(`${(S.gen || 0).toFixed(1)} kW in, ${(S.used || 0).toFixed(1)} kW out`, 16, H - 16, 19, dim);
     } else if (e.type === 'nav') {
       const cx = W * .3, cy = H * .5, R = H * .40; x.strokeStyle = '#24506a'; x.lineWidth = 1.5; for (let i = 1; i < 4; i++) { x.beginPath(); x.arc(cx, cy, R * i / 3, 0, 7); x.stroke(); } const a = t * 1.4; const gr = x.createConicGradient(a, cx, cy); gr.addColorStop(0, 'rgba(108,196,255,0)'); gr.addColorStop(.85, 'rgba(108,196,255,0)'); gr.addColorStop(1, 'rgba(108,196,255,.5)'); x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill(); (this.contacts || []).forEach((q, i) => { const b = q.a, r = R * q.r; x.fillStyle = am; x.beginPath(); x.arc(cx + Math.cos(b) * r, cy + Math.sin(b) * r, 5, 0, 7); x.fill(); }); T(this.alt.toFixed(1) + ' km', W - 14, 40, 34, fg, 'right', 700); T('−' + S.drag?.toFixed(2) + ' km/min', W - 14, 74, 20, am, 'right'); T(this.prop.toFixed(0) + ' kg', W - 14, 128, 30, fg, 'right', 700); T('propellant', W - 14, 156, 19, dim, 'right'); T((this.contacts || []).length + ' contacts', W - 14, H - 26, 22, bl, 'right');
+    } else if (MACH[e.type]?.screen) {
+      MACH[e.type].screen(this, e, { x, W, H, T, bar, t, big: (a, b, col = fg) => { T(a, W / 2, H * .40, H * .30, col, 'center', 700); T(b, W / 2, H * .76, H * .125, dim, 'center'); }, col: { bg, fg, dim, ok, am, rd, bl } });
     } else {
       const s = e.st, big = (a, b, col = fg) => { T(a, W / 2, H * .40, H * .30, col, 'center', 700); T(b, W / 2, H * .76, H * .125, dim, 'center'); };
       const st = !e.on ? 'Off' : e.run ? 'Running' : e.want ? 'No power' : 'Standby';
@@ -212,7 +216,7 @@ export class Station extends Hull {
     }
     tex.needsUpdate = true;
   }
-  save() { return { w: this.world, cells: [...this.cells.values()].map(({ x, y, z, type, out, win, shield }) => ({ x, y, z, type, out, win, shield })), eqs: this.eqs.map(e => ({ t: e.type, c: key(e.cell.x, e.cell.y, e.cell.z), d: e.dir, s: e.slot, r: e.rot, on: e.on, hp: e.hp, st: { ...e.st, tgt: undefined } })), leaks: this.leaks.map(l => ({ c: key(l.cell.x, l.cell.y, l.cell.z), d: l.dir, u: l.u, v: l.v, s: l.s })), air: this.air, T: this.T, water: this.water, prop: this.prop, bat: this.bat, alt: this.alt, time: this.time }; }
-  static load(scene, mats, o) { const s = new Station(scene, mats, o.w); for (const c of o.cells) s.add(c.x, c.y, c.z, c.type, { out: c.out, win: c.win, shield: c.shield }); for (const e of o.eqs) { const q = s.place(e.t, s.cells.get(e.c), e.d, e.s, e.r, true); q.on = e.on; q.hp = e.hp; q.st = e.st; } s.rebuild(); for (const l of o.leaks) s.puncture(s.cells.get(l.c), l.d, l.u, l.v, l.s); for (const k of ['air', 'T', 'water', 'prop', 'bat', 'alt', 'time']) s[k] = o[k]; return s; }
+  save() { return { w: this.world, cells: [...this.cells.values()].map(({ x, y, z, type, out, win, shield }) => ({ x, y, z, type, out, win, shield })), eqs: this.eqs.map(e => ({ t: e.type, c: key(e.cell.x, e.cell.y, e.cell.z), d: e.dir, s: e.slot, r: e.rot, on: e.on, hp: e.hp, st: { ...e.st, tgt: undefined } })), mod: this.mod, leaks: this.leaks.map(l => ({ c: key(l.cell.x, l.cell.y, l.cell.z), d: l.dir, u: l.u, v: l.v, s: l.s })), air: this.air, T: this.T, water: this.water, prop: this.prop, bat: this.bat, alt: this.alt, time: this.time }; }
+  static load(scene, mats, o) { const s = new Station(scene, mats, o.w); for (const c of o.cells) s.add(c.x, c.y, c.z, c.type, { out: c.out, win: c.win, shield: c.shield }); for (const e of o.eqs) { const q = s.place(e.t, s.cells.get(e.c), e.d, e.s, e.r, true); q.on = e.on; q.hp = e.hp; q.st = Object.assign(q.st, e.st); } s.mod = { ...s.mod, ...o.mod }; s.rebuild(); for (const l of o.leaks) s.puncture(s.cells.get(l.c), l.d, l.u, l.v, l.s); for (const k of ['air', 'T', 'water', 'prop', 'bat', 'alt', 'time']) s[k] = o[k]; return s; }
 }
 const V = { m: new THREE.Matrix4(), a: V3() };

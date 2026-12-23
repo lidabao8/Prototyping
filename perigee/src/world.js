@@ -33,7 +33,7 @@ export class World {
   // --- wrecks and boulders
   makeSite(type, near = false) {
     const G = this.g, M = G.mats, s = { type, g: new THREE.Group(), nodes: [], crates: [], r: SITES[type].r, hold: false, seed: (this.seedN += 7.3) }; const node = (kind, p, n, y, mesh, r = .6) => { mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(V3(0, 1, 0), n); s.g.add(mesh); s.nodes.push({ kind, p: p.clone().addScaledVector(n, .2), n, r, hp: 1, y, m: mesh }); };
-    if (type === 'rock') { const { mesh, rad } = boulder(M.ext, s.seed, 6.2); s.g.add(mesh); s.rad = rad; const ks = ['iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'ice', 'ice']; ks.forEach((k, i) => { const y = 1 - (i + .5) / ks.length * 2, a = i * 2.4 + s.seed, q = Math.sqrt(1 - y * y), d = V3(Math.cos(a) * q, y, Math.sin(a) * q); node(k, d.clone().multiplyScalar(rad(d) - .12), d, 2 + (R() * 2 | 0), oreNode(M.ext, k, i + 1), .75); }); }
+    if (type === 'rock') { const { mesh, rad } = boulder(M.ext, s.seed, 6.2); s.g.add(mesh); s.rad = rad; const ks = ['iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'ice', 'ice', 'core', 'core', 'core']; ks.forEach((k, i) => { const y = 1 - (i + .5) / ks.length * 2, a = i * 2.4 + s.seed, q = Math.sqrt(1 - y * y), d = V3(Math.cos(a) * q, y, Math.sin(a) * q); node(k, d.clone().multiplyScalar(rad(d) - .12), d, 2 + (R() * 2 | 0), oreNode(M.ext, k, i + 1), .75); }); }
     if (type === 'module') {
       const H = s.hull = new Hull(s.g, M.wreck, M.wreckOut), L = 2 + (R() * 2 | 0); for (let i = 0; i < L; i++) { const c = { x: 0, y: 0, z: i, type: 'module', torn: {} }; if (i === 0) c.torn[5] = 1; if (i === L - 1) { c.torn[R() < .5 ? 0 : 2] = 1; } if (R() < .5) c.torn[1] = 1; H.cells.set(key(0, 0, i), c); } if (R() < .6) H.cells.set(key(0, 1, 0), { x: 0, y: 1, z: 0, type: 'truss' }); H.rebuild(); s.hc = V3(0, 0, -(L - 1) * CELL / 2); H.g.position.copy(s.hc);
       const cs = [...H.cells.values()].filter(c => c.type === 'module'); cs.forEach(c => { for (let i = 0; i < 2; i++) { const m = prop('crate', M.ext); m.position.set((R() - .5) * 2.2, (R() - .5) * 2.2, c.z * CELL + (R() - .5) * 2).add(s.hc); m.rotation.set(R() * 6, R() * 6, R() * 6); s.g.add(m); s.crates.push({ m, p: m.position, ax: V3(R() - .5, R() - .5, R() - .5).normalize() }); }
@@ -41,6 +41,7 @@ export class World {
     }
     if (type === 'sat') { const b = satBody(M.ext); s.g.add(b); s.box = V3(1.4, 1.4, 2.2); for (const d of [0, 1]) { if (d === 1 && R() < .5) continue; const w = buildEquip('solar'), p = w.userData.p; w.position.copy(faceN[d]).multiplyScalar(1.3); w.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(faceX(d), faceY(d), faceN[d])); let y = 0, z = .92; const cut = d ? 8 : 5 + (R() * 3 | 0); p.leaves.forEach((o, i) => { const a = (i % 2 ? -1 : 1) * (.05 + (i > cut - 3 ? .4 : 0)); o.position.set(0, y, z); o.rotation.x = a; o.visible = i < cut; y -= Math.sin(a) * .9; z += Math.cos(a) * .9; }); p.boom.scale.z = 4; p.rot.rotation.z = .5; s.g.add(w); } const dh = buildEquip('dish'); dh.position.set(0, 0, 2.5); s.g.add(dh);
       [['lithium', 1], ['lithium', 0], ['chip', 2], ['chip', 3], ['chip', 1], ['titanium', 2], ['titanium', 3], ['titanium', 0]].forEach(([k, d], i) => { const p = faceN[d].clone().multiplyScalar(1.3).add(V3(0, 0, (i % 3 - 1) * 1.35)).addScaledVector(faceX(d), i % 2 ? .4 : -.4); node(k, p, faceN[d].clone(), k === 'titanium' ? 2 : 1, wreckNode(M.ext, k), .8); }); }
+    World.make[type]?.(this, s, node);
     const e = this.extent(); s.g.position.set(e.x + s.r + 9, (R() - .5) * 6, near ? -70 : -150); s.g.rotation.set(0, 0, 0); G.scene.add(s.g); this.site = s; s.age = 0; return s;
   }
   dropSite() { const s = this.site; if (!s) return; this.g.scene.remove(s.g); this.site = null; this.nextSite = 200 + R() * 120; }
@@ -56,8 +57,8 @@ export class World {
   // --- impacts
   events(dt, t) {
     const G = this.g, S = G.st; if ((this.contactT -= dt) < 0) this.refresh();
-    if ((this.leakT -= dt) < 0) { this.leakT = 260 + R() * 260; this.impact(false); }
-    this.showerT -= dt; const lead = S.has('dish') ? 110 : 60; if (!this.shower && this.showerT < lead) { this.shower = { warned: 1, t: 0, n: Math.min(2 + S.n * .4 | 0, 7), next: 1 }; G.note('Debris shower in ' + lead + ' seconds', 'Get inside. Keep hull patches ready.', 'bad'); G.snd.play('alarm'); }
+    if ((this.leakT -= dt * G.M.ev) < 0) { this.leakT = 260 + R() * 260; this.impact(false); }
+    if (this.quiet) return; this.showerT -= dt * (this.showerT > 120 ? G.M.ev : 1); const lead = S.has('dish') ? 110 : 60; if (!this.shower && this.showerT < lead) { this.shower = { warned: 1, t: 0, n: Math.min(2 + S.n * .4 | 0, 7), next: 1 }; G.note('Debris shower in ' + lead + ' seconds', 'Get inside. Keep hull patches ready.', 'bad'); G.snd.play('alarm'); }
     if (this.shower && this.showerT < 0) { const h = this.shower; h.t += dt; G.shake = Math.max(G.shake, .05); for (let i = 0; i < 2; i++) if (R() < .5) { const p = V3((R() - .5) * 70, (R() - .5) * 50, -160); G.fx.add(p, V3((R() - .5) * 6, (R() - .5) * 6, 260 + R() * 160), [5, 4.4, 3.6], 0, .035, 1.1, .035); } if ((h.next -= dt) < 0) { h.next = 15 / h.n * (.5 + R()); this.impact(true); } const amb = S.ambient(G.pl.p); if (amb < .1 && R() < dt * .13) { G.hurt(24, 'Hit by debris'); G.fx.sparks(G.pl.eye().addScaledVector(G.pl.dir(), .8), 14, V3(0, 0, 1)); } if (h.t > 18) { this.shower = null; this.showerT = 520 + R() * 300; G.note('Shower passed', 'Check the hull and the equipment for damage.', 'info'); } }
   }
   impact(big) {
@@ -68,3 +69,5 @@ export class World {
     if (S.leaks.length > Math.min(1 + S.n * .35, 4)) return; const free = [0, 1, 2, 3].filter(s => !S.eqs.some(q => q.kind === 'rack' && q.cell === c && q.dir === d && q.slot === s)); let uu = u * .5, vv = v * .5; if (c.win?.[d]) { uu = 1.5; vv = 1.4; } else if (free.length) { const s = free[R() * free.length | 0]; uu = (s & 1 ? .82 : -.82) + (R() - .5) * .8; vv = (s & 2 ? .82 : -.82) + (R() - .5) * .8; } else { uu = 0; vv = 1.72; } const l = S.puncture(c, d, uu, vv, big ? 1.3 : .9); if (l) { G.fx.puff(l.pos, 26, faceN[d].clone().negate(), 3.4, 1.4); G.note('Hull puncture', 'Air is escaping. Find the jet of vapor and patch it.', 'bad'); G.snd.play('alarm'); }
   }
 }
+// Other modules add kinds of wreck here: World.make.NAME = (world, s, node) => { fill s.g, s.hull or s.rad or s.box, s.nodes, s.crates }
+World.make = {};

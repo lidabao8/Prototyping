@@ -2,7 +2,7 @@
 const os = require('os'), fs = require('fs'), path = require('path'), { execFileSync, spawn } = require('child_process');
 const so = path.join(os.tmpdir(), 'perigee-gl-' + fs.statSync(path.join(__dirname, 'gl.c')).mtimeMs.toFixed(0) + '.node');
 if (!fs.existsSync(so)) execFileSync('gcc', ['-O2', '-shared', '-fPIC', '-I', path.join(path.dirname(process.execPath), '../include/node'), '-o', so, path.join(__dirname, 'gl.c'), '-ldl']);
-process.env.LIBGL_ALWAYS_SOFTWARE = '1'; process.env.LP_NUM_THREADS ||= '2'; // two threads, so parallel runs leave the machine usable
+process.env.LIBGL_ALWAYS_SOFTWARE = '1'; process.env.LP_NUM_THREADS ||= '1'; // one drawing thread, so parallel runs leave the machine usable
 let xv; if (!process.env.PERIGEE_DISPLAY) { const d = 100 + process.pid % 20000; xv = spawn('Xvfb', [':' + d, '-screen', '0', '16x16x24'], { stdio: 'ignore' }); process.env.DISPLAY = ':' + d; for (let i = 0; i < 100 && !fs.existsSync('/tmp/.X11-unix/X' + d); i++) execFileSync('sleep', ['.05']); process.on('exit', () => xv.kill()); }
 const N = require(so); { const r = N.init(); if (r !== 1) throw new Error('No OpenGL ES 3 context, code ' + r); }
 const F = {}, f = n => { if (F[n] === undefined) { const i = N.func('gl' + n[0].toUpperCase() + n.slice(1)); if (i < 0) throw new Error('No GL function ' + n); F[n] = i; } return F[n]; };

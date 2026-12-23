@@ -193,7 +193,7 @@ export class Sky {
     this.sun = this.u.uSun.value; this.m = new THREE.Matrix4(); this.i3 = new THREE.Matrix3();
     // Sun, fixed among the stars. The angle to the orbit plane keeps light on the station sides.
     this.sunI = new THREE.Vector3(1, .36, .18).normalize();
-    this.vis = 1; this.warm = 0; this.earthLit = 1;
+    this.vis = 1; this.warm = 0; this.earthLit = 1; this.alt = ALT; // drawn altitude in planet radii. The ending raises it.
   }
   // t: seconds since the start. Sets the attitude of the sky relative to the station.
   update(t) {
@@ -208,7 +208,7 @@ export class Sky {
     this.u.uPole.value.set(0, 1, 0).applyMatrix3(this.i3);
     const spin = t / ORBIT * Math.PI * 2 * .064 + 1.9, c = Math.cos(spin), s = Math.sin(spin);
     this.u.uEarth.value.set(c, 0, s, 0, 1, 0, -s, 0, c).multiply(M);
-    const el = Math.asin(this.sun.y), dip = -Math.acos(1 / (1 + ALT)), x = el - dip;
+    const el = Math.asin(this.sun.y), dip = -Math.acos(1 / (1 + this.alt)), x = el - dip; this.u.uAlt.value = this.alt;
     this.vis = THREE.MathUtils.smoothstep(x, -.004, .05); this.warm = 1 - THREE.MathUtils.smoothstep(x, .0, .13);
     this.earthLit = THREE.MathUtils.smoothstep(this.sun.y, -.3, .75);
     this.u.uT.value = t;
@@ -219,6 +219,6 @@ export class Sky {
   visAt(t) {
     const th = t / ORBIT * Math.PI * 2 - 1.12, s = this.sunI;
     const y = Math.cos(th) * s.x + Math.sin(th) * (Math.sin(INC) * s.y - Math.cos(INC) * s.z);
-    return Math.asin(y) > -Math.acos(1 / (1 + ALT));
+    return Math.asin(y) > -Math.acos(1 / (1 + this.alt));
   }
 }

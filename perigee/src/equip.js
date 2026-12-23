@@ -3,22 +3,22 @@ import * as THREE from 'three';
 import { Kit, box, cyl, pipe, torus, ball, plate, rect, ngon, quad, lathe, cap, row, V3 } from './geo.js';
 import { C, dec } from './structure.js';
 const PI = Math.PI;
-let M; export const setMats = m => { M = m; };
-const body = (k, col = C.bone, d = .36) => {
+export let M; export const setMats = m => { M = m; };
+export const body = (k, col = C.bone, d = .36) => {
   k.add('paint', box(1.5, 1.5, d, .03), 0, 0, d / 2, col); for (const x of [-1, 1]) { k.add('metal', box(.06, 1.5, .06, .01), x * .72, 0, d + .015, C.steel); k.add('paint', cyl(.016, .016, .5, 8), x * .72, 0, d + .1, C.gold); for (const y of [-.23, .23]) k.add('metal', box(.03, .03, .09, .006), x * .72, y, d + .06, C.steel); }
   for (const x of [-1, 1]) for (const y of [-1, 1]) { k.add('metal', cyl(.02, .02, .02, 8, .004), x * .64, y * .68, d + .005, 0x8f949b, PI / 2); }
   k.add('rubber', box(1.42, .05, .03, .008), 0, .73, d - .0, C.dark); return d;
 };
-const vents = (k, x, y, z, w, n, s = .045) => { k.add('paint', box(w + .06, n * s + .05, .02, .008), x, y, z, 0x1c1f23); row(n, s, q => k.add('metal', box(w, .02, .02, .004), x, y + q, z + .015, 0x9ba0a8, .6)); };
-const knobs = (k, x, y, z, n, s = .09) => row(n, s, (q, i) => { k.add('metal', cyl(.026, .03, .035, 14, .005), x + q, y, z + .018, i % 3 ? 0x3a3f46 : C.steel, PI / 2); k.add('paint', box(.006, .024, .006, .002), x + q, y + .01, z + .038, C.white, 0, 0, i); });
-const leds = (k, x, y, z, cols, s = .05) => row(cols.length, s, (q, i) => k.add('glow', box(.022, .012, .008, .003), x + q, y, z, cols[i]));
+export const vents = (k, x, y, z, w, n, s = .045) => { k.add('paint', box(w + .06, n * s + .05, .02, .008), x, y, z, 0x1c1f23); row(n, s, q => k.add('metal', box(w, .02, .02, .004), x, y + q, z + .015, 0x9ba0a8, .6)); };
+export const knobs = (k, x, y, z, n, s = .09) => row(n, s, (q, i) => { k.add('metal', cyl(.026, .03, .035, 14, .005), x + q, y, z + .018, i % 3 ? 0x3a3f46 : C.steel, PI / 2); k.add('paint', box(.006, .024, .006, .002), x + q, y + .01, z + .038, C.white, 0, 0, i); });
+export const leds = (k, x, y, z, cols, s = .05) => row(cols.length, s, (q, i) => k.add('glow', box(.022, .012, .008, .003), x + q, y, z, cols[i]));
 function screen(g, x, y, z, w, h, rx = 0) {
   const c = document.createElement('canvas'); c.width = 384; c.height = Math.round(384 * h / w); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const m = new THREE.Mesh(quad(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: new THREE.Color(1.5, 1.5, 1.5) })); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return { c, t, x: c.getContext('2d'), m };
 }
-const bezel = (k, x, y, z, w, h) => { k.add('paint', plate(rect(w + .09, h + .09, .02), [rect(w, h, .008)], .035, .008), x, y, z + .008, 0x1c1f23); };
+export const bezel = (k, x, y, z, w, h) => { k.add('paint', plate(rect(w + .09, h + .09, .02), [rect(w, h, .008)], .035, .008), x, y, z + .008, 0x1c1f23); };
 const sub = (g, k, x = 0, y = 0, z = 0) => { const s = k.mesh(M); s.position.set(x, y, z); g.add(s); return s; };
-const make = fn => () => { const k = new Kit(), later = []; const p = { sub: (kk, x, y, z) => { const o = new THREE.Group(); o.add(kk.mesh(M)); later.push([o, x, y, z]); return o; }, scr: null }; fn(k, p); const g = k.mesh(M); for (const [o, x = 0, y = 0, z = 0] of later) { o.position.set(x, y, z); g.add(o); } if (p.screen) p.scr = screen(g, ...p.screen); if (p.extra) p.extra(g, p); g.userData.p = p; return g; };
+export const make = fn => () => { const k = new Kit(), later = []; const p = { sub: (kk, x, y, z) => { const o = new THREE.Group(); o.add(kk.mesh(M)); later.push([o, x, y, z]); return o; }, scr: null }; fn(k, p); const g = k.mesh(M); for (const [o, x = 0, y = 0, z = 0] of later) { o.position.set(x, y, z); g.add(o); } if (p.screen) p.scr = screen(g, ...p.screen); if (p.extra) p.extra(g, p); g.userData.p = p; return g; };
 
 export const EQUIP = {
   water: make((k, p) => {
