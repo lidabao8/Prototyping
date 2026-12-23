@@ -22,7 +22,7 @@ ${noise3}
 float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 void main(){
   vec3 rd=normalize(vW-cameraPosition), oc=(cameraPosition-uC)/uR; float b=dot(oc,rd), c=dot(oc,oc)-3.24, d=b*b-c; if(d<0.) discard;
-  float h=sqrt(d), t0=max(-b-h,0.), t1=-b+h; const int N=30; float dt=(t1-t0)/float(N); vec3 col=vec3(0); float sm=0.;
+  float h=sqrt(d), t0=max(-b-h,0.), t1=-b+h; const int N=30; float dt=(t1-t0)/float(N); vec3 col=vec3(0); float sm=0., cr=0.;
   float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   vec3 X=normalize(cross(uN,abs(uN.y)<.9?vec3(0,1,0):vec3(1,0,0))), Y=cross(uN,X); float a=uT*.55+uSeed;
   vec3 k1=X*(.46*cos(a))+Y*(.40*sin(a*.83+1.))-uN*.18, k2=X*(.50*cos(a*.71+2.2))+Y*(.46*sin(a*.9+3.9))+uN*(.10+.10*sin(a*1.3)), k3=X*(.42*sin(a*.6+5.))+Y*(.5*cos(a*.77+.7))-uN*.26;
@@ -32,8 +32,9 @@ void main(){
     float s=smin(length(p)-.70,length(p-k1)-.52,.34); s=smin(s,length(p-k2)-.44,.30); s=smin(s,length(p-k3)-.50,.34); s+=(w-.5)*.30+(w2-.5)*.07;
     float sh=exp(-s*s*70.), in_=smoothstep(.02,-.22,s), core=smoothstep(-.10,-.62,s+g*.16)*(.35+1.1*w2);
     col+=dt*(vec3(.13,.46,2.3)*sh*4.2+vec3(.45,.80,1.40)*exp(-(s+.10)*(s+.10)*81.)*1.5+vec3(.10,.20,.52)*in_*1.3+vec3(3.6,.92,.09)*core*2.5*uS);
-    sm+=dt*(in_*.55+exp(-max(s,0.)*4.)*.05*w);
+    cr+=dt*core; sm+=dt*(in_*.55+exp(-max(s,0.)*4.)*.05*w);
   }
+  col*=mix(vec3(1.),vec3(1.12,.66,.36),smoothstep(.12,.75,cr)*uS);
   gl_FragColor=vec4(col*(.55+.45*uS)*1.55,min(sm,.62));
 }`;
 const pool = []; // drawn flames, used again for each fire
@@ -91,7 +92,7 @@ function drawFires(g, dt, t) {
     if (dt > 0 && d < 16) { if (R() < dt * (3 + 9 * f.s)) g.fx.add(f.p.clone().add(any(r * .7)), any(.12).addScaledVector(f.n, .10 + R() * .16), [4.2, 1.5, .3], 0, .0035 + R() * .004, 1.4 + R()); for (let i = many(dt, 24 * f.s); i > 0; i--) { const v = .022 + R() * .022; g.fx.add(f.p.clone().addScaledVector(f.n, r * .7).add(any(r * .6)), any(.10).addScaledVector(f.n, .12), [v, v, v * 1.05], .20, .10, 4 + R() * 3, 0, .16); } } }
   for (const e of S.eqs) if (e.st.char) char(e);
   // the fog of a suppression unit: a jet from its valve, and one from the duct of each module it protects
-  for (const e of S.eqs) if (e.type === 'suppress' && e.st.f > 0 && dt > 0) { const k = sm(e.st.f, 0, .5), o = e.pos.clone().addScaledVector(e.fwd, .5); for (let i = many(dt, 210); i > 0; i--) jet(g, o, e.fwd, k); for (const f of Z.fires) if (f.cell !== e.cell && linked(S, e.cell, f.cell)) { const q = S.center(f.cell).add(V3(0, 1.7, 0)), n = f.p.clone().sub(q).normalize(); for (let i = many(dt, 120); i > 0; i--) jet(g, q, n, k); } }
+  for (const e of S.eqs) if (e.type === 'suppress' && e.st.f > 0 && dt > 0) { const k = sm(e.st.f, 0, .5), o = V3(.42, -.37, .42).applyMatrix4(e.g.matrix); for (let i = many(dt, 210); i > 0; i--) jet(g, o, e.fwd, k); for (const f of Z.fires) if (f.cell !== e.cell && linked(S, e.cell, f.cell)) { const q = S.center(f.cell).add(V3(0, 1.7, 0)), n = f.p.clone().sub(q).normalize(); for (let i = many(dt, 120); i > 0; i--) jet(g, q, n, k); } }
 }
 const jet = (g, o, n, k) => { const c = (.62 + R() * .3) * k * lit(g); g.fx.add(o.clone().add(any(.05)), n.clone().multiplyScalar(1.6 + R() * 2.6).add(any(.95)), [c, c * 1.03, c * 1.08], .62 * k, .06 + R() * .05, 1.2 + R() * 1.7, 0, .75); };
 const many = (dt, rate) => { const n = dt * rate; return (n | 0) + (R() < n % 1 ? 1 : 0); };   // how many particles in this frame
@@ -185,7 +186,7 @@ MACH.suppress = {
 };
 MACH.shelter = {
   init(e) { e.st = {}; },
-  anim(S, e, dt, t) { const near = Z && (active() || Z.warned && Z.stormT < 12), k = e.dr = damp(e.dr || 0, near ? 1 : 0, 2.2, dt), p = e.p; e.gl = damp(e.gl || 0, near ? .8 + .2 * Math.sin(t * 1.3) : 0, 1.6, dt); if (p.d1) p.d1.rotation.y = (1 - k) * 1.75; if (p.d2) p.d2.rotation.y = -(1 - k) * 1.75; if (p.water) p.water.color.setRGB(.10 + .35 * e.gl, .28 + 1.1 * e.gl, .5 + 2.1 * e.gl); },
+  anim(S, e, dt, t) { const near = Z && (active() || Z.warned && Z.stormT < 12), k = e.dr = damp(e.dr || 0, near ? 1 : 0, 2.2, dt), p = e.p; e.gl = damp(e.gl || 0, near ? .8 + .2 * Math.sin(t * 1.3) : 0, 1.6, dt); if (p.d1) p.d1.rotation.y = -(1 - k) * 1.75; if (p.d2) p.d2.rotation.y = (1 - k) * 1.75; if (p.water) p.water.color.setRGB(.7 + 1.5 * e.gl, .75 + 2.2 * e.gl, .8 + 3 * e.gl); },
   screen(S, e, d) { const c = d.col, on = Z && active(); d.big(on ? mmss(Z.stormT + X.len) : Z?.warned ? mmss(Z.stormT) : 'Ready', on ? 'Stay in this module' : Z?.warned ? 'until the storm' : 'Storm shelter', on || Z?.warned ? c.am : c.ok); },
   use(g, e, r) { return { s: e.hp <= 0 ? r.s : active() ? 'You are safe here. Stay in this module.' : 'In a solar storm you are safe in this module.' }; },
 };
@@ -203,7 +204,7 @@ MACH.tether = {
   gen(S, e) { e.out = e.st.m > 0 && S.alt > T.low ? T.gen * rank(S, e) * dep(e) : 0; return e.out; },
   run(S, e, dt, m) { e.kmr = (e.st.m > 0 ? -T.down : T.up) * rank(S, e) * dep(e); S.alt += e.kmr * m; if (e.st.m < 0) S.alt = Math.min(S.alt, Math.max(T.top, S.alt - e.kmr * m)); },
   anim(S, e, dt, t, r) {
-    const s = e.st, p = e.p; s.b = s.m ? Math.min(1, s.b + dt / 9) : Math.max(0, s.b - dt / 9); const k = s.b * s.b * (3 - 2 * s.b), v = k - (e.k ?? k); e.k = k; if (p.reel) p.reel.rotation.x += v * 60; const len = .4 + k * 6.6; if (p.boom) p.boom.scale.z = len; const tip = V3(0, 0, p.boom ? p.boom.position.z + len : 1.2 + len); if (p.tip) p.tip.position.copy(tip);
+    const s = e.st, p = e.p; s.b = s.m ? Math.min(1, s.b + dt / 9) : Math.max(0, s.b - dt / 9); const k = s.b * s.b * (3 - 2 * s.b), v = k - (e.k ?? k); e.k = k; if (p.reel) p.reel.rotation.x += v * 60; const len = .3 + k * 5.7; if (p.set) p.set(len); else if (p.boom) p.boom.scale.z = len; const tip = V3(0, 0, 2.4 + len);
     if (!e.wire) { const g = new THREE.BufferGeometry(); g.setAttribute('a', wireG.attributes.a); g.setAttribute('position', wireG.attributes.position.clone()); g.setIndex(wireG.index); e.wire = new THREE.LineSegments(g, wireM.clone()); e.wire.frustumCulled = false; e.wire.renderOrder = 930; e.glow = new THREE.Mesh(quad, glowM.clone()); e.glow.renderOrder = 946; e.g.add(e.wire, e.glow); }
     e.wire.visible = k > .02; if (e.wire.visible && Math.abs(k - (e.wk ?? -1)) > .002) { e.wk = k; const inv = new THREE.Matrix4().copy(e.g.matrix).setPosition(0, 0, 0).invert(), dn = V3(0, e.fwd.y > .3 ? 1 : -1, 0).applyMatrix4(inv), a = e.wire.geometry.attributes.position, L = 260 * k; for (let i = 0; i < a.count; i++) { const u = i / (a.count - 1), q = u * u * L, w = Math.min(1, q / 22), b = q * w * .5 + Math.max(0, q - 22) * .5, f = q - b; a.setXYZ(i, dn.x * b, dn.y * b, tip.z + f * (1 - .75 * w) + dn.z * b); } a.needsUpdate = true; }   // the pull of the planet lines the wire up with the vertical
     const U = e.wire.material.uniforms; U.uL.value = S.sunI; U.uT.value = t; U.uK.value = r; e.glow.visible = r > .02; e.glow.position.copy(tip); const q = r * (.85 + .15 * Math.sin(t * 7) * Math.sin(t * 2.3)); e.glow.material.uniforms.uS.value = .42 + .05 * Math.sin(t * 3); e.glow.material.uniforms.uC.value.setRGB(.55 * q, .42 * q, 1.9 * q);
