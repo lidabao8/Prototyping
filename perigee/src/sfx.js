@@ -2,7 +2,7 @@
 //
 // SFX.NAME = { sec, db, f(t, v) }   t is the tape, v the number of the variant.
 //   sec: length. db: loudness of the loudest 0.1 s, as LUFS. n: variants, 3 if not given.
-//   b: 'air' (it travels through the air, so vacuum and walls stop it), 'suit' (you touch it, so you hear it in vacuum too), or 'ui'.
+//   b: 'air' (it travels through the air, so vacuum and walls stop it), 'suit' (you touch it, so you hear it in vacuum too), 'me' (in your own suit and body), or 'ui'.
 //   rv: share sent to the room echo. pr: priority, 0 to 9. gap: shortest time between two plays. duck: how far it pushes the music down, 0 to 1.
 //   cap: the caption. Effects without a caption are clicks of the interface that need none. like: another name with the same sound, with rate and g to change it.
 // LOOPS.NAME = { sec, db, f, xf }   a sound that repeats. xf: seconds that are folded over the start. on, off: seconds to run up and to run down.
@@ -73,12 +73,12 @@ export const SFX = {
   crate: { sec: .9, db: -21, n: 3, b: 'suit', pr: 5, cap: 'The crate opens', f: t => { click(t, 0, .8, 1400); click(t, .09, .8, 1250); t.noise({ at: .11, d: .5, f: 4200, to: 700, q: .6, g: .6, s: puff }); t.hit(t.v(210), PANEL, { at: .13, g: .9, soft: .6 }); t.creak({ at: .16, d: .3, rate: u => 30 + 90 * u, f: 500, body: PANEL, g: .15 }); } },
 
   // --- food and water
-  eat: { sec: 1.2, db: -27, n: 3, b: 'ui', cap: 'You eat', f: t => { for (let i = 0; i < 3; i++) chew(t, .02 + i * .24 + t.r(.03), 900, .15, 4 - i); gulp(t, .86); } },
-  eat_ration: { sec: 1.3, db: -26, n: 3, b: 'ui', cap: 'You eat a dry ration bar', f: t => { t.noise({ d: .1, f: 3400, q: .8, g: .4, s: swell }); for (let i = 0; i < 4; i++) chew(t, .13 + i * .21 + t.r(.03), 1100, 0, 7 - i); gulp(t, 1); } },
-  eat_lettuce: { sec: 1.2, db: -26, n: 3, b: 'ui', cap: 'You eat crisp lettuce', f: t => { for (let i = 0; i < 4; i++) chew(t, .02 + i * .2 + t.r(.03), 1900, .2, 10 - i * 2); gulp(t, .9); } },
-  eat_potato: { sec: 1.2, db: -26, n: 3, b: 'ui', cap: 'You eat a raw potato', f: t => { t.hit(700, DULL, { g: 1.2 }); for (let i = 0; i < 4; i++) chew(t, .02 + i * .22 + t.r(.03), 1400, .15, 6 - i); gulp(t, .95); } },
-  eat_meal: { sec: 1.4, db: -27, n: 3, b: 'ui', cap: 'You eat a hot meal', f: t => { for (const at of [.02, .5]) { t.hit(t.v(2100), BAR, { at, g: .25, soft: .08, ring: .5 }); chew(t, at + .18, 620, .35, 1); chew(t, at + .34, 560, .35, 0); } gulp(t, 1.12); } },
-  drink: { sec: 1.2, db: -27, n: 4, b: 'ui', cap: 'You drink', f: t => { t.noise({ d: .16, f: 2100, to: 1300, q: 1.2, g: .25, s: swell }); for (let i = 0; i < 3; i++) gulp(t, .16 + i * .3 + t.r(.03)); t.noise({ at: 1.0, d: .19, f: 1500, to: 900, q: .7, g: .14, s: swell }); } },
+  eat: { sec: 1.2, db: -27, n: 3, b: 'me', cap: 'You eat', f: t => { for (let i = 0; i < 3; i++) chew(t, .02 + i * .24 + t.r(.03), 900, .15, 4 - i); gulp(t, .86); } },
+  eat_ration: { sec: 1.3, db: -26, n: 3, b: 'me', cap: 'You eat a dry ration bar', f: t => { t.noise({ d: .1, f: 3400, q: .8, g: .4, s: swell }); for (let i = 0; i < 4; i++) chew(t, .13 + i * .21 + t.r(.03), 1100, 0, 7 - i); gulp(t, 1); } },
+  eat_lettuce: { sec: 1.2, db: -26, n: 3, b: 'me', cap: 'You eat crisp lettuce', f: t => { for (let i = 0; i < 4; i++) chew(t, .02 + i * .2 + t.r(.03), 1900, .2, 10 - i * 2); gulp(t, .9); } },
+  eat_potato: { sec: 1.2, db: -26, n: 3, b: 'me', cap: 'You eat a raw potato', f: t => { t.hit(700, DULL, { g: 1.2 }); for (let i = 0; i < 4; i++) chew(t, .02 + i * .22 + t.r(.03), 1400, .15, 6 - i); gulp(t, .95); } },
+  eat_meal: { sec: 1.4, db: -27, n: 3, b: 'me', cap: 'You eat a hot meal', f: t => { for (const at of [.02, .5]) { t.hit(t.v(2100), BAR, { at, g: .25, soft: .08, ring: .5 }); chew(t, at + .18, 620, .35, 1); chew(t, at + .34, 560, .35, 0); } gulp(t, 1.12); } },
+  drink: { sec: 1.2, db: -27, n: 4, b: 'me', cap: 'You drink', f: t => { t.noise({ d: .16, f: 2100, to: 1300, q: 1.2, g: .25, s: swell }); for (let i = 0; i < 3; i++) gulp(t, .16 + i * .3 + t.r(.03)); t.noise({ at: 1.0, d: .19, f: 1500, to: 900, q: .7, g: .14, s: swell }); } },
   pour: { sec: 1.3, db: -28, n: 3, b: 'air', cap: 'Water runs into the pouch', f: t => { t.noise({ d: 1.1, f: 1400, to: 2400, q: 1, g: .3, s: hold }); for (let i = 0; i < 26; i++) t.drop({ at: .03 + i * .038 + t.r(.02), f: t.v(500 + i * 17, .25), g: t.r(.5, .15), d: .05, up: 1.6 }); } },
 
   // --- the station
@@ -103,9 +103,9 @@ export const SFX = {
   drone_go: { sec: 1.1, db: -28, n: 3, b: 'air', cap: 'A drone leaves its dock', f: t => { click(t, 0, .8, 1200); t.noise({ at: .05, d: .5, f: 3000, to: 1200, q: .7, g: .5, s: puff }); motor(t, { at: .02, d: .4, f: 170, to: 260, g: .4 }); t.noise({ at: .65, d: .2, f: 2700, q: .7, g: .3, s: puff }); } },
   drone_in: { sec: .7, db: -26, n: 3, b: 'air', cap: 'A drone docks', f: t => { t.noise({ d: .2, f: 2700, q: .7, g: .3, s: puff }); t.hit(t.v(170), HULL, { at: .24, g: .8, soft: .8, ring: .5 }); click(t, .26, .7, 1300); click(t, .36, .6, 1500); } },
   scan: { sec: 1.4, db: -27, n: 2, b: 'air', rv: .4, cap: 'The research bench starts', f: t => { click(t, 0, .6, 1700); motor(t, { at: .03, d: .8, f: 130, to: 190, g: .4, s: swell }); t.noise({ at: .1, d: 1, f: 700, to: 3000, q: 4, g: .5, s: swell }); chime(t, .95, 587.3, .4, .3); } },
-  lens: { sec: 1, db: -26, n: 2, b: 'ui', cap: 'The telescope opens', f: t => { t.noise({ d: .6, f: 380, to: 900, q: 4, g: .5, s: swell, am: x => .7 + .3 * Math.sin(x * 210) }); for (let i = 0; i < 6; i++) click(t, .08 + i * .075, .14, 2900); click(t, .62, 1, 1600); t.hit(230, PANEL, { at: .62, g: .4, soft: .5 }); } },
-  lenso: { sec: .7, db: -27, n: 2, b: 'ui', cap: 'The telescope closes', f: t => { t.noise({ d: .4, f: 900, to: 340, q: 4, g: .5, s: swell, am: x => .7 + .3 * Math.sin(x * 210) }); click(t, .42, .9, 1400); } },
-  sight: { sec: 2, db: -26, n: 1, b: 'ui', pr: 6, cap: 'The star is recorded', f: t => { click(t, 0, 1, 2000); click(t, .06, .8, 1700); chime(t, .1, 880, 1.2, .5); chime(t, .24, 1318.5, 1.5, .5); } },
+  lens: { sec: 1, db: -26, n: 2, b: 'me', cap: 'The telescope opens', f: t => { t.noise({ d: .6, f: 380, to: 900, q: 4, g: .5, s: swell, am: x => .7 + .3 * Math.sin(x * 210) }); for (let i = 0; i < 6; i++) click(t, .08 + i * .075, .14, 2900); click(t, .62, 1, 1600); t.hit(230, PANEL, { at: .62, g: .4, soft: .5 }); } },
+  lenso: { sec: .7, db: -27, n: 2, b: 'me', cap: 'The telescope closes', f: t => { t.noise({ d: .4, f: 900, to: 340, q: 4, g: .5, s: swell, am: x => .7 + .3 * Math.sin(x * 210) }); click(t, .42, .9, 1400); } },
+  sight: { sec: 2, db: -26, n: 1, b: 'me', pr: 6, cap: 'The star is recorded', f: t => { click(t, 0, 1, 2000); click(t, .06, .8, 1700); chime(t, .1, 880, 1.2, .5); chime(t, .24, 1318.5, 1.5, .5); } },
   laser: { sec: 1.3, db: -23, n: 3, b: 'air', rv: .4, pr: 6, cap: 'The laser broom fires', f: t => { t.tone({ d: .35, f: 90, to: 1400, h: [1, .3, .1], g: .12, s: [[0, 0], [.9, 1], [1, 0]] }); t.noise({ at: .33, d: .04, f: 5200, g: .6, a: .0005 }); t.tone({ at: .33, d: .3, f: 120, h: [1, .8, .7, .6, .5, .5, .4, .3], g: .2, s: hold }); t.hit(196, HULL, { at: .34, g: .7, soft: .4, ring: .6 }); t.tone({ at: .64, d: .6, f: 900, to: 90, h: [1, .3], g: .05, s: puff }); } },
   sort: { sec: .5, db: -31, n: 4, b: 'air', cap: 'The cargo router sorts', f: t => { for (let i = 0; i < 3; i++) click(t, i * .07 + t.r(.03), .5, t.v(1500, .2)); motor(t, { d: .3, f: 150, to: 210, g: .4 }); } },
 
@@ -114,8 +114,8 @@ export const SFX = {
   zap: { sec: .55, db: -20, n: 6, b: 'air', rv: .3, pr: 6, gap: .06, cap: 'Electric sparks', f: t => { for (let i = 0; i < 6; i++) { const at = t.R() ** 1.5 * .4; t.noise({ at, d: t.r(.035, .008), f: t.v(4600, .4), q: .6, g: t.r(1, .4), a: .0004 }); t.tone({ at, d: t.r(.06, .02), f: 100, h: [1, .9, .8, .7, .7, .6, .6, .5], g: .10, s: hold }); } } },
   spray: { sec: .75, db: -21, n: 4, b: 'suit', gap: .2, cap: 'The fire bottle sprays', f: t => { t.noise({ d: .7, f: 3100, q: .5, g: .8, s: [[0, 0], [.1, 1], [.7, .9], [1, 0]], am: x => .85 + .15 * Math.sin(x * 130) }); t.noise({ d: .7, f: 620, q: .8, g: .5, s: hold }); } },
   flood: { sec: 3.4, db: -16, n: 1, b: 'air', rv: .6, pr: 8, duck: .4, cap: 'Nitrogen floods the module', f: t => { t.hit(96, HULL, { g: 1.4, soft: 1 }); click(t, 0, 1, 1100); t.noise({ at: .02, d: 3.2, f: 7000, to: 1200, type: 'lp', q: .7, g: .9, s: [[0, 0], [.03, 1], [.6, .7], [1, 0]] }); t.noise({ at: .02, d: 3, f: 900, to: 500, q: 4, g: .4, s: hold }); } },
-  geiger: { sec: .02, db: -31, n: 5, b: 'ui', pr: 2, gap: .012, cap: 'The radiation counter clicks', f: t => { t.hit(t.v(2900, .08), DULL, { g: 1, soft: 0, ring: .25 }); t.noise({ d: .003, f: 6000, g: .7, a: .0002 }); } },
-  hurt: { sec: .7, db: -20, n: 4, b: 'ui', pr: 7, gap: .25, cap: 'You are hurt', f: t => { thud(t, 0, 92, 1.2); t.noise({ d: .1, f: 700, q: .7, g: .6, s: puff }); t.noise({ at: .06, d: .4, f: t.v(620), to: 420, q: 3, g: .5, s: [[0, 0], [.1, 1], [.4, .4], [1, 0]] }); t.tone({ at: .06, d: .26, f: t.v(150), to: 105, h: [1, .8, .7, .3, .3, .1], g: .12, s: puff }); } },
+  geiger: { sec: .02, db: -31, n: 5, b: 'me', pr: 2, gap: .012, cap: 'The radiation counter clicks', f: t => { t.hit(t.v(2900, .08), DULL, { g: 1, soft: 0, ring: .25 }); t.noise({ d: .003, f: 6000, g: .7, a: .0002 }); } },
+  hurt: { sec: .7, db: -20, n: 4, b: 'me', pr: 7, gap: .25, cap: 'You are hurt', f: t => { thud(t, 0, 92, 1.2); t.noise({ d: .1, f: 700, q: .7, g: .6, s: puff }); t.noise({ at: .06, d: .4, f: t.v(620), to: 420, q: 3, g: .5, s: [[0, 0], [.1, 1], [.4, .4], [1, 0]] }); t.tone({ at: .06, d: .26, f: t.v(150), to: 105, h: [1, .8, .7, .3, .3, .1], g: .12, s: puff }); } },
   // Alarms. The first half second carries the whole pattern.
   alarm: { sec: 1.6, db: -20, n: 1, b: 'ui', pr: 9, duck: .7, gap: .8, cap: 'Alarm', f: t => { for (const at of [0, .52, 1.04]) { horn(t, at, .2, 740); horn(t, at + .22, .2, 587); } } },
   alarm_leak: { sec: 1.7, db: -20, n: 1, b: 'ui', pr: 9, duck: .7, gap: .8, cap: 'Alarm: hull puncture', f: t => { for (const at of [0, .85]) horn(t, at, .7, 980, 490); } },                                   // it falls, as the pressure does
@@ -137,12 +137,12 @@ export const SFX = {
   dock: { sec: 1.8, db: -18, n: 2, b: 'suit', rv: .6, pr: 7, cap: 'Something docks', f: t => { t.hit(71, HULL, { g: 1.6, soft: 2 }); motor(t, { at: .25, d: .7, f: 88, to: 120, g: .7 }); for (let i = 0; i < 4; i++) t.hit(t.v(260), PANEL, { at: 1 + i * .06, g: .6, soft: .3 }); } },
 
   // --- the suit
-  helmet_on: { sec: .8, db: -23, n: 2, b: 'ui', pr: 6, cap: 'Your helmet closes', f: t => { t.noise({ d: .22, f: 1500, to: 600, q: 1, g: .4, s: swell }); t.hit(290, PANEL, { at: .2, g: .8, soft: .5 }); click(t, .22, .9, 1500); t.noise({ at: .28, d: .42, f: 3600, to: 1100, q: .7, g: .4, s: puff }); } },
-  helmet_off: { sec: .8, db: -24, n: 2, b: 'ui', pr: 6, cap: 'Your helmet opens', f: t => { t.noise({ d: .24, f: 1300, to: 4200, q: .7, g: .45, s: puff }); click(t, .2, .9, 1300); t.hit(260, PANEL, { at: .21, g: .6, soft: .5 }); t.noise({ at: .25, d: .3, f: 700, to: 1500, q: 1, g: .3, s: swell }); } },
-  valve: { sec: .3, db: -34, n: 5, b: 'ui', pr: 1, cap: 'A suit valve', f: t => { click(t, 0, .7, 1500); t.noise({ at: .01, d: .2, f: 4200, q: .8, g: .4, s: puff }); } },
-  in: { sec: 1.5, db: -31, n: 5, b: 'ui', pr: 3, f: t => { const d = t.r(1.35, 1.05); t.noise({ d, f: 1050, to: 1600, q: 1.1, g: .6, s: [[0, 0], [.3, .7], [.75, 1], [1, 0]] }); t.noise({ d, f: 3600, q: .8, g: .16, s: swell }); t.noise({ d, f: 420, q: 1.5, g: .3, s: swell }); } },
-  out: { sec: 1.7, db: -32, n: 5, b: 'ui', pr: 3, f: t => { const d = t.r(1.6, 1.2); t.noise({ d, f: 800, to: 560, q: .9, g: .7, s: [[0, 0], [.12, 1], [.45, .6], [1, 0]] }); t.noise({ d, f: 2300, to: 1500, q: .9, g: .12, s: puff }); } },
-  heart: { sec: .5, db: -27, n: 4, b: 'ui', pr: 4, cap: 'Your heartbeat', f: t => { t.hit(t.v(47, .04), [[1, 1, .16], [2, .5, .1], [3.1, .3, .06]], { g: 1, soft: 5 }); t.hit(t.v(58, .04), [[1, 1, .12], [2, .5, .08], [3.1, .3, .05]], { at: .19, g: .7, soft: 4 }); t.noise({ d: .06, f: 120, q: .8, g: .3, s: puff }); } },
+  helmet_on: { sec: .8, db: -23, n: 2, b: 'me', pr: 6, cap: 'Your helmet closes', f: t => { t.noise({ d: .22, f: 1500, to: 600, q: 1, g: .4, s: swell }); t.hit(290, PANEL, { at: .2, g: .8, soft: .5 }); click(t, .22, .9, 1500); t.noise({ at: .28, d: .42, f: 3600, to: 1100, q: .7, g: .4, s: puff }); } },
+  helmet_off: { sec: .8, db: -24, n: 2, b: 'me', pr: 6, cap: 'Your helmet opens', f: t => { t.noise({ d: .24, f: 1300, to: 4200, q: .7, g: .45, s: puff }); click(t, .2, .9, 1300); t.hit(260, PANEL, { at: .21, g: .6, soft: .5 }); t.noise({ at: .25, d: .3, f: 700, to: 1500, q: 1, g: .3, s: swell }); } },
+  valve: { sec: .3, db: -34, n: 5, b: 'me', pr: 1, cap: 'A suit valve', f: t => { click(t, 0, .7, 1500); t.noise({ at: .01, d: .2, f: 4200, q: .8, g: .4, s: puff }); } },
+  in: { sec: 1.5, db: -31, n: 5, b: 'me', pr: 3, f: t => { const d = t.r(1.35, 1.05); t.noise({ d, f: 1050, to: 1600, q: 1.1, g: .6, s: [[0, 0], [.3, .7], [.75, 1], [1, 0]] }); t.noise({ d, f: 3600, q: .8, g: .16, s: swell }); t.noise({ d, f: 420, q: 1.5, g: .3, s: swell }); } },
+  out: { sec: 1.7, db: -32, n: 5, b: 'me', pr: 3, f: t => { const d = t.r(1.6, 1.2); t.noise({ d, f: 800, to: 560, q: .9, g: .7, s: [[0, 0], [.12, 1], [.45, .6], [1, 0]] }); t.noise({ d, f: 2300, to: 1500, q: .9, g: .12, s: puff }); } },
+  heart: { sec: .5, db: -27, n: 4, b: 'me', pr: 4, cap: 'Your heartbeat', f: t => { t.hit(t.v(47, .04), [[1, 1, .16], [2, .5, .1], [3.1, .3, .06]], { g: 1, soft: 5 }); t.hit(t.v(58, .04), [[1, 1, .12], [2, .5, .08], [3.1, .3, .05]], { at: .19, g: .7, soft: 4 }); t.noise({ d: .06, f: 120, q: .8, g: .3, s: puff }); } },
   radio: { sec: .7, db: -28, n: 4, b: 'ui', pr: 5, cap: 'The radio opens', f: t => { click(t, 0, .6, 2200); t.noise({ d: .6, f: 1700, q: .8, g: .4, s: [[0, 0], [.03, 1], [.6, .3], [1, 0]] }); t.tone({ at: .04, d: .1, f: 1100, g: .2, s: hold }); } },
 };
 // The sound of each item in the hand

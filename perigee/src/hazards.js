@@ -56,7 +56,7 @@ const place = (S, f) => { const e = f.e; f.n = e.fwd.clone(); f.b = e.pos.clone(
 const burns = e => e.kind === 'rack' && e.hp > 0 && !SAFE.has(e.type) && !Z.fires.some(f => f.e === e);
 // Starts a fire at machine e. spark: seconds of sparks before the flame shows.
 export function ignite(g, e, spark = 0, s = .02) { if (!e || Z.fires.length >= F.most) return null; const f = place(g.st, { e, s, sp: spark, hot: 0, seed: R() * 40, x: (R() - .5) * .3, y: (R() - .5) * .3, r: .1 }); Z.fires.push(f); if (!e.st.char) { e.st.cx = f.x; e.st.cy = f.y; } Z.fireT = F.gap / g.M.ev; Z.last = Z.play; if (!spark) alarm(g, f); return f; }
-function alarm(g, f) { f.said = 1; g.note(BUILDS[f.e.type].n + ' on fire', g.pl.inv.firex > 0 ? 'Aim at the flame and hold E to use a fire bottle.' : 'You have no fire bottle. Craft one, or turn the machine off to stop its air.', 'bad'); g.snd.play('alarm'); if (g.pl.p.distanceTo(f.p) < 14) g.snd.play('flame'); }
+function alarm(g, f) { f.said = 1; g.note(BUILDS[f.e.type].n + ' on fire', g.pl.inv.firex > 0 ? 'Aim at the flame and hold E to use a fire bottle.' : 'You have no fire bottle. Craft one, or turn the machine off to stop its air.', 'bad'); g.snd.play('alarm_fire'); if (g.pl.p.distanceTo(f.p) < 14) g.snd.play('flame', 1, f.p); }
 const away = g => g.st.ambient(g.pl.p) < .1 && g.pl.stationDist() > F.far;
 const stormy = g => Z.stormT < 60 && !g.world.quiet;
 function maybe(g, dt) { // a short in a busy or damaged machine
@@ -69,7 +69,7 @@ function fires(g, dt, t) {
   const S = g.st, P = g.pl, A = S.air, m = dt / 60, n = S.n; let heat = 0;
   for (const f of [...Z.fires]) {
     if (f.e && !S.eqs.includes(f.e)) f.e = null; const e = f.e;
-    if (f.sp > 0 && e) { f.sp -= dt; if ((f.zt = (f.zt || 0) - dt) < 0) { f.zt = .18 + R() * .55; g.fx.sparks(f.o, 9, f.n); f.zap = 1; if (P.p.distanceTo(f.o) < 12) g.snd.play('zap'); } f.zap = Math.max(0, (f.zap || 0) - dt * 9); if (!e.run) { f.sp = 0; Z.fires.splice(Z.fires.indexOf(f), 1); continue; } if (f.sp <= 0) alarm(g, f); continue; }
+    if (f.sp > 0 && e) { f.sp -= dt; if ((f.zt = (f.zt || 0) - dt) < 0) { f.zt = .18 + R() * .55; g.fx.sparks(f.o, 9, f.n); f.zap = 1; if (P.p.distanceTo(f.o) < 12) g.snd.play('zap', 1, f.o); } f.zap = Math.max(0, (f.zap || 0) - dt * 9); if (!e.run) { f.sp = 0; Z.fires.splice(Z.fires.indexOf(f), 1); continue; } if (f.sp <= 0) alarm(g, f); continue; }
     f.sp = 0; const air = cl((A.o2 - F.min) / 5, 0, 1), fed = !!e && e.on && !S.dark && air > 0 && S.pressure > 30;   // fans bring oxygen to the flame. Without them it smothers in its own exhaust.
     if (f.out) f.s -= dt / .55; else if (f.gas) f.s -= dt / Q.out * 1.05; else if (air <= 0 || S.pressure <= 30) f.s -= dt / 5; else if (fed) f.s = Math.min(1, f.s + dt / F.grow * (.4 + .6 * air)); else f.s -= dt / (e ? 70 : 12);
     f.fed = fed; if (f.s <= 0) { Z.fires.splice(Z.fires.indexOf(f), 1); if (e && !BUILDS[e.type].load) e.on = true; if (e && f.how !== 'spread') g.note('The fire is out', e.hp <= 0 ? `Repair the ${lower(e)}.` : e.hp < 1 ? `The ${lower(e)} is damaged.` : '', 'good'); for (let i = 0; i < 26; i++) g.fx.add(f.p.clone().add(any(.12)), any(.16).addScaledVector(f.n, .14), [.025, .025, .027], .24, .10, 4 + R() * 3, 0, .16); continue; }
@@ -80,7 +80,7 @@ function fires(g, dt, t) {
   }
   if (heat) S.heat = (S.heat || 0) + heat;
   for (const f of Z.fires) f.gas = 0; for (const e of S.eqs) if (e.type === 'suppress' && e.hp > 0) {
-    const s = e.st; if (!(s.f > 0) && !(s.cd > 0) && e.run && Z.fires.some(f => f.s >= Q.at && !f.sp && linked(S, e.cell, f.cell))) { s.f = Q.out; s.cd = Q.refill; g.note('Fire suppression', 'Nitrogen fills the module.', 'info'); g.snd.play('flood'); Z.last = Z.play; }
+    const s = e.st; if (!(s.f > 0) && !(s.cd > 0) && e.run && Z.fires.some(f => f.s >= Q.at && !f.sp && linked(S, e.cell, f.cell))) { s.f = Q.out; s.cd = Q.refill; g.note('Fire suppression', 'Nitrogen fills the module.', 'info'); g.snd.play('flood', 1, e.pos); Z.last = Z.play; }
     if (s.f > 0) { s.f -= dt; A.n2 += Q.n2 / n * Math.min(dt, Q.out) / Q.out; for (const f of Z.fires) if (linked(S, e.cell, f.cell)) { f.gas = 1; f.how = 'gas'; } }
   }
 }
@@ -111,11 +111,11 @@ function shade(g, p) { const S = g.st, c = S.cellAt(p); if (!pressurized(c)) ret
 const RATE = { out: 100 / X.out, in: 100 / X.in, water: 100 / X.in * X.water, safe: 0 };
 function storm(g, dt, t) {
   const S = g.st, W = g.world, P = g.pl, L = lead(g); if (!W.quiet || Z.warned) { const hold = !Z.warned && Z.stormT < L + 2 && (W.shower || g.burn || Z.fires.length); if (!hold) Z.stormT -= dt * (Z.stormT > L + 30 ? g.M.ev : 1); }
-  if (!Z.warned && Z.stormT <= L) { Z.warned = 1; Z.last = Z.play; const c = cover(g); g.note(`Solar storm in ${Math.round(Z.stormT)} seconds`, c?.k === 'safe' ? 'Go to the storm shelter. Machines may trip.' : c ? 'Stay near the water processor. The water stops most of the radiation.' : `Go inside. ${X.liters} liters in a water processor protect its module.`, 'bad'); g.snd.play('alarm'); W.showerT = Math.max(W.showerT, (L + X.len + 40) * g.M.ev + 120); }
+  if (!Z.warned && Z.stormT <= L) { Z.warned = 1; Z.last = Z.play; const c = cover(g); g.note(`Solar storm in ${Math.round(Z.stormT)} seconds`, c?.k === 'safe' ? 'Go to the storm shelter. Machines may trip.' : c ? 'Stay near the water processor. The water stops most of the radiation.' : `Go inside. ${X.liters} liters in a water processor protect its module.`, 'bad'); g.snd.play('alarm_storm'); W.showerT = Math.max(W.showerT, (L + X.len + 40) * g.M.ev + 120); }
   const on = active(), k = g.storm = on ? cl(Math.min(-Z.stormT, Z.stormT + X.len) / 8, 0, 1) : 0; S.sunK = 1 + X.sun * k; S.dragK = 1 + X.drag * k; Z.shade = shade(g, P.p); const r = RATE[Z.shade] * k;
   if (on) {
     if (!Z.on) { Z.on = 1; Z.trip = 6 + R() * 10; g.shake = Math.max(g.shake, .12); g.snd.play('warn'); }
-    if ((Z.trip -= dt) < 0) { Z.trip = (12 + R() * 16) / g.M.ev; const L = S.eqs.filter(e => TRIP.has(e.type) && e.on && e.hp > 0 && !S.eqs.some(q => q.type === 'shelter' && q.cell === e.cell && q.hp > 0)); if (L.length) { const e = L[R() * L.length | 0]; e.on = false; e.st.trip = 1; Z.tripped = 1; g.note(BUILDS[e.type].n + ' tripped', 'Radiation upset it. Switch it on again.', 'info'); g.snd.play('zap'); } }
+    if ((Z.trip -= dt) < 0) { Z.trip = (12 + R() * 16) / g.M.ev; const L = S.eqs.filter(e => TRIP.has(e.type) && e.on && e.hp > 0 && !S.eqs.some(q => q.type === 'shelter' && q.cell === e.cell && q.hp > 0)); if (L.length) { const e = L[R() * L.length | 0]; e.on = false; e.st.trip = 1; Z.tripped = 1; g.note(BUILDS[e.type].n + ' tripped', 'Radiation upset it. Switch it on again.', 'info'); g.snd.play('zap', 1, e.pos); } }
     if (Z.stormT < -X.len) { Z.stormT = X.every[0] + R() * (X.every[1] - X.every[0]); Z.warned = Z.on = 0; g.storm = 0; S.sunK = S.dragK = 1; g.note('The solar storm is over', S.eqs.some(e => e.st.trip && !e.on) ? 'Switch the tripped machines on again.' : 'You can go outside.', 'good'); }
     // charged particles make flashes in the eye, with the eyelids open or shut
     if (r > 0 && R() < dt * (3 + r * 14)) flash(g); if (r > 0 && R() < dt * (3 + r * 14)) g.snd.play('geiger', .7 + R() * .5);
@@ -144,7 +144,7 @@ SYS.push({
   frame(g, dt, t) {
     if (g.ui?.panel === 'pause') dt = 0; if (!g.playing && g.pl.hp <= 0) { g.dose = Math.min(g.dose, 30); Z.fires.length = 0; }   // after a death the crew member wakes in a safe cabin
     const U = g.sky.u.uStorm; Z.au = Z.warned && Z.stormT < 14 ? Math.min(1, Z.au + dt / 16) : Math.max(0, Z.au - dt / 130); U.value = Z.au * Z.au * (3 - 2 * Z.au);
-    drawFires(g, dt, t); bottle(g, dt); const F_ = g.post.f.uRad, sick = g.playing ? cl((g.dose - X.sick + 6) / 40, 0, 1) * .75 + g.storm * (RATE[Z.shade] || 0) * .10 : 0; F_.value = damp(F_.value, sick, 1.5, dt); sound(g, t);
+    drawFires(g, dt, t); bottle(g, dt); const F_ = g.post.f.uRad, sick = g.playing ? cl((g.dose - X.sick + 6) / 40, 0, 1) * .75 + g.storm * (RATE[Z.shade] || 0) * .10 : 0; F_.value = damp(F_.value, sick, 1.5, dt);
   },
   near(g) {
     const c = g.st.cellAt(g.pl.p), n = g.pl.inv.firex || 0, L = []; for (const f of Z.fires) { f.near = 0; if (f.sp > 0 || f.out || !linked(g.st, c, f.cell)) continue; const e = f.e, off = e && !n && e.on; f.near = 1;
@@ -169,13 +169,6 @@ SYS.push({
     if (!big || Z.play < F.after || Z.fireT > 0 || Z.fires.length || away(g) || !pressurized(c) || R() > .4) return; const L = g.st.eqs.filter(e => e.cell === c && e.run && burns(e)), e = L.find(q => q.dir === d) || L[R() * L.length | 0]; if (!e) return; e.hp = Math.min(e.hp, .7); ignite(g, e, 3.2);
   },
 });
-// Two loops: the low rush of a flame, and the hum of the tether wire through the hull or the suit.
-function sound(g, t) {
-  const s = g.snd; if (!s?.ctx) return; const L = sound.l ||= { fire: s.loop(240, 'lowpass', 0, 'world', .8), hum: s.loop(118, 'bandpass', 0, 'ui', 14) }; let f = 0, h = 0; const P = g.pl.p;
-  if (g.playing) { for (const q of Z.fires) if (!(q.sp > 0)) f = Math.max(f, q.s * cl(1.25 - q.p.distanceTo(P) / 9, 0, 1)); for (const e of g.st.eqs) if (e.type === 'tether' && e.run) h = Math.max(h, cl(1.1 - e.pos.distanceTo(P) / 7, 0, 1)); }
-  s.set(L.fire, f * .55, 220 + f * 190 + Math.sin(t * 3.1) * 40); s.set(L.hum, h * .5, 118);
-}
-
 // --- machines
 MACH.suppress = {
   init(e) { e.st = { f: 0, cd: 0 }; }, want: () => true,

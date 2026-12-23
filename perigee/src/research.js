@@ -58,7 +58,7 @@ function jobDone(S, e) {
 }
 // Puts samples from the inventory into the bench. Returns how many it took.
 export function loadBench(g, e, k, all) {
-  const I = g.pl.inv; let n = I[k] || 0; if (!n || !isData(k) && (studied(g, k) || !STUDY.includes(k))) return 0; n = all && isData(k) ? n : 1; I[k] -= n; e.st.inv[k] = (e.st.inv[k] || 0) + n; g.snd.play('clunk', 1.6); g.ui.dirty = 1; return n;
+  const I = g.pl.inv; let n = I[k] || 0; if (!n || !isData(k) && (studied(g, k) || !STUDY.includes(k))) return 0; n = all && isData(k) ? n : 1; I[k] -= n; e.st.inv[k] = (e.st.inv[k] || 0) + n; g.snd.play('load'); g.snd.item?.({ [k]: 1 }); g.ui.dirty = 1; return n;
 }
 const samples = g => ['recorder', 'core'].reduce((a, k) => a + (g.pl.inv[k] || 0), 0);
 let tk = -1, nth = 0; // counts the benches within one station tick
