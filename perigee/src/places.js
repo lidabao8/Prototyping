@@ -59,7 +59,7 @@ World.make.spin = (W, s, add) => {
   s.loc = p => { const x = p.x - s.g.position.x, z = p.z - s.g.position.z, c = Math.cos(st.a), n = Math.sin(st.a); return T.q.set(x * c - z * n, p.y - s.g.position.y, x * n + z * c); }; s.turn = n => spun(n.clone(), st.a, n);
   solid(s, q => { let d = M.dCyl(Math.hypot(q.x, q.z) - cy.hub, q.y, 1.16); d = Math.min(d, M.dCyl(Math.hypot(q.x, q.z) - .46, q.y, cy.top)); for (const b of B) d = Math.min(d, M.dBox(q, b)); return d; }, 6.6);
   // The surface moves. It gives its speed to whatever touches it.
-  s.bounce = (l, n, v) => { const w = spun(l, st.a), u = V3(st.w * w.z, 0, -st.w * w.x), rel = v.clone().sub(u), k = rel.dot(n); if (k >= 0) return 0; const sp = u.length(); v.addScaledVector(n, -k * (sp > .7 ? 1.5 : 1.05)); if (sp > .7) { v.addScaledVector(u, .55).addScaledVector(n, sp * .35); if (!s.hold_) thrown(s, sp); } return Math.min(-k, 7 + (-k - 7) * .3); };
+  s.bounce = (l, n, v) => { const w = spun(l, st.a), u = V3(st.w * w.z, 0, -st.w * w.x), rel = v.clone().sub(u), k = rel.dot(n); if (k >= 0) return 0; const sp = u.length(); v.addScaledVector(n, -k * (sp > .7 ? 1.5 : 1.05)); if (sp > .7) { v.addScaledVector(u, .55).addScaledVector(n, sp * .35); v.clampLength(0, 9); if (!s.hold_) thrown(s, sp); } return Math.min(-k, 7 + (-k - 7) * .3); };
   nodes(s, parts.nodes, (k, p, n, y, m, q) => { add(k, p, n, y, m, q); const o = s.nodes.at(-1); mesh.add(m); o.l = o.p.clone(); o.ln = n.clone(); }); place(s);
   rare(s, V3(0, -1.75, 0), r, X.rare, mesh);
   s.tick = (dt, t) => {
@@ -131,7 +131,7 @@ World.make.plane = (W, s, add) => {
   s.anim = dt => { const pt = s.near_ ? G.hands.pt || 0 : 0, v = Math.min(1, st.door + (st.door < 1 ? pt / D.turns : 0)); s.dv = damp(s.dv, v, 7, dt); const e = s.dv * s.dv * (3 - 2 * s.dv) * .35 + s.dv * .65; s.doors[0].rotation.z = -e * K.open; s.doors[1].rotation.z = e * K.open; s.ca = damp(s.ca || 0, (st.door * D.turns + pt) * TAU, 14, dt); s.crank.rotation.y = s.ca; s.near_ = 0; };
   s.tick = dt => { for (const o of [...s.out]) { if (o.gone) { s.out.splice(s.out.indexOf(o), 1); continue; } const P = G.pl, q = P.p.clone().sub(o.p), d = q.length(), rel = o.v.clone().sub(P.v), v = rel.dot(q) / (d || 1); if (d < 1.15 && !o.hooked) { q.divideScalar(d || 1); if (v > .1) P.v.addScaledVector(q, v * 1.3); P.p.addScaledVector(q, 1.15 - d); if (v > .8 && G.time - (o.hit || -9) > 1) { o.hit = G.time; G.hurt(D.hit * Math.min(v, 2.2), 'A cargo pallet crushed you'); G.note('The pallet hit you', 'Stay beside it, not above it.', 'warn'); } } } };
   s.close = () => { const L = [], n = Math.round(st.door * 100); if (st.door < 1) { s.near_ = G.hands.prompt?.t === 'Bay door crank'; L.push({ p: world(s, K.crank).add(V3(-.1, 0, 0)), r: .5, max: 2.5, t: 'Bay door crank', s: n ? `The doors are ${n}% open.` : 'It opens the doors by hand.', e: 'Hold to turn the crank', hold: D.turn, go: () => { st.door = Math.min(1, st.door + 1 / D.turns); say('ratchet'); G.snd.play('clunk', 1.7); G.hands.pt = 0; if (st.door >= 1) { G.snd.play('goal'); G.note('The bay is open', 'Release the pallets from the side.', 'good'); } } }); }
-    if (st.door >= D.pass) for (const o of PB) L.push({ p: world(s, o.p).add(V3(0, .4, 0)), r: .7, max: 3, t: 'Cargo pallet', s: 'Springs push it out of the bay. Stay beside it.', e: 'Hold to release it', hold: 1, go: () => launch(s, o) }); return L; };
+    if (st.door >= D.pass) for (const o of PB) L.push({ p: world(s, o.p).add(V3(0, .4, 0)), r: .75, max: 3.9, t: 'Cargo pallet', s: 'Springs push it out of the bay. Stay beside it.', e: 'Hold to release it', hold: 1, go: () => launch(s, o) }); return L; };
 };
 function launch(s, o) {
   const D = X.plane, m = o.m, p = world(s, o.p), h = s.pal.indexOf(o); if (h < 0) return; s.pal.splice(h, 1); s.st.gone.push(o.i); s.g.remove(m); m.position.copy(p); G.scene.add(m); m.traverse(q => { if (q.isMesh) q.geometry = q.geometry.clone(); }); say('springout'); G.shake = Math.max(G.shake, .25); G.fx.puff(p.clone().add(V3(0, -.3, 0)), 16, Y, 2);
@@ -270,7 +270,7 @@ MACH.furnace = { gen: (S, e) => { e.back = G?.st === S && G.pl?.ups.recover && e
 MACH.flywheel = {
   init(e) { e.st = {}; },
   anim(S, e, dt) { const k = S.bat / Math.max(S.batCap, .01); e.w = damp(e.w ?? k, k, 1.5, dt); e.p.rotor.rotation.z -= dt * (e.hp > 0 ? .4 + e.w * 34 : 0); },
-  screen(S, e, d) { const { x, W, H, T, col } = d, k = S.bat / Math.max(S.batCap, .01); T(Math.round(k * 24000).toLocaleString('en-US') + ' rpm', 16, H * .52, H * .5, col.fg, 'left', 700); T(Math.round(k * 100) + '%', W - 16, H * .52, H * .5, k < .15 ? col.rd : col.ok, 'right', 700); },
+  screen(S, e, d) { const { W, H, T, col } = d, k = S.bat / Math.max(S.batCap, .01); T(e.hp <= 0 ? 'Stopped' : Math.round(k * 240) * 100 + ' rpm', W / 2, H * .52, H * .46, e.hp <= 0 || k < .15 ? col.rd : col.ok, 'center', 700); },
   use(g, e, r) { return { s: e.hp <= 0 ? r.s : `All batteries: ${(g.st.bat * .153).toFixed(2)} of ${(g.st.batCap * .153).toFixed(2)} kWh` }; },
 };
 // Pictures for the navigation console and the record.
