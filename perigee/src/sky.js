@@ -27,7 +27,7 @@ vec3 stars(vec3 d){
   if(w>.02){ float f=fbm(d*5.), f2=fbm(d*13.+3.); float dust=smoothstep(.42,.66,fbm(d*7.+9.))*exp(-b*b*90.);
     c+=w*(vec3(.95,.86,.78)*pow(f*f2*3.1,2.2)*.085)*(1.-dust*.85); }
   return c; }
-int gN=0; vec2 gDx,gDy; float gW=0.; // gW: size of one pixel at the rings. It hides ringlets that are too thin to draw. gN: more than 0 in extra samples of one pixel, which use the texture size of the first
+int gN=0; vec2 gDx,gDy; float gW=0., gP=0.; // gP: size of one pixel in planet radii. gW: size of one pixel at the rings. It hides ringlets that are too thin to draw. gN: more than 0 in extra samples of one pixel, which use the texture size of the first
 // Ring opacity at radius r, in planet radii. Gaps and ringlets are fixed noise in one dimension.
 float ringD(float r){
   if(r<1.24||r>2.36) return 0.;
@@ -131,7 +131,7 @@ vec3 shade(vec3 rd){
       float ag=exp(-pow((a-.0145)/.0013,2.));           // airglow
       at+=ag*mix(vec3(.10,.24,.10),vec3(.20,.12,.30),uGiant)*.16*(1.-lit*.9);
       at+=exp(-x*.8)*vec3(.002,.004,.01);
-      col=s+at;
+      at*=min(1.,.012/max(gP,1e-5)); col=s+at;           // far away the air is thinner than a pixel
     } else col=s;
   }
   if(uNoSun<.5&&sunVis>0.){
@@ -141,7 +141,7 @@ vec3 shade(vec3 rd){
   }
   return col; }
 void main(){
-  vec3 rd=normalize(vDir), dx=dFdx(rd), dy=dFdy(rd); float px=max(length(dx),length(dy)); gW=px*max(uAlt-.3,0.); gDx=vec2(px,0.); gDy=vec2(0.,px);
+  vec3 rd=normalize(vDir), dx=dFdx(rd), dy=dFdy(rd); float px=max(length(dx),length(dy)); gW=px*max(uAlt-.3,0.); gP=px*(1.+uAlt); gDx=vec2(px,0.); gDy=vec2(0.,px);
   vec3 col=shade(rd);
   // Far away the edge of the planet and the rings are thinner than a pixel, so take more samples there.
   if(uAlt>.4&&uLow<.5&&rd.y<0.){ float D=1.+uAlt, pd=D*length(rd.xz), w=px*D*1.5; bool edge=abs(pd-1.)<w+.03;
