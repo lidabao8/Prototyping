@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SYS, MACH } from './machines.js';
 import { BUILDS, ITEMS, DEPART as D, ORBIT, SITES, CELL, BODY } from './data.js';
-import { V3, Kit, box, cyl, plate, rect, ngon } from './geo.js';
+import { V3, Kit, box, cyl, plate, ngon, torus } from './geo.js';
 import { EQUIP } from './equip.js';
 import * as E2 from './equip2.js';
 import * as stand from './stand.js';
@@ -24,17 +24,17 @@ const num = (n, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, 
 const span = s => s < 5400 ? num(s / 60) + ' min' : s < 172800 ? num(s / 3600, 1) + ' h' : num(s / 86400, 1) + ' days';
 
 // ------------------------------------------------------------------ the tug
-const TUG = [['cover', 0, 1.0, 0], ...[[-.24, -.26], [.24, -.26], [-.24, .26], [.24, .26]].map(q => ['fuelrod', q[0], .8, q[1]]), ['titanium', 0, .62, 1.6], ['titanium', -.62, 0, 4.4], ['titanium', .62, 0, .6], ['chip', 0, .66, 6.6], ['chip', .77, 0, 6.9], ['chip', -.77, -.1, 6.4], ['lithium', .1, -.66, 6.7], ['lithium', 0, -.6, 2.4]];
+const NODES = 13; // the cover, 4 fuel elements, 3 titanium, 3 avionics, 2 lithium
 function rodMesh(m) { const k = new Kit(); for (let i = 0; i < 7; i++) { const a = i * PI / 3, r = i ? .062 : 0; k.add('paint', cyl(.031, .031, .62, 6, .004), Math.cos(a) * r, -.2, Math.sin(a) * r, 0x3a3d42); k.add('metal', cyl(.022, .03, .05, 6, .004), Math.cos(a) * r, .13, Math.sin(a) * r, 0xc8a04a); } k.add('metal', plate(ngon(6, .115), [], .03, .006), 0, .02, 0, 0xb9bec6, PI / 2); k.add('metal', cyl(.012, .012, .1, 8), 0, .19, 0, 0xb9bec6); k.add('metal', cyl(.012, .012, .12, 8), 0, .24, 0, 0xc9571c, 0, 0, PI / 2); return k.mesh(m); }
-function coverMesh(m) { const k = new Kit(); k.add('paint', box(1.24, .09, 1.24, .02), 0, 0, 0, 0xa8a296); k.add('paint', box(.9, .05, .9, .02), 0, .06, 0, 0x8a857b); for (const x of [-1, 1]) for (const z of [-1, 0, 1]) k.add('metal', cyl(.035, .035, .05, 8), x * .54, .06, z * .5, 0xb9bec6); for (const x of [-.12, .12]) k.add('metal', cyl(.012, .012, .08, 6), x * 2, .12, 0, 0xb9bec6); k.add('metal', cyl(.014, .014, .5, 8), 0, .16, 0, 0xe0a526, 0, 0, PI / 2); return k.mesh(m); }
+function coverMesh(m, R) { const k = new Kit(); if (R) { k.add('paint', cyl(R, R, .07, 48, .02), 0, 0, 0, 0xa8a296); k.add('metal', torus(R - .1, .022, 48, 7), 0, .04, 0, 0x8d949c, PI / 2); k.add('paint', cyl(R * .62, R * .66, .06, 40, .02), 0, .05, 0, 0x8a857b); for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI; k.add('metal', cyl(.03, .03, .05, 6), Math.cos(a) * (R - .1), .05, Math.sin(a) * (R - .1), 0xb9bec6); } } else { k.add('paint', box(1.24, .09, 1.24, .02), 0, 0, 0, 0xa8a296); k.add('paint', box(.9, .05, .9, .02), 0, .06, 0, 0x8a857b); for (const x of [-1, 1]) for (const z of [-1, 0, 1]) k.add('metal', cyl(.035, .035, .05, 8), x * .54, .06, z * .5, 0xb9bec6); }
+  for (const x of [-.22, .22]) k.add('metal', cyl(.012, .012, .1, 6), x, .12, 0, 0xb9bec6); k.add('metal', cyl(.014, .014, .5, 8), 0, .17, 0, 0xe0a526, 0, 0, PI / 2); return k.mesh(m); }
 World.make.tug = (W, s, node) => {
-  const M = W.g.mats, { mesh, parts: q } = tugModel(M.ext), c = q.reactor, top = q.top ?? .97; s.g.add(mesh); s.rc = c.clone(); s.sz = q.shield ?? c.z + 1.6; s.sr = q.shieldR ?? 1.5; s.ids = [];
-  const B = (x, y, z, w, h, d) => ({ min: V3(x - w / 2, y - h / 2, z - d / 2), max: V3(x + w / 2, y + h / 2, z + d / 2) }), H = s.hull = Object.create(Hull.prototype); // only its boxes and collision tests are used
-  H.off = V3(); s.hc = V3(); H.boxes = q.boxes || [B(0, -.1, c.z, 1.7, 1.75, 2.1), B(0, -.1, c.z - 1.3, 1.2, 1.2, .7), B(0, 0, s.sz, 2.7, 2.7, .55), B(0, 0, .9, 1.2, 1.2, 13), ...q.tanks.map(t => B(t.x, t.y, t.z, 2.0, 2.0, 4.2)), B(0, 0, 6.6, 1.5, 1.3, 1.5), B(0, 0, 8, 1.1, 1.1, 1.3), B(2.4, 0, -1.6, 4.0, .16, 3.4), B(-2.4, 0, -1.6, 4.0, .16, 3.4)];
-  s.under = []; TUG.forEach(([k, x, y, z], i) => {
-    if (F?.cut.includes(i)) return; const re = k === 'cover' || k === 'fuelrod', p = re ? V3(c.x + x, c.y + (k === 'cover' ? top : top - .15), c.z + z) : V3(x, y, z), n = re || y > .5 ? V3(0, 1, 0) : y < -.5 ? V3(0, -1, 0) : V3(Math.sign(x), 0, 0);
-    node(k === 'cover' ? 'alloy' : k, p, n, k === 'cover' ? 2 : 1, k === 'cover' ? coverMesh(M.ext) : k === 'fuelrod' ? rodMesh(M.ext) : wreckNode(M.ext, k), k === 'cover' ? .75 : k === 'fuelrod' ? .24 : .7); const o = s.nodes.at(-1); o.id = i; if (k === 'cover') o.label = 'Reactor cover'; if (k === 'fuelrod') { o.p.y += .12; if (!F?.cut.includes(0)) { s.nodes.pop(); s.under.push(o); } } });
-  for (let i = 0; i < 2; i++) { if (F?.crates.includes(i)) continue; const m = prop('crate', M.ext); m.position.set(i ? -1.1 : 1.15, i ? 1.5 : -1.35, i ? 5.6 : 4.4); m.rotation.set(.4 + i, .3, .2); s.g.add(m); s.crates.push({ m, p: m.position, ax: V3(.3, 1, i).normalize(), id: i }); }
+  const M = W.g.mats, { mesh, parts: q } = tugModel(E2.tugBody ? M.wreckOut : M.ext), c = q.reactor; s.g.add(mesh); s.rc = c.clone(); s.sz = q.shield ?? c.z + 2.9; s.sr = q.shieldR ?? 1.5; s.under = [];
+  const H = s.hull = Object.create(Hull.prototype); H.off = V3(); s.hc = V3(); H.boxes = q.boxes; // only its boxes and collision tests are used
+  // 0: the cover, 1 to 4: fuel, then titanium, avionics, lithium. The numbers are saved, so the order must not change.
+  const fuel = q.nodes.slice(0, 4), n0 = fuel[0].n, m0 = fuel.reduce((a, n) => a.addScaledVector(n.p, .25), V3()).addScaledVector(n0, q.lid ?? .16);
+  [{ kind: 'cover', p: m0, n: n0 }, ...q.nodes].forEach(({ kind: k, p, n }, i) => { if (F?.cut.includes(i)) return; const lid = !i, rod = k === 'fuelrod'; node(lid ? 'alloy' : k, p, n, lid ? 2 : 1, lid ? coverMesh(M.ext, q.lidR ?? (E2.tugBody ? .6 : 0)) : rod && !E2.tugBody ? rodMesh(M.ext) : wreckNode(M.ext, k), lid ? .75 : rod ? .24 : .7); const o = s.nodes.at(-1); o.id = i; if (lid) o.label = 'Reactor cover'; if (rod && !F?.cut.includes(0)) { s.nodes.pop(); s.under.push(o); } });
+  q.crates.forEach((p, i) => { if (F?.crates.includes(i)) return; const m = prop('crate', M.ext); m.position.copy(p); m.rotation.set(.4 + i, .3, .2); s.g.add(m); s.crates.push({ m, p: m.position, ax: V3(.3, 1, i).normalize(), id: i }); });
 };
 export const rodsLeft = () => 4 - F.cut.filter(i => i > 0 && i < 5).length;
 // Radiation at a point: 0 to 1. The disc behind the reactor stops it.
@@ -47,7 +47,7 @@ function updTug(dt) {
   if (!tug) { if (F.here && !G.burn) F.here = 0; R.rad = 0; } else {
     F.here = s.leave ? 0 : 1; if (!F.seen) { F.seen = 1; G.goal('tug'); G.note('The nuclear tug', 'Its reactor is radioactive on the open side. Stay behind the round shield when you can.', 'warn'); }
     if (s.under.length && !s.nodes.some(n => n.id === 0)) { s.nodes.push(...s.under); s.under = []; G.note('The reactor is open', 'Cut the four fuel elements. Do not stay long.', 'info'); }
-    if (s.nodes.length + s.under.length !== s.cn) { s.cn = s.nodes.length + s.under.length; const have = new Set([...s.nodes, ...s.under].map(n => n.id)); F.cut = TUG.map((_, i) => i).filter(i => !have.has(i)); }
+    if (s.nodes.length + s.under.length !== s.cn) { s.cn = s.nodes.length + s.under.length; const have = new Set([...s.nodes, ...s.under].map(n => n.id)); F.cut = Array.from({ length: NODES }, (_, i) => i).filter(i => !have.has(i)); }
     for (const c of s.crates) if (c.open && !F.crates.includes(c.id)) F.crates.push(c.id);
     const I = R.rad = field(G.pl.p); if (I > 0) { if (G.dose !== undefined) G.dose += I * D.dose * dt; if (R0() < dt * (1.2 + I * I * 34)) G.snd.play('geiger', .5 + R0() * .6); } else if (R0() < dt * .25 && G.pl.p.distanceTo(s.g.position) < 16) G.snd.play('geiger', .4);
   }
@@ -56,7 +56,7 @@ function updTug(dt) {
 }
 
 // ------------------------------------------------------------------ the orbit during the departure
-const plan = () => R.plan ||= planOf(G.st.world, F.dep?.alt ?? Math.max(G.st.alt, D.alt));
+const plan = () => { const a = F.dep?.alt ?? Math.max(G.st.alt, D.alt); return R.plan && Math.abs(R.plan.alt - a) < .01 ? R.plan : R.plan = planOf(G.st.world, a); };
 const setOrbit = () => { R.o = plan().at(F.dep.x); R.pk = null; };
 const place = t => { const c = R.pc; if (c && c.t === t && R.pk) return c; const q = placeAt(R.o, (t - F.dep.tp) * plan().k); R.pk = 1; return R.pc = { t, ...q }; };
 const period = () => R.o.T / plan().k; // seconds of play
@@ -111,7 +111,7 @@ function crack() { const S = G.st, L = []; for (const c of S.cells.values()) if 
 function trip() { const L = G.st.eqs.filter(e => e.kind === 'rack' && e.hp > 0 && e.on && BUILDS[e.type]?.load && e.type !== 'guidance'); if (!L.length) return crack(); const e = L[R0() * L.length | 0]; e.on = false; G.fx.sparks(e.pos.clone().addScaledVector(e.fwd, .5), 40, e.fwd); G.shake = Math.max(G.shake, .4); G.snd.play('clunk', .8); G.snd.play('warn'); G.note(`${BUILDS[e.type].n}: the breaker opened`, 'The vibration did it. Turn the machine on again.', 'bad'); }
 
 // Small things that nobody tied down. They fall to the back wall during a burn.
-function loose() { const S = G.st, c = S.cellAt(G.pl.p); if (!pressurized(c) || R.loose.length) return; for (const k of ['pouch', 'patch', 'ration', 'wire', 'patch', 'lettuce', 'pouch']) { const m = prop(k, G.mats.int, 0), o = S.center(c); m.scale.setScalar(.38); m.traverse(q => { q.castShadow = false; }); m.position.set(o.x + (R0() - .5) * 2.6, o.y + (R0() - .5) * 2.6, o.z - 1.3 + R0() * 1.6); m.rotation.set(R0() * 6, R0() * 6, 0); G.scene.add(m); R.loose.push({ m, v: V3((R0() - .5) * .05, (R0() - .5) * .05, 0), w: .3 + R0() * .8, t: 0, r: .1 }); } }
+function loose() { const S = G.st, c = S.cellAt(G.pl.p); if (!pressurized(c) || R.loose.length) return; for (const k of ['pouch', 'patch', 'ration', 'wire', 'patch', 'lettuce', 'pouch']) { const m = prop(k, G.mats.int, 0), o = S.center(c); m.scale.setScalar(.6); m.traverse(q => { q.castShadow = false; }); m.position.set(o.x + (R0() - .5) * 2.6, o.y + (R0() - .5) * 2.6, o.z - 1.3 + R0() * 1.6); m.rotation.set(R0() * 6, R0() * 6, 0); G.scene.add(m); R.loose.push({ m, v: V3((R0() - .5) * .05, (R0() - .5) * .05, 0), w: .3 + R0() * .8, t: 0, r: .1 }); } }
 function updLoose(dt) { const a = D.push * (R.thr || 0); for (const o of [...R.loose]) { o.t += dt; o.v.z += a * dt; o.m.position.addScaledVector(o.v, dt); const h = G.st.push(o.m.position, o.r, o.v); if (h > .1) { o.v.multiplyScalar(.45); if (h > .35 && G.pl.p.distanceTo(o.m.position) < 6) G.snd.play('plop', .6); } o.m.rotation.x += dt * o.w * (a && h ? .1 : 1); if (o.t > D.sec + 22) { o.m.scale.multiplyScalar(1 - dt * 2); if (o.m.scale.x < .03) dropLoose(o); } } }
 const dropLoose = o => { G.scene.remove(o.m); o.m.traverse(q => q.geometry?.dispose()); R.loose.splice(R.loose.indexOf(o), 1); };
 
@@ -125,28 +125,33 @@ function updWait(dt) {
     P.food -= h * 100 / 1380 * G.M.use; P.water -= h * 100 / 860 * G.M.use; if (P.food < 55) { const k = eat(); if (k) { P.food = Math.min(100, P.food + ITEMS[k].food); P.water = cl(P.water + ITEMS[k].water, 0, 100); w.ate++; } else if (P.food < 8) why = 'There is no food left.'; } if (P.water < 55 && S.water > .5) { S.water -= .4; P.water += 34; } P.food = Math.max(P.food, 3); P.water = Math.max(P.water, 3);
     if (A.o2 < 16) why = 'The oxygen is low.'; else if (A.co2 > 1.9) why = 'The carbon dioxide is high.'; else if (S.T < 9 || S.T > 35) why = S.T < 9 ? 'The cabin is cold.' : 'The cabin is hot.'; else if (P.water < 8 && S.water < .5) why = 'The water tank is empty.';
   }
-  G.black = 1.05; if (G.time < w.to && !why) return; const s = G.time - w.from, W = G.world; R.w = null; P.hp = Math.min(100, P.hp + s * .2); P.v.set(0, 0, 0); W.leakT -= s / 2; W.showerT = Math.max(W.showerT - s, 65); W.nextSite -= s; for (const y of SYS) y.sleep?.(G, s); G.ui.dirty = 1; const n = Math.round(s / 60);
+  G.black = 1.05; R.hot = R.rx = 0; if (G.time < w.to && !why) return; const s = G.time - w.from, W = G.world; R.w = null; P.hp = Math.min(100, P.hp + s * .2); P.v.set(0, 0, 0); W.leakT -= s / 2; W.showerT = Math.max(W.showerT - s, 65); W.nextSite -= s; for (const y of SYS) y.sleep?.(G, s); G.ui.dirty = 1; const n = Math.round(s / 60);
   G.note(why ? 'An alarm woke you' : `${n < 1 ? 'Less than a minute' : n === 1 ? 'One minute' : n + ' minutes'} passed`, why || (w.ate ? `You ate ${w.ate} ${w.ate === 1 ? 'time' : 'times'}.` : ''), why ? 'bad' : 'info'); if (why) G.snd.play('alarm'); G.saveGame();
 }
 function eat() { for (const inv of [...G.st.eqs.filter(e => e.type === 'locker').map(e => e.st.inv || {}), G.pl.inv]) for (const k of ['meal', 'ration', 'lettuce', 'potato']) if (inv[k] > 0) { inv[k]--; return k; } return ''; }
 
 // ------------------------------------------------------------------ machines
-MACH.bigtank = { size: [1.4, 1.4, 7.2], use: (g, e, r) => ({ s: e.hp <= 0 ? r.s : `${num(g.st.prop)} of ${g.st.propCap} kg propellant` }) };
+MACH.bigtank = { size: [1.42, 1.42, 7.6], use: (g, e, r) => ({ s: e.hp <= 0 ? r.s : `${num(g.st.prop)} of ${g.st.propCap} kg propellant` }) };
 MACH.engine = {
-  size: [1.15, 1.15, 7],
+  size: EQUIP.engine === stand.engine ? [1.15, 1.15, 7] : [1.5, 1.5, 12.4],
   place: (st, c, d) => { if (d !== 4) return 'Mount it on the back, so that it pushes the station forward'; if (st.eqs.some(e => e.type === 'engine')) return 'One engine is enough'; for (const q of st.cells.values()) if (q.z > c.z && Math.abs(q.x - c.x) < 2 && Math.abs(q.y - c.y) < 2) return 'The exhaust would hit the station'; return ''; },
-  anim: (st, e, dt, t) => { const p = e.p, k = e.id === R?.eid ? R.rx : 0, h = e.id === R?.eid ? R.hot : 0; p.drums?.forEach((o, i) => { o.rotation.z = (i / 6 * PI * 2 + .52) + PI - k * 2.6 * (1 + .03 * Math.sin(t * 2 + i)); }); if (p.bell) { const c = p.bell.emissive || p.bell.color; if (p.bell.emissive) p.bell.emissiveIntensity = 1; c.setRGB(3.6 * h ** 1.7, 1.15 * h ** 3.4, .30 * h ** 6); } },
+  anim: (st, e, dt, t) => { const p = e.p, k = e.id === R?.eid ? R.rx : 0, h = e.id === R?.eid ? R.hot : 0; p.drums?.forEach((o, i) => { o.rotation.z = PI * (1 - k * (.92 + .03 * Math.sin(t * 2 + i))); }); if (p.pump) p.pump.rotation.y += dt * (R?.eid === e.id ? R.pump : 0); if (p.gimbal) { p.gimbal.rotation.x = k * .012 * Math.sin(t * .9); p.gimbal.rotation.y = k * .012 * Math.sin(t * .73 + 1); } if (p.bell?.emissiveMap) p.bell.emissiveIntensity = 2.6 * h ** 1.7; else if (p.bell) { const c = p.bell.emissive || p.bell.color; if (!p.lit) { p.lit = 1; glowBell(p.bell, e); } c.setRGB(2.6 * h ** 1.6, .72 * h ** 2.8, .13 * h ** 5); } },
   use: (g, e, r) => { if (e.hp <= 0) return { s: r.s }; const m = missing(), d = F.dep; return { s: d?.gone ? 'Shut down. Its work is done.' : d?.burn ? `Running. ${num(g.st.prop)} kg propellant.` : R.hot > .12 ? 'Hot. It cools slowly.' : d ? `Ready. It starts by itself in ${mmss(nextBurn())}.` : !eqOf('guidance') ? 'Shut down. Build a guidance computer to start it.' : m.length ? `Shut down. ${m[0].h}` : 'Shut down. The guidance computer can start it.' }; },
 };
 MACH.guidance = {
   want: () => true,
-  anim: (st, e, dt, t) => { const p = e.p, th = G?.sky.th || 0; if (p.g1) { p.g1.rotation.x = -th; p.g2.rotation.y = Math.sin(t * .11) * .2 + .4; p.g3.rotation.z = th * .4 + t * .02; } },
+  anim: (st, e, dt, t) => { const p = e.p, th = G?.sky.th || 0; if (p.g1) { p.g1.rotation.z = Math.sin(t * .11) * .25; p.g2.rotation.x = th; p.g3.rotation.y = th * .064 + t * .02; } },
   use: (g, e, r) => { const d = F.dep, m = missing(), open = () => e.run || d ? g.ui.open('guidance', e) : (g.snd.play('no'), g.note('The computer has no power', '', 'info')); return { s: d?.gone ? 'The station left the planet' : d?.burn ? `Burn ${d.burn} of ${D.burns} is running` : d ? `Burn ${burnNo()} in ${mmss(nextBurn())}. ${r.s}` : m.length ? `${checks().length - m.length} of ${checks().length} items are ready. ${r.s}` : `Everything is ready. ${r.s}`, e: d ? 'Open the flight plan' : 'Open the departure plan', go: open, f: d?.burn ? 'Stop the engine' : R.cd ? 'Stop the count' : null, go2: () => stop('You stopped it.') }; },
   screen: (st, e, q) => { if (!R) return; const { T, W, H, bar, col } = q, d = F.dep; if (!d) { const c = checks(), n = c.filter(k => k.ok).length; T('Departure', 16, 30, 28, col.fg, 'left', 700); T(`${n} of ${c.length}`, W - 16, 30, 26, n === c.length ? col.ok : col.am, 'right', 700); const h = (H - 76) / c.length; c.forEach((k, i) => { T(k.n.replace(/,.*/, ''), 40, 66 + i * h, 20, col.dim); T(k.v + '', W - 16, 66 + i * h, 20, k.ok ? col.fg : col.am, 'right', 700); q.x.fillStyle = k.ok ? col.ok : '#24414f'; q.x.fillRect(16, 60 + i * h, 12, 12); }); return; }
     const o = R.o, p = place(G.time); if (d.gone) { q.big(num(speedAt(o, p.r), 2), 'km/s, and no way back', col.ok); return; } T(d.burn ? `Burn ${d.burn}` : `Burn ${burnNo()} in`, 16, 34, 28, col.fg, 'left', 700); T(d.burn ? num(S_(d) * 1000) + ' m/s' : mmss(nextBurn()), W - 16, 34, 34, col.am, 'right', 700); const f = d.burn ? d.x - d.burn + 1 : 0; bar(16, 62, W - 32, 10, f, col.am); T(num(speedAt(o, p.r), 2) + ' km/s', W / 2, H * .47, 58, col.bl, 'center', 700); T('speed', W / 2, H * .62, 22, col.dim, 'center'); T(num(p.r - plan().R) + ' km', 16, H - 30, 26, col.fg, 'left', 700); T(num(st.prop) + ' kg', W - 16, H - 30, 26, col.fg, 'right', 700); },
 };
 const S_ = d => (d.x - (d.burn - 1)) * plan().dv; // speed gained in this burn, km/s
 
+// The metal glows most near the throat, and more inside than outside. The rim stays dark.
+function glowBell(m, e) {
+  if (!m.isMeshStandardMaterial) return; m.emissiveIntensity = 1; const was = m.onBeforeCompile, L = e.p.bellL ?? 2.8, c = e.pos.clone().addScaledVector(e.fwd, e.p.exit ?? 7); // the engine always points to +Z
+  m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.uniforms.uBell = { value: { x: c.x, y: c.y, z: c.z, w: L } }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBw;').replace('#include <project_vertex>', '#include <project_vertex>\nvBw=(modelMatrix*vec4(transformed,1.)).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBw; uniform vec4 uBell;').replace('#include <emissivemap_fragment>', '{ float q=clamp((uBell.z-vBw.z)/uBell.w,0.,1.); vec3 wn=inverseTransformDirection(normal,viewMatrix); float in_=step(dot(wn.xy,vBw.xy-uBell.xy),0.); totalEmissiveRadiance*=pow(q,mix(2.2,1.1,in_))*mix(.62,1.15,in_)*(1.-.35*smoothstep(.86,1.,q)*(1.-in_)); }'); }; m.customProgramCacheKey = () => 'bell'; m.needsUpdate = true;
+}
 // ------------------------------------------------------------------ the exhaust
 // Hydrogen in vacuum: no shock diamonds and almost no light. It spreads fast, and only the dense part near the nozzle glows.
 const plumeMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { uK: { value: 0 }, uT: { value: 0 }, uInv: { value: new THREE.Matrix4() }, uR: { value: 1.08 } },
@@ -162,15 +167,15 @@ const plumeMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite:
       for(int i=0;i<40;i++){ vec3 p=o+d*(t0+st*(float(i)+j)); if(p.z<0.) continue; float r=length(p.xy);
         float w=uR*.92+p.z*.30, core=exp(-r*r/(w*w)*1.9)*pow(uR/(uR+p.z*.22),2.6), wd=uR+p.z*.62, halo=exp(-r*r/(wd*wd)*2.6)*pow(uR/(uR+p.z*.36),2.)*.20;
         float a=atan(p.y,p.x), f=.80+.40*n3(vec3(cos(a)*3.2,sin(a)*3.2,p.z*.35-uT*26.)); float end=smoothstep(46.,14.,p.z);
-        float near=exp(-p.z*1.1); s+=(vec3(.34,.40,1.)*core*f+vec3(.62,.26,.72)*core*core*.55+vec3(.24,.22,.78)*halo*f+vec3(1.,.55,.38)*near*core*.7)*end; }
-      gl_FragColor=vec4(s*st*uK*.34,1.); }` });
+        float near=exp(-p.z*.8); s+=(vec3(.34,.40,1.)*core*f+vec3(.70,.34,.86)*core*core*1.1+vec3(.24,.22,.78)*halo*f+vec3(1.,.55,.38)*near*core*.7)*end; }
+      gl_FragColor=vec4(s*st*uK*.46,1.); }` });
 function plume(e, t) {
-  let p = R.pl; if (!p) { const L = 46, g = new THREE.CylinderGeometry(1.5 + L * .62, 1.5, L, 40, 1).rotateX(PI / 2).translate(0, 0, L / 2); p = R.pl = new THREE.Mesh(g, plumeMat()); p.frustumCulled = false; p.renderOrder = 946; p.matrixAutoUpdate = false; const thr = new THREE.Mesh(new THREE.CircleGeometry(.24, 24), new THREE.MeshBasicMaterial({ color: 0, toneMapped: false })); R.throat = thr; thr.position.z = -2.55; p.add(thr); }
-  if (p.eid !== e.id) { p.eid = e.id; G.st.eg.add(p); p.matrix.copy(e.g.matrix).multiply(new THREE.Matrix4().makeTranslation(0, 0, e.p.exit ?? 7)); p.matrixWorldNeedsUpdate = true; p.updateMatrixWorld(true); p.material.uniforms.uInv.value.copy(p.matrixWorld).invert(); }
+  let p = R.pl; if (!p) { const L = 46, g = new THREE.CylinderGeometry(1.5 + L * .62, 1.5, L, 40, 1).rotateX(PI / 2).translate(0, 0, L / 2); p = R.pl = new THREE.Mesh(g, plumeMat()); p.frustumCulled = false; p.renderOrder = 946; p.matrixAutoUpdate = false; const thr = new THREE.Mesh(cyl(.24, .24, .02, 24).rotateX(PI / 2), new THREE.MeshBasicMaterial({ color: 0, toneMapped: false })); R.throat = thr; p.add(thr); }
+  if (p.eid !== e.id) { p.eid = e.id; const q = (e.p.exitR ?? (e.p.gimbal ? 1.5 : 1.08)) / 1.08; R.throat.position.z = ((e.p.throat ?? 4.45) - (e.p.exit ?? 7)) / q; G.st.eg.add(p); p.matrix.copy(e.g.matrix).multiply(new THREE.Matrix4().makeTranslation(0, 0, e.p.exit ?? 7)).scale(V3(q, q, q)); p.matrixWorldNeedsUpdate = true; p.updateMatrixWorld(true); p.material.uniforms.uInv.value.copy(p.matrixWorld).invert(); }
   const u = p.material.uniforms, k = R.vis; p.visible = k > .002 || R.hot > .02; u.uK.value = k * (1 + .05 * Math.sin(t * 31) + .04 * Math.sin(t * 47 + 1)); u.uT.value = t; R.throat.material.color.setRGB(26 * R.hot ** 3, 11 * R.hot ** 4, 3.6 * R.hot ** 6);
 }
 function engineFx(dt, t) {
-  const e = eqOf('engine'), P = G.pl; R.eid = e?.id; const run = F.dep?.burn ? R.thr || 0 : 0, up = F.dep?.burn || R.cd; R.rx = damp(R.rx, up ? 1 : 0, up ? .45 : .8, dt); R.hot = up ? damp(R.hot, F.dep.burn ? 1 : .32, F.dep.burn ? .34 : .28, dt) : damp(R.hot, 0, .085, dt); R.vis = damp(R.vis, run, run ? 1.6 : 2.6, dt); if (!e) { if (R.pl) R.pl.visible = false; return; }
+  const e = eqOf('engine'), P = G.pl; R.eid = e?.id; const run = F.dep?.burn ? R.thr || 0 : 0, up = F.dep?.burn || R.cd; R.rx = damp(R.rx, up ? 1 : 0, up ? .45 : .8, dt); R.hot = up ? damp(R.hot, F.dep.burn ? 1 : .32, F.dep.burn ? .34 : .28, dt) : damp(R.hot, 0, .085, dt); R.pump = damp(R.pump || 0, up ? 40 : 0, .7, dt); R.vis = damp(R.vis, run, run ? 1.6 : 2.6, dt); if (!e) { if (R.pl) R.pl.visible = false; return; }
   if (R.vis > .002 || R.hot > .005 || R.pl?.visible) plume(e, t);
   if (run > .3 && R0() < dt * 9) { const q = R0() * 6.28, r = R0() * .7, o = e.pos.clone().addScaledVector(e.fwd, e.p.exit ?? 7); o.x += Math.cos(q) * r; o.y += Math.sin(q) * r; G.fx.add(o, V3(Math.cos(q) * r * 14, Math.sin(q) * r * 14, 52 + R0() * 30), [7, 2.6, .7], 0, .009, .9, .02); } // hot grains of the fuel elements
   const S = G.snd; if (S.ctx) { R.s1 ||= [S.loop(64, 'lowpass', 0, 'world', 1.2), S.loop(150, 'bandpass', 0, 'world', .8), S.loop(46, 'lowpass', 0, 'ui', 2)]; const inside = G.cine ? .12 : G.st.ambient(P.p) > .5 ? 1 : .5; S.set(R.s1[0], run * 1.5 * inside, 58 + run * 26 + Math.sin(t * 1.3) * 4); S.set(R.s1[1], run * .34 * inside, 130 + 40 * run); S.set(R.s1[2], (run * .5 + (R.cd ? .10 : 0)) * (G.cine ? .5 : 1)); }
@@ -206,7 +211,7 @@ export function table() {
   const P = plan(), n = F.dep ? Math.floor(F.dep.x + 1e-6) : -1; return `<table class="ot"><tr><th></th><th>Speed at perigee</th><th>Push</th><th>Highest point</th><th>Period</th></tr>${P.legs.map((q, i) => `<tr class="${i === n ? 'cur' : ''}"><td>${i ? 'After burn ' + i : 'Now'}</td><td>${num(q.v, 2)} km/s</td><td>${i ? '+' + num(P.dv * 1000) + ' m/s' : ''}</td><td>${q.open ? 'None' : num(Math.round(q.ra - P.R)) + ' km'}</td><td>${q.open ? 'Never returns' : span(q.T)}</td></tr>`).join('')}</table>`; }
 const row = c => `<div class="ck ${c.ok ? 'ok' : ''}"><svg viewBox="0 0 21 21"><rect x="1" y="1" width="18" height="18"/><path d="M4 10l5 6L20-2"/></svg><span>${c.n}</span><b class="${c.ok ? '' : 'no'}">${c.v}</b></div>`;
 UI.prototype.p_guidance = function () {
-  const d = F.dep, w = el('div', 'fin'), L = el('div'), Q = el('div'), b = el('div', 'rowb'), but = (c, t, f, dis) => { const q = el('button', c, t); q.disabled = !!dis; q.onclick = f; b.append(q); return q; }; if (!d) R.plan = null; const P = plan();
+  const d = F.dep, w = el('div', 'fin'), L = el('div'), Q = el('div'), b = el('div', 'rowb'), but = (c, t, f, dis) => { const q = el('button', c, t); q.disabled = !!dis; q.onclick = f; b.append(q); return q; }; const P = plan();
   if (!d) {
     const c = checks(), m = c.filter(k => !k.ok); L.innerHTML = `<h4>Before the station can leave</h4><div class="cks">${c.map(row).join('')}</div>`;
     if (R.ask) { L.append(el('p', 'say one', 'The station will not come back to this planet. No more debris drifts past. Start now?')); but('act', 'Start the departure', () => { R.ask = 0; this.close(); depart(); }, m.length); but('alt', 'Not yet', () => { R.ask = 0; G.snd.play('ui'); this.draw(); }); }
@@ -224,19 +229,20 @@ UI.prototype.p_guidance = function () {
 
 // ------------------------------------------------------------------ the ending
 // Camera path. u: seconds from the engine cutoff. Positions are in units of the size of the station, from its center.
-const PATH = [ // u, position, look, field of view, up
-  [-14, [1.55, .10, 1.55], [0, .05, .75], 44, [0, 1, 0]], [-7, [1.95, .34, .75], [0, .0, .55], 45, [0, 1, 0]], [0, [2.05, .55, .05], [0, -.05, .30], 46, [0, 1, 0]], [7, [1.75, .62, 1.25], [0, -.08, -.1], 47, [0, 1, 0]], [14, [.95, .66, 1.95], [.05, -.02, -.6], 48, [0, 1, 0]],
-  [21, [.75, 1.25, 1.75], [.05, -.25, -.35], 48, [0, 1, -.25]], [28, [.55, 2.25, .85], [.02, -.3, -.1], 48, [0, .6, -.8]], [36, [.35, 3.1, .25], [-.15, 0, -.12], 47, [0, .15, -1]], [45, [.25, 3.9, .12], [-.55, 0, -.2], 46, [0, .05, -1]], [54, [.3, 4.6, .08], [-.95, 0, -.25], 45, [0, .03, -1]], [80, [.4, 5.4, .05], [-1.2, 0, -.3], 44, [0, .03, -1]]];
-const samp = (i, u) => { const K = PATH, n = K.length; let k = 0; while (k < n - 2 && u > K[k + 1][0]) k++; const a = K[k], b = K[k + 1], h = b[0] - a[0], s = cl((u - a[0]) / h, 0, 1), g = (q, j) => Array.isArray(q[i]) ? q[i][j] : q[i], tan = (q, j) => q <= 0 || q >= n - 1 ? 0 : (g(K[q + 1], j) - g(K[q - 1], j)) / (K[q + 1][0] - K[q - 1][0]), H = j => { const m0 = tan(k, j) * h, m1 = tan(k + 1, j) * h, s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * g(a, j) + (s3 - 2 * s2 + s) * m0 + (3 * s2 - 2 * s3) * g(b, j) + (s3 - s2) * m1; }; return Array.isArray(a[i]) ? [H(0), H(1), H(2)] : H(0); };
+const PATH = [ // u, position, look, field of view, up, exposure
+  [-14, [1.50, .06, 1.62], [0, .03, .78], 44, [0, 1, 0], 1.7], [-7, [1.85, .26, .95], [0, .0, .55], 45, [0, 1, 0], 1.7], [0, [1.85, .62, .55], [0, -.06, .22], 46, [0, 1, 0], 1.7], [5, [1.25, 1.10, 1.15], [.08, -.08, 0], 47, [0, 1, 0], 1.7], [10, [.62, 1.42, 1.42], [.16, -.12, -.10], 48, [0, 1, 0], 1.3],
+  [15, [.52, 1.85, 1.10], [.24, -.14, -.12], 48, [0, 1, -.25], 1.25], [21, [.70, 2.25, .66], [.36, -.08, -.08], 48, [0, .7, -.7], 1.3], [28, [.86, 2.52, .38], [.44, 0, -.06], 47, [0, .25, -1], 1.35], [37, [.98, 2.74, .24], [.38, 0, -.05], 46, [0, .1, -1], 1.45], [47, [1.06, 2.94, .18], [-.06, 0, -.04], 46, [0, .05, -1], 1.5], [57, [1.12, 3.06, .15], [-.26, 0, -.04], 46, [0, .04, -1], 1.5], [90, [1.16, 3.16, .14], [-.28, 0, -.04], 46, [0, .04, -1], 1.5]];
+// Time from the perigee, as a logarithm. It runs faster and faster, so that days of flight take half a minute.
+const WARP = [[0, 24], [2, 28], [5, 66], [9, 115], [15, 205], [24, 400], [32, 950], [40, 2600], [48, 6600], [55, 9000]].map(q => [q[0], Math.log(q[1])]);
+const samp = (i, u, K = PATH) => { const n = K.length; let k = 0; while (k < n - 2 && u > K[k + 1][0]) k++; const a = K[k], b = K[k + 1], h = b[0] - a[0], s = cl((u - a[0]) / h, 0, 1), g = (q, j) => Array.isArray(q[i]) ? q[i][j] : q[i], tan = (q, j) => q <= 0 || q >= n - 1 ? 0 : (g(K[q + 1], j) - g(K[q - 1], j)) / (K[q + 1][0] - K[q - 1][0]), H = j => { const m0 = tan(k, j) * h, m1 = tan(k + 1, j) * h, s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * g(a, j) + (s3 - 2 * s2 + s) * m0 + (3 * s2 - 2 * s3) * g(b, j) + (s3 - s2) * m1; }; return Array.isArray(a[i]) ? [H(0), H(1), H(2)] : H(0); };
 function size() { const lo = V3(1e9, 1e9, 1e9), hi = lo.clone().negate(), q = V3(); for (const c of G.st.cells.values()) { G.st.center(c, q); lo.min(q.clone().subScalar(2.2)); hi.max(q.clone().addScalar(2.2)); } for (const e of G.st.eqs) if (e.kind === 'ext') { q.copy(e.pos).addScaledVector(e.fwd, (BUILDS[e.type].reach || 1) * CELL * .8); lo.min(q); hi.max(q); } const c = lo.clone().add(hi).multiplyScalar(.5); return { c, r: Math.max(11, hi.sub(lo).length() / 2 * 1.06) }; }
 const KEEP = ['hp', 'food', 'water', 'warm', 'o2', 'jet'];
 function beginCine() { const S = G.st, P = G.pl; G.ui.close(false); G.ui.panel = 'cine'; R.cine = { s: 0, cut: (D.burns - F.dep.x) * D.sec, ...size(), keep: { p: KEEP.map(k => P[k]), air: { ...S.air }, T: S.T, water: S.water, bat: S.bat }, warp: 0, pos: V3(), look: V3(), up: V3(), n: 0 }; G.snd.music = 0; G.snd.ending(); }
 function updCine(dt) {
   const c = R.cine, S = G.st, P = G.pl, d = F.dep; c.s += dt; const u = c.s - c.cut; if (!c.card && G.ui.panel !== 'cine') { c.s = Math.max(c.s, c.cut + 50); d.x = D.burns; if (d.burn) cutoff(); setOrbit(); c.skip = 1; }
   P.hp = Math.max(P.hp, c.keep.p[0]); KEEP.forEach((k, i) => { if (i) P[k] = c.keep.p[i]; }); Object.assign(S.air, c.keep.air); S.T = c.keep.T; S.water = c.keep.water; S.bat = Math.max(S.bat, c.keep.bat); P.vis = 0; P.pain = 0; P.v.multiplyScalar(.9); G.lampOn = false;
-  // Time runs faster and faster, so that hours of flight take half a minute.
-  if (u > 1) { const w = Math.min((u - 1) * .205, 7.3); d.tp -= (Math.exp(w) - 1) * dt * (1 - sm(u, 40, 52)); if (c.skip && !c.far) { c.far = 1; d.tp = G.time - 9000; } R.pk = null; }
-  const a = samp(1, u), l = samp(2, u), up = samp(4, u); c.pos.set(...a).multiplyScalar(c.r).add(c.c); c.look.set(...l).multiplyScalar(c.r).add(c.c); c.up.set(...up).normalize(); c.fov = samp(3, u); const cm = G.cine ||= {}; cm.pos = c.pos; cm.look = c.look; cm.up = c.up; cm.fov = c.fov; if (d.burn) { const n = Math.sin(c.s * 23) * .0016 + Math.sin(c.s * 31) * .001; c.pos.y += n * c.r; }
+  if (u > 0) { const now = Math.max(G.time - d.tp, 1); if (c.skip) d.tp = G.time - 9000; else if (u < 55) { c.off ??= Math.log(now) - WARP[0][1]; const w = Math.exp(samp(1, u, WARP) + c.off * (1 - sm(u, 0, 8))); if (w > now) d.tp = G.time - w; } R.pk = null; }
+  const a = samp(1, u), l = samp(2, u), up = samp(4, u); c.pos.set(...a).multiplyScalar(c.r).add(c.c); c.look.set(...l).multiplyScalar(c.r).add(c.c); c.up.set(...up).normalize(); c.fov = samp(3, u); const cm = G.cine ||= {}; cm.pos = c.pos; cm.look = c.look; cm.up = c.up; cm.fov = c.fov; cm.exp = samp(5, u); if (d.burn) { const n = Math.sin(c.s * 23) * .0016 + Math.sin(c.s * 31) * .001; c.pos.y += n * c.r; }
   if (u > 47 && !c.card) { c.card = 1; finish(); }
   if (c.card && G.ui.panel !== 'end') keepFlying();
 }
@@ -246,7 +252,7 @@ function finish() {
 }
 export function keepFlying() { R.cine = null; G.cine = null; if (G.ui.panel === 'end') G.ui.close(); G.lampOn = null; G.applySet(); G.black = 1; G.exp = .8; G.snd.endStop(); G.ui.gk = null; G.ui.dirty = 1; G.note('The station flies on', 'The Sun does not set here. Your machines, your garden, and your air still need you.', 'info'); G.saveGame(); }
 UI.prototype.p_end = function () {
-  const s = G.stats, w = R.won || {}, d = F.dep, S = G.st, g = G.doneG, rows = [['Left on orbit', num(d.orbit)], ['Time in orbit', num(w.days ?? 0, 1) + ' days'], ['Final speed, far from the planet', num(R.o.out, 1) + ' km/s'], ['Modules', num(S.n)], ['Parts built', num(s.built || 0)], ['Debris caught by hand', num(g.catch || 0)], ['Items collected', num(s.items || 0)]]; if (s.grown) rows.push(['Crops harvested', num(s.grown)]); const sh = s.showers || 0; if (sh) rows.push(['Debris showers survived', num(sh)]); if (s.storms) rows.push(['Solar storms survived', num(s.storms)]);
+  const s = G.stats, w = R.won || {}, d = F.dep, S = G.st, g = G.doneG, rows = [['Left on orbit', num(d.orbit)], ['Time in orbit', num(w.days ?? 0, 1) + ' days'], ['Final speed, far from the planet', num(R.o.out, 1) + ' km/s'], ['Modules', num(S.n)], ['Parts built', num(s.built || 0)], ['Items collected', num(s.items || 0)]]; if (g.catch) rows.push(['Debris caught by hand', num(g.catch)]); if (s.grown) rows.push(['Crops harvested', num(s.grown)]); const sh = s.showers || 0; if (sh) rows.push(['Debris showers survived', num(sh)]); if (s.storms) rows.push(['Solar storms survived', num(s.storms)]);
   const t = el('div', 'log', `<table>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table><p class="cr">Earth pictures: NASA Blue Marble. Typeface: B612 by Airbus, ENAC, and Intactile Design. 3D drawing: three.js.</p>`), b = el('div', 'rowb'), k = el('button', 'act', 'Keep flying'), n = el('button', 'alt', 'New station'); k.onclick = keepFlying; n.onclick = () => { keepFlying(); G.saveGame(); G.ui.close(false); G.unlock(); G.playing = false; G.ui.title(); $('.title .menu')?.querySelectorAll('button').forEach(q => { if (q.textContent === 'New station') q.click(); }); };
   b.append(k, n); this.p.className = 'pan left end'; const p = el('p', 'lead', `The station is free. It will not return to ${S.world === 'earth' ? 'Earth' : 'the planet'}.`); this.box('Escape', [p, t, b], { slim: 1, close: keepFlying });
 };
@@ -261,14 +267,14 @@ const FIN = {
     if (F.here && !d) { const s = g.world.makeSite('tug', true); s.g.position.z = -1; s.g.position.y = 0; s.v = 0; s.hold = true; s.hull.off.copy(s.g.position); }
   },
   save: () => F,
-  get state() { return F; }, get run() { return R; }, depart, stop, wait, checks, nextBurn, field, plan, keepFlying, perWait, apoWait, place: t => place(t),
+  get state() { return F; }, get run() { return R; }, depart, stop, wait, checks, nextBurn, field, plan, keepFlying, perWait, apoWait, place: t => place(t), set(x) { F.dep.x = x; R.per = null; setOrbit(); G.ui.orbit(); }, // set: for tests
   update(g, dt, t) {
     updTug(dt); if (R.w) updWait(dt); else if (!R.cine || F.dep.burn) updDepart(dt, t); const d = F.dep; if (R.loose.length) updLoose(dt);
     if (d && !d.gone && R.escT > 2.1 && !R.cine) { R.fade = (R.fade || 0) + dt; g.black = Math.max(g.black || 0, Math.min(1.04, R.fade * 2)); if (R.fade > .6) beginCine(); } if (R.cine) updCine(dt);
   },
   frame(g, dt, t) {
     if (!R) return; const d = F.dep; if (d) { if (!R.o) setOrbit(); const p = place(g.time); g.st.alt = p.r - plan().R; g.world.quiet = d.x >= .999; const f = g.fx.far, k = g.world.quiet ? 0 : 1 - sm(d.x, .55, .98); f.count = Math.round(g.fx.F * k); f.visible = k > 0; if (g.world.quiet && !d.burn) g.fx.drift = 0; }
-    engineFx(dt, t); if (g.playing) hud(dt); if (R.cine) g.black = damp(g.black || 0, 0, 1.5, dt);
+    engineFx(dt, t); if (g.playing) hud(dt); if (R.cine) { g.black = damp(g.black || 0, 0, 1.5, dt); g.sky.earthLit = Math.max(g.sky.earthLit, .36 * (1 - sm(R.cine.s - R.cine.cut, 14, 22))); } // starlight and ring light
   },
   warn() {
     const o = []; if (R.rad > 0) o.push([R.rad > .55 ? 'bad' : 'warn', 'Radiation']); const d = F.dep; if (d && !d.gone && !R.cine) { const s = nextBurn(); if (R.cd) o.push(['bad', `Engine start in ${mmss(Math.max(0, s))}`]); else if (d.burn && G.st.ambient(G.pl.p) < .5) o.push(['warn', 'You are outside. Hold on']); else if (!d.burn && (s < 150 || d.x > 2 + 1e-4)) { const m = missing(); if (m.length) o.push(['bad', m[0].n.replace(/,.*/, '') + ': not ready']); } } return o;

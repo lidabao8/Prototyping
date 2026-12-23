@@ -38,7 +38,7 @@ float ringD(float r){
   return clamp(d*smoothstep(2.36,2.34,r),0.,.97); }
 vec4 ringAt(vec3 ro, vec3 rd, float tmax){
   float dn=dot(rd,uPole); if(abs(dn)<1e-4) return vec4(0); float t=-dot(ro,uPole)/dn; if(t<0.||t>tmax) return vec4(0);
-  vec3 p=ro+rd*t; float r=length(p), d=ringD(r); if(d<=0.) return vec4(0);
+  vec3 p=ro+rd*t; float r=length(p), d=ringD(r); if(uAlt>.4) d*=smoothstep(.004,.034,t); if(d<=0.) return vec4(0);
   float cosS=dot(uSun,uPole), side=sign(cosS)*sign(-dn), op=1.-pow(1.-d,1./max(abs(dn),.14));
   float sb=dot(p,uSun), sd=sqrt(max(dot(p,p)-sb*sb,0.)); float sh=sb<0.?smoothstep(.993,1.012,sd):1.;
   float ph=dot(rd,uSun), lit=side>0.?(.62+.5*pow(max(-ph,0.),6.)):.34*(1.-d*.8)+.9*pow(max(ph,0.),10.)*(1.-d);
