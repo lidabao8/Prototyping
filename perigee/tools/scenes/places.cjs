@@ -1,0 +1,16 @@
+// Pictures of the places and finds. See tools/scenes.cjs.
+const { pathToFileURL } = require('url'), path = require('path'); const imp = f => import(pathToFileURL(path.join(__dirname, '../../src/', f)).href);
+const hide = game => { game.hands.root.visible = false; Object.defineProperty(game.hands.claw, 'visible', { get: () => false, set() { }, configurable: true }); game.hands.root.traverse(o => { o.visible = false; }); };
+// A model by itself in sunlight, at x = 24.
+const bare = (name, v, eye, at, o = {}) => async (g, game) => { const m = await imp('models/places.js'), t = m[name](o.ext ? game.mats.ext : game.mats.wreckOut, v), b = t.isObject3D ? t : t.mesh, P = await imp('props.js'); for (const q of t.parts?.nodes || []) { if (o.bare) break; const n = q.kind === 'ice' ? P.oreNode(game.mats.ext, 'ice', 3) : m.mount(game.mats.ext, q.kind); n.position.copy(q.p); n.quaternion.setFromUnitVectors(q.p.clone().set(0, 1, 0), q.n); b.add(n); } o.set?.(t, g, game); b.position.set(24, 0, 0); game.scene.add(b); game.time = o.time ?? 100; g.at([24 + eye[0], eye[1], eye[2]], [24 + at[0], at[1], at[2]]); g.go(4); hide(game); g.after = () => game.scene.remove(b); };
+const S = module.exports = {
+  m_spin: bare('spinner', 0, [-5, 4, -8], [0, 0, 0]), m_spinB: bare('spinner', 0, [-1.6, 1.8, -2.6], [0, .2, 0], { bare: 1 }),
+  m_radar: bare('radar', 0, [-6, 3, -9], [0, 0, -1]), m_radarB: bare('radar', 0, [-2.4, 1.6, -6.4], [0, 0, -4.2]), m_radarC: bare('radar', 0, [-3.5, 1.6, 5.5], [0, 0, 1.6]),
+  m_plane: bare('plane', 0, [-7, 4.5, -9], [0, 0, 0]), m_planeB: bare('plane', 0, [-6, 5, 4], [0, 0, 0], { set: open }), m_planeC: bare('plane', 0, [-6, -5, -7], [0, 0, 0]), m_depot: bare('depot', 0, [-8, 3, -7], [0, 0, 0]), m_depotB: bare('depot', 0, [-3.4, .5, -1.0], [-1.2, 0, 0]), m_ice: bare('fragment', 7.3, [-9, 4, -9], [0, 0, 0], { ext: 1 }), m_iceB: bare('fragment', 42, [-7, 1, 5], [0, 0, 0], { ext: 1 }), m_stage: bare('stage', 0, [-6, 3, -8.5], [0, 0, 0]), m_stageB: bare('stage', 0, [-.6, .6, -6.4], [0, 0, 0]), m_stageC: bare('stage', 0, [-6, 2, 6], [0, 0, 1]),
+  m_planeD: bare('plane', 0, [-3.6, 1.4, -4.8], [-1, .2, -1.8], { set: open }),
+};
+function open(t) { t.parts.doors[0].rotation.z = -2.5; t.parts.doors[1].rotation.z = 2.5; }
+
+// The rare finds on a board in cabin light, four at a time, and the new items.
+const board = (ids, k, prop) => async (g, game) => { const s = game.st; s.add(-1, 0, 0, 'module'); s.rebuild(); s.bat = 9; hide(game); const F = await imp('models/finds.js'), P = await imp('props.js'), L = []; ids.forEach((n, i) => { const o = prop ? P.prop(n, game.mats.int) : F.findModel(game.mats.int, n); o.scale.setScalar(k); o.position.set(-4.4 + (i % 3 - 1) * .52, .3 - (i / 3 | 0) * .5, -.2); o.rotation.set(-.12, .35 - (i % 3) * .3, 0); game.scene.add(o); L.push(o); }); g.at([-4.4, .05, .95], [-4.4, .05, -1]); game.set.fov = 62; g.go(30); hide(game); g.after = () => { game.set.fov = 78; L.forEach(o => game.scene.remove(o)); }; };
+Object.assign(S, { findsA: board(['patch', 'camera', 'sextant', 'plate', 'clock', 'rule'], 2.6), findsB: board(['harmonica', 'chess', 'toy', 'slice', 'memory', 'pen'], 2.6), newitems: board(['tile', 'wheel', 'thermo'], 1, 1) });

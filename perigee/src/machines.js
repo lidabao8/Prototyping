@@ -26,6 +26,7 @@ export const MACH = {};
 //   mark(g)                 markers in the view: { key: [Vector3, text] }
 //   noSleep(g)              text that says why the player can not sleep now, or nothing
 //   impact(g, cell, dir, big, eq)  debris hit this wall, or the outside unit eq on it
+//   gain(g, items)          the player got these items
 //   sleep(g, seconds)       the player slept, so this much time passed. The station already ran.
 // A system can take the mouse and the keys: set g.grab = { x: 0, y: 0, esc: fn }. Each frame it gets the mouse motion in x and y (radians), and the player and the tools get nothing.
 //   Read g.m.down, g.m.click, and g.edge.KeyE in update(). esc runs when the player presses Escape. Set g.grab = null to give the controls back.

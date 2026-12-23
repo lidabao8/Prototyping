@@ -136,10 +136,10 @@ export class Station extends Hull {
   cycle(c) { const s = c.st; if (s.ph) return false; s.to = s.p > .5 ? 0 : 1; s.ph = 1; s.t = 0; this.sfx('hatch', this.center(c)); return true; }
 
   get pressure() { return this.air.o2 + this.air.co2 + this.air.n2; }
-  get waterCap() { return 20 + 40 * this.has('tank'); } get propCap() { return 60 + 60 * this.has('tank') + 160 * this.has('bigtank'); } get batCap() { return 10 * this.has('battery') * this.mod.bat; }
+  get waterCap() { return 20 + 40 * this.has('tank'); } get propCap() { return 60 + 60 * this.has('tank') + 160 * this.has('bigtank'); } get batCap() { return 10 * this.has('battery') * this.mod.bat + 14 * this.has('flywheel'); }
   tick(dt, breathing) { // dt in seconds
     const m = dt / 60, n = this.n, S = this.stat, A = this.air; this.time += dt; let gen = 0;
-    for (const e of this.eqs) { e.want = false; if (e.hp <= 0 || !e.on) continue; if (e.type === 'solar') { const k = this.sunV.dot(e.fwd); e.out = 3 * Math.sqrt(Math.max(0, 1 - k * k)) * this.sunI * e.dep * (this.sunK || 1); gen += e.out; } if (e.type === 'rtg') gen += e.out = 1.8; const X = MACH[e.type]; if (X?.gen) gen += X.gen(this, e) || 0;
+    for (const e of this.eqs) { e.want = false; if (e.hp <= 0 || !e.on) continue; if (e.type === 'solar') { const k = this.sunV.dot(e.fwd); e.out = 3 * Math.sqrt(Math.max(0, 1 - k * k)) * this.sunI * e.dep * (this.sunK || 1); gen += e.out; } if (e.type === 'rtg') gen += e.out = 1.8 * (this.mod.rtg || 1); const X = MACH[e.type]; if (X?.gen) gen += X.gen(this, e) || 0;
       const s = e.st; e.want = { scrubber: A.co2 > .12, o2gen: A.o2 < 21.2 && this.water > .02, heater: this.T < 19 || (e.run && this.T < 20.5), water: s.ice > 0 && this.water < this.waterCap - .01, recycler: this.water < this.waterCap, sabatier: A.co2 > .3 && this.water < this.waterCap, hydro: s.p?.seed && s.p.t < 1 && this.water > .01, furnace: s.n > 0, galley: s.n > 0, nav: true, dish: true, laser: true }[e.type] || X?.want?.(this, e) || false; }
     const lights = .08 * n; let av = gen + (this.bat > .001 ? 99 : 0), used = 0; const lit = av >= lights; if (lit) { av -= lights; used += lights; } this.dark = !lit;
     let inside = lit ? lights : 0, short = false; const L = this.eqs.filter(e => e.want).sort((a, b) => prio(a) - prio(b));
@@ -152,7 +152,7 @@ export class Station extends Hull {
       if (e.type === 'scrubber') A.co2 -= Math.min(A.co2, .9 * m / n * cl(A.co2 / .45, 0, 1)); if (e.type === 'o2gen') { A.o2 += 1.5 * m / n; this.water -= .25 * m; }
       if (e.type === 'water') { s.t += m / .28; if (s.t >= 1) { s.t = 0; s.ice--; } this.water = Math.min(this.waterCap, this.water + 2 * m / .28); } if (e.type === 'recycler') this.water += .07 * m; if (e.type === 'sabatier') { A.co2 = Math.max(0, A.co2 - .5 * m / n); this.water += .06 * m; }
       if (e.type === 'hydro') { s.p.t = Math.min(1, s.p.t + dt / CROPS[s.p.seed].t * this.mod.crop * cl(1 - Math.abs(this.T - 21) / 16, .1, 1)); this.water -= .03 * m; A.o2 += .07 * m / n; A.co2 = Math.max(0, A.co2 - .06 * m / n); }
-      if (PROC[e.type]) { const r = PROC[e.type][s.r]; s.t += dt / r.t; if (s.t >= 1) { s.t = 0; s.n--; for (const k in r.out) s.out[k] = (s.out[k] || 0) + r.out[k]; this.sfx('done', e.pos); this.emit('proc', e); } }
+      if (PROC[e.type]) { const r = PROC[e.type][s.r]; s.t += dt / r.t * (e.type === 'furnace' ? this.mod.smelt || 1 : 1); if (s.t >= 1) { s.t = 0; s.n--; for (const k in r.out) s.out[k] = (s.out[k] || 0) + r.out[k]; this.sfx('done', e.pos); this.emit('proc', e); } }
     }
     this.water = cl(this.water, 0, this.waterCap);
     let lk = 0; for (const l of this.leaks) lk += l.s; S.leak = lk; if (lk) { const f = Math.exp(-.09 * lk * m / n); A.o2 *= f; A.n2 *= f; A.co2 *= f; } A.o2 = Math.max(0, A.o2);

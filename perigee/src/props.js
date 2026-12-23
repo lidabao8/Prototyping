@@ -11,7 +11,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // Smooth normals, and a texture wrapped as a belt with two caps. A box projection picks a plane for each vertex, so on bumpy
 // ground many triangles mixed two planes and squeezed meters of texture into stepped lines. Here each triangle has one projection.
 // period: meters per texture tile, so that the belt closes without a seam.
-function smooth(g, period = 0) {
+export function smooth(g, period = 0) {
   g.deleteAttribute('normal'); const m = mergeVertices(g, 1e-5); m.computeVertexNormals();
   const p = m.attributes.position.array, n = m.attributes.normal.array, ix = m.index.array, C = p.length / 3, lon = new Float32Array(C), lat = new Float32Array(C); let R = 0;
   for (let i = 0; i < C; i++) { const [x, y, z] = p.subarray(i * 3, i * 3 + 3), l = Math.hypot(x, y, z); R += l / C; lon[i] = Math.atan2(z, x); lat[i] = Math.asin(y / l); }

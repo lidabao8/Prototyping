@@ -341,6 +341,7 @@ Object.assign(EQUIP, {
 
 // --- the lost nuclear tug, about 16 m along Z, with the reactor at -Z. mats: usually the wreckOut set.
 // parts: reactor: V3, tanks: [V3, V3], boxes: [{ min, max }] for collision, nodes: [{ kind, p, n }] and crates: [V3], all in local space.
+export const kit2 = { box, slip, cyl, torus, own, tubeG, rod, bolt, bolts, corners, turn, dome, bottle, fade, band, shell, hose, plug, dial, grab, panel, quilt, solo, dye, petal, wire, curl, baseplate, tubeOn, wrap, bell: (...a) => bell(...a), fluted: (...a) => fluted(...a), lite: v => { lite = v; } }; // small parts for other model files
 export function tugBody(m) {
   lite = true; const k = new Kit(), r = rng(77), T = .5, z0 = -4.35, z1 = 5.7, bays = 9, bz = (z1 - z0) / bays;
   // truss
