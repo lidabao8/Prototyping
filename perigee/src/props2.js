@@ -1,5 +1,45 @@
 // Models for the newer items. Same rules as props.js: PROP[name] = (kit, variant) => { ... }
-import { PROP } from './props.js';
-import { box, cyl } from './geo.js';
-// PLACEHOLDERS. Replace each one with a real model.
-for (const n of ['recorder', 'core', 'super', 'composite', 'fuelrod', 'firex']) PROP[n] = k => { k.add('paint', box(.3, .3, .3, .03), 0, 0, 0, 0xc9571c); };
+import * as THREE from 'three';
+import { PROP, lump } from './props.js';
+import { box, cyl, pipe, torus, ball, plate, rect, ngon, cap, V3 } from './geo.js';
+import { C, dec } from './structure.js';
+const PI = Math.PI, TAU = PI * 2, cos = Math.cos, sin = Math.sin;
+const HEX = 0x8f949b, INK = 0x15171a, REDP = 0xb3261e;
+// Colors the last part added: stops is [[t, color], ...] with t from 0 to 1 along the axis ax ('X', 'Y', or 'Z').
+const stain = (k, m, ax, stops) => { const g = k.parts[m].at(-1), p = g.attributes.position, c = g.attributes.color, S = stops.map(([t, v]) => [t, new THREE.Color(v)]), q = new THREE.Color(); let lo = 1e9, hi = -1e9; for (let i = 0; i < p.count; i++) { const v = p['get' + ax](i); lo = Math.min(lo, v); hi = Math.max(hi, v); } for (let i = 0; i < p.count; i++) { const t = (p['get' + ax](i) - lo) / (hi - lo); let j = 0; while (j < S.length - 2 && t > S[j + 1][0]) j++; q.copy(S[j][1]).lerp(S[j + 1][1], Math.min(1, Math.max(0, (t - S[j][0]) / (S[j + 1][0] - S[j][0])))); c.setXYZ(i, q.r, q.g, q.b); } };
+// Rock layers of a drill core, from y = 0 up to h.
+export const LAYERS = [[.15, 0xa8765a], [.08, 0xe0cfae], [.13, 0x55504e], [.06, 0xd9dfe2], [.15, 0xc07a4e], [.1, 0x7c8580], [.06, 0xf0dcae], [.14, 0x9a8474], [.13, 0x4a4644]];
+export const strata = (k, r, h, seg = 22) => { let y = 0; LAYERS.forEach(([f, c], i) => { const t = f * h, g = cyl(r * (1 - (i % 3) * .035), r * (1 - (i % 2) * .03), t, seg, .004), p = g.attributes.position; for (let v = 0; v < p.count; v++) p.setY(v, p.getY(v) + p.getX(v) * .22 * (i % 2 ? 1 : .75) * (y > 0 && y + t < h * .98 ? 1 : p.getY(v) < 0 === y <= 0 ? 0 : 1)); k.add(c === 0xd9dfe2 ? 'ice' : 'rock', g, 0, y + t / 2, 0, c); y += t; }); };
+Object.assign(PROP, {
+  recorder: k => {
+    k.add('paint', box(.5, .24, .3, .03), 0, 0, 0, 0xe2560f); for (const x of [-1, 1]) k.add('paint', box(.03, .26, .32, .01), x * .16, 0, 0, 0xc4480b); k.add('paint', box(.2, .1, .006, .002), 0, .0, .151, C.white); dec(k, 'fdr', .034, 0, .018, .1555); dec(k, 'bar', .03, 0, -.024, .1555);
+    k.add('paint', cyl(.105, .105, .24, 26, .03), .1, .2, 0, 0xe2560f, 0, 0, PI / 2); k.add('metal', cyl(.108, .108, .02, 26), .1, .2, 0, C.steel, 0, 0, PI / 2); for (const s of [-1, 1]) k.add('metal', box(.03, .09, .16, .006), .1 + s * .08, .13, 0, HEX); // armored memory
+    k.add('metal', cyl(.05, .05, .2, 20, .008), -.13, .185, 0, 0xc6cbd3, 0, 0, PI / 2); for (let i = 0; i < 9; i++) k.add('metal', cyl(.074, .074, .008, 20, .001), -.2 + i * .018, .185, 0, 0xd4d8de, 0, 0, PI / 2); k.add('rubber', cyl(.03, .036, .03, 14), -.245, .185, 0, INK, 0, 0, PI / 2); k.add('metal', box(.18, .05, .06, .006), -.13, .125, 0, HEX); k.add('glow', ball(.012, 8, 6), -.262, .185, 0, 0x7dffb0); // beacon
+    k.add('metal', cyl(.036, .036, .03, 16), -.265, -.02, .06, HEX, 0, 0, PI / 2); k.add('rubber', cyl(.026, .026, .05, 14), -.28, -.02, .06, INK, 0, 0, PI / 2); k.add('metal', cyl(.03, .03, .03, 14), -.265, -.02, -.07, HEX, 0, 0, PI / 2); k.add('metal', pipe([[.25, .06, .1], [.31, .07, .09], [.31, .07, -.09], [.25, .06, -.1]], .011, 8), 0, 0, 0, C.steel); for (const x of [-.22, .22]) for (const y of [-.09, .09]) k.add('metal', cyl(.012, .012, .01, 6, 0), x, y, .152, HEX, PI / 2);
+  },
+  core: k => k.at(0, 0, 0, 0, 0, -.5, k => {
+    k.at(0, -.36, 0, 0, 0, 0, k => strata(k, .118, .72)); for (const r of [.136, .132]) k.add('glass', cyl(r, r, .78, 26, .001), 0, 0, 0, 0xdfeeff); for (const s of [-1, 1]) { k.add('metal', cyl(.15, .15, .07, 26, .008), 0, s * .4, 0, C.steel); k.add('paint', cyl(.153, .153, .022, 26, .003), 0, s * .4, 0, C.orange); k.add('rubber', cyl(.125, .125, .02, 24, .004), 0, s * .44, 0, INK); for (let i = 0; i < 10; i++) k.at(0, s * .4, 0, 0, i / 10 * TAU, 0, k => k.add('metal', box(.012, .055, .02, .003), .151, 0, 0, HEX)); }
+    for (let i = 0; i < 3; i++) k.add('metal', cyl(.008, .008, .74, 8, 0), cos(i / 3 * TAU + .3) * .144, 0, sin(i / 3 * TAU + .3) * .144, C.steel); k.add('metal', pipe([[0, .44, -.05], [0, .51, -.045], [0, .51, .045], [0, .44, .05]], .01, 8), 0, 0, 0, HEX);
+  }),
+  super: k => {
+    const s = [[-.24, -.055], [.24, -.055], [.2, .055], [-.2, .055]].map(p => new THREE.Vector2(...p)); k.add('metal', plate(s, [], .17, .014, 2), 0, 0, 0); stain(k, 'metal', 'X', [[0, 0xc79a4a], [.12, 0xa8684a], [.24, 0x84527c], [.4, 0x4a66a8], [.62, 0x5a80ae], [1, 0x6d7e94]]);
+    for (const x of [-.12, .0, .12]) { k.add('metal', box(.085, .012, .1, .005), x, .054, 0); stain(k, 'metal', 'X', x < 0 ? [[0, 0x5a4a80], [1, 0x3d5590]] : [[0, 0x43608f], [1, 0x506a88]]); } for (const z of [-1, 1]) { k.add('metal', box(.3, .03, .008, .003), .0, -.01, z * .086, 0x44587a, z * -.0); }
+  },
+  composite: k => k.at(0, 0, 0, .0, 0, 0, k => { // sandwich panel: woven skins on a honeycomb core, with one corner cut back
+    const W = .6, H = .5, n = 10, m = 8, w = W / n, h = H / m, tow = (r, c, front) => { const over = (r + c) % 2, g = new THREE.PlaneGeometry(w * .97, h * .97, over ? 3 : 1, over ? 1 : 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = over ? p.getX(i) / w * 2 : p.getY(i) / h * 2; p.setZ(i, .009 * (1 - t * t)); } g.computeVertexNormals(); if (!front) g.rotateY(PI); k.add('rubber', g, (c - (n - 1) / 2) * w, (r - (m - 1) / 2) * h, front ? .031 : -.031, over ? 0xb4cfc0 : 0x7ea292); };
+    for (let r = 0; r < m; r++) for (let c = 0; c < n; c++) { if (!(r >= m - 3 && c >= n - 4 && r - (m - 3) + c - (n - 4) >= 1)) tow(r, c, true); tow(r, c, false); }
+    k.add('paint', plate([[-.3, -.25], [.3, -.25], [.3, .06], [.12, .25], [-.3, .25]].map(p => new THREE.Vector2(...p)), [], .012, .002), 0, 0, .024, 0x8fae9f); k.add('paint', box(W, H, .012, .002), 0, 0, -.025, 0x8fae9f);
+    const cells = []; for (let j = 0; j < 13; j++) for (let i = 0; i < 14; i++) { const x = -.27 + i * .0435 + (j % 2) * .0217, y = -.215 + j * .0375; if (x > .0 && y > -.06 && x < .28 && y < .235) cells.push(ngon(6, .0205, PI / 6).map(v => v.set(v.x + x, v.y + y))); } k.add('paint', plate(rect(W - .004, H - .004), cells, .038, 0), 0, 0, 0, 0xd8a83c);
+    k.add('metal', box(W + .02, .02, .066, .004), 0, -H / 2 - .004, 0, C.steel); k.add('metal', box(.02, H + .01, .066, .004), -W / 2 - .004, 0, 0, C.steel); for (const y of [-.17, 0, .17]) k.add('metal', cyl(.016, .016, .07, 12, .003), -W / 2 + .035, y, 0, HEX, PI / 2); dec(k, 'pn3', .022, -.05, -.2, .0445);
+  }),
+  fuelrod: k => k.at(0, 0, 0, 0, 0, -.42, k => {
+    const hx = (r, h, b = .006) => plate(ngon(6, r), [], h, b); k.add('paint', hx(.1, .5), 0, -.04, 0, 0x2c2e32, PI / 2); for (const y of [-.2, -.04, .12]) k.add('metal', hx(.103, .012, .002), 0, y, 0, 0x55595f, PI / 2); k.add('metal', hx(.1035, .05, .006), 0, -.29, 0, 0xc6cbd3, PI / 2);
+    const bores = [[0, 0]]; for (let i = 0; i < 6; i++) { bores.push([cos(i / 6 * TAU) * .034, sin(i / 6 * TAU) * .034]); bores.push([cos(i / 6 * TAU) * .068, sin(i / 6 * TAU) * .068], [cos((i + .5) / 6 * TAU) * .058, sin((i + .5) / 6 * TAU) * .058]); } for (const [x, z] of bores) k.add('rubber', cyl(.0095, .0095, .006, 8, 0), x, -.317, z, 0x050505);
+    k.add('metal', hx(.106, .07, .01), 0, .235, 0, 0xc6cbd3, PI / 2); k.add('paint', hx(.1075, .024, .003), 0, .235, 0, C.gold, PI / 2); k.add('metal', cyl(.045, .07, .06, 20, .006), 0, .295, 0, C.steel); k.add('metal', cyl(.02, .02, .07, 12), 0, .35, 0, HEX); k.add('metal', torus(.045, .013, 22, 8), 0, .42, 0, C.steel); for (let i = 0; i < 6; i++) k.add('metal', cyl(.009, .009, .01, 6, 0), cos((i + .5) / 6 * TAU) * .078, .272, sin((i + .5) / 6 * TAU) * .078, HEX); k.at(0, 0, 0, 0, PI / 6 + PI / 3, 0, k => { dec(k, 'trefoil', .085, 0, -.12, .0885); dec(k, 'pnw', .014, 0, .04, .0885); });
+  }),
+  firex: k => k.at(0, -.03, 0, 0, 0, -.12, k => {
+    k.add('paint', cap(.1, .27, 26), 0, -.06, 0, REDP); k.add('paint', cyl(.1015, .1015, .13, 26, .001), 0, -.06, 0, C.white); dec(k, 'fire', .062, 0, -.045, .1035); k.add('paint', box(.1, .012, .002, .0005), 0, -.1, .1025, REDP); k.add('rubber', cyl(.103, .095, .05, 26, .008), 0, -.26, 0, INK); k.add('metal', cyl(.034, .044, .06, 16), 0, .19, 0, C.steel); k.add('metal', box(.07, .07, .08, .01), 0, .25, 0, HEX);
+    k.add('paint', box(.03, .02, .22, .006), 0, .3, -.09, INK, .22); k.add('paint', box(.03, .018, .2, .006), 0, .25, -.12, INK, -.12); k.add('metal', torus(.02, .005, 16, 6), .045, .27, -.02, C.gold, 0, PI / 2); k.add('metal', cyl(.026, .026, .02, 16), .042, .245, .015, C.steel, 0, 0, PI / 2); dec(k, 'dial', .044, .0535, .245, .015, 0, PI / 2);
+    k.add('rubber', pipe([[-.03, .25, .03], [-.1, .27, .06], [-.17, .2, .07], [-.18, .06, .06], [-.165, -.02, .05]], .014, 8), 0, 0, 0, INK); k.add('paint', cyl(.02, .055, .2, 20, .004), -.158, -.12, .045, INK, 0, 0, -.05); k.add('rubber', cyl(.046, .046, .006, 18, .001), -.1525, -.2215, .045, 0x050505, 0, 0, -.05); k.add('metal', cyl(.022, .022, .03, 14), -.164, -.015, .049, C.steel); k.add('metal', box(.09, .02, .02, .004), -.11, .02, .05, HEX);
+  }),
+});

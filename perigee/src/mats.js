@@ -47,6 +47,7 @@ function decalAtlas() {
   chem('lh2', 'LH', '2'); chem('lo2', 'LO', '2'); chem('n2', 'N', '2'); chem('n2w', 'N', '2', '#f4efe2'); text('fire', 'FIRE', 96, '#f4efe2', 700, '#a8281e'); text('drone', 'DRONE 1', 80); text('repair', 'REPAIR 1', 80); text('tug', 'TUG 04', 96); text('reactor', 'REACTOR', 80); text('rad', 'RADIATION', 60, '#16181b', 700, '#f0b323'); text('cryo', 'CRYOGENIC', 60, '#f4efe2', 700, '#2b5684');
   text('clear', 'KEEP CLEAR', 60, '#f4efe2', 700, '#a8281e'); text('shelter', 'STORM SHELTER', 60, '#f4efe2'); text('rbf', 'REMOVE BEFORE FLIGHT', 48, '#f4efe2', 700, '#a8281e'); text('sun', 'DO NOT POINT AT SUN', 48, '#16181b', 700, '#f0b323'); text('hv', 'HIGH VOLTAGE', 60, '#16181b', 700, '#f0b323'); text('cargo', 'CARGO', 60, '#f4efe2'); text('seeds', 'SEEDS', 44, '#30363e'); text('imu', 'STAR PLATFORM', 40, '#c9ccc8'); text('pn3', 'PN 88-0415  SN 0007', 32, '#565c64', 400); text('pnw', 'PN 90-1127  REV C', 32, '#aeb4ba', 400);
   for (let i = 1; i < 5; i++) put('no' + i, 96, 96, () => { g.fillStyle = '#eceae2'; g.beginPath(); g.arc(48, 48, 46, 0, 7); g.fill(); g.fillStyle = '#16181b'; g.font = `700 66px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i), 48, 51); g.textAlign = 'left'; });
+  text('fdr', 'FLIGHT RECORDER', 44, '#a8281e');
   if (y > 924) console.warn('The decal atlas is full');
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
