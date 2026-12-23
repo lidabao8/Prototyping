@@ -28,7 +28,7 @@ export const EV = {
 let G = null, E = null, X = {}; // the game, the saved state, and what is drawn
 const ekey = e => `${e.type}|${key(e.cell.x, e.cell.y, e.cell.z)}|${e.dir}|${e.slot}`, find = id => G.st.eqs.find(e => ekey(e) === id);
 const unit = c => c._e && G.st.eqs.includes(c._e) ? c._e : c._e = find(c.id);
-const cellOf = k => G.st.cells.get(k), ck = c => key(c.x, c.y, c.z);
+const cellOf = k => G.st.cells.get(k), ck = c => c.id ||= key(c.x, c.y, c.z), plain = c => { const o = {}; for (const k in c) if (k[0] !== '_') o[k] = c[k]; return o; };
 const at = (e, v) => v.clone().applyMatrix4(e.g.matrix), rot = (e, v) => v.clone().transformDirection(e.g.matrix);
 // A sound by its own name, or a similar one until audio.js knows the name.
 export const say = (n, alt, k) => { if (!G?.playing) return; G.snd.play(n, k); if (alt && !G.snd.has?.(n)) G.snd.play(alt, k); };
@@ -335,8 +335,8 @@ SYS.push({
   id: 'events',
   reset(g, sv) {
     clean(); G = g; const keep = { ball: X.ball, pack: X.pack, sat: X.sat, beam: X.beam }; X = { ...keep, hatch: new Map(), cells: new Map(), lamp: 1, dim: 1 }; E = fresh(); E.play = Math.max(0, g.time - 40); E.next = Math.max(EV.first - E.play, 150); if (sv) { const q = JSON.parse(JSON.stringify(sv)); for (const k in E) if (q[k] !== undefined) E[k] = q[k]; if (E.cur && !KINDS[E.cur.k]) E.cur = null; X.known = new Set(g.st.leaks); }
-    g.ev = { EV, KINDS, get cur() { return E.cur; }, get data() { return E; }, state: () => ({ play: E.play, next: E.next, quiet: E.q, cur: E.cur && { ...E.cur }, count: E.count, seq: [...E.seq], calm: calm(g), room: room(g), shut: E.shut }), force: (k, x) => { if (E.cur) done(true, 1); const q = x || KINDS[k]?.can(g); return q ? begin(g, k, q) : null; }, end: (ok = true) => done(ok), shut, choose: () => choose(g)?.[1], panels: () => panels(g) }; },
-  save() { const c = E.cur; if (c) KINDS[c.k].save?.(c); const o = { ...E, cur: null, try: undefined }; if (c) { o.cur = {}; for (const k in c) if (k[0] !== '_') o.cur[k] = c[k]; } return o; },
+    g.ev = { EV, KINDS, get cur() { return E.cur; }, get data() { return E; }, state: () => ({ play: E.play, next: E.next, quiet: E.q, cur: E.cur && plain(E.cur), count: E.count, seq: [...E.seq], calm: calm(g), room: room(g), shut: E.shut }), force: (k, x) => { if (E.cur) done(true, 1); const q = x || KINDS[k]?.can(g); return q ? begin(g, k, q) : null; }, end: (ok = true) => done(ok), shut, choose: () => choose(g)?.[1], panels: () => panels(g) }; },
+  save() { const c = E.cur; if (c) KINDS[c.k].save?.(c); const o = { ...E, cur: null, try: undefined }; if (c) o.cur = plain(c); return o; },
   update(g, dt, t) { direct(g, dt); const c = E.cur; if (c) KINDS[c.k].update(g, c, dt, t); faults(g, dt, t); hatches(g, dt); work(g, dt); },
   frame(g, dt, t) {
     if (!E || !g.st) return; if (g.ui?.panel === 'pause') dt = 0; if (!g.playing && g.pl.hp <= 0 && E.cur) { done(false); if (E.shut) E.shut = 0; } const c = E.cur; if (c) KINDS[c.k].frame(g, c, dt, t); drawFaults(g, dt, t); modules(g, dt, t); drawLamps(g); if (!g.playing) hatches(g, dt);
