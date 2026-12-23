@@ -208,7 +208,7 @@ export function plot(W = 476, H = 330) {
   return `<svg class="plot" viewBox="0 0 ${W} ${H}">${o}</svg>`;
 }
 export function table() {
-  const P = plan(), n = F.dep ? Math.floor(F.dep.x + 1e-6) : -1; return `<table class="ot"><tr><th></th><th>Speed at perigee</th><th>Push</th><th>Highest point</th><th>Period</th></tr>${P.legs.map((q, i) => `<tr class="${i === n ? 'cur' : ''}"><td>${i ? 'After burn ' + i : 'Now'}</td><td>${num(q.v, 2)} km/s</td><td>${i ? '+' + num(P.dv * 1000) + ' m/s' : ''}</td><td>${q.open ? 'None' : num(Math.round(q.ra - P.R)) + ' km'}</td><td>${q.open ? 'Never returns' : span(q.T)}</td></tr>`).join('')}</table>`; }
+  const P = plan(), n = F.dep ? Math.floor(F.dep.x + 1e-6) : -1; return `<table class="ot"><tr><th></th><th>Speed at perigee</th><th>Push</th><th>Highest point</th><th>Period</th></tr>${P.legs.map((q, i) => `<tr class="${i === n ? 'cur' : ''}"><td>${i ? 'After burn ' + i : F.dep ? 'At the start' : 'Now'}</td><td>${num(q.v, 2)} km/s</td><td>${i ? '+' + num(P.dv * 1000) + ' m/s' : ''}</td><td>${q.open ? 'None' : num(Math.round(q.ra - P.R)) + ' km'}</td><td>${q.open ? 'Never returns' : span(q.T)}</td></tr>`).join('')}</table>`; }
 const row = c => `<div class="ck ${c.ok ? 'ok' : ''}"><svg viewBox="0 0 21 21"><rect x="1" y="1" width="18" height="18"/><path d="M4 10l5 6L20-2"/></svg><span>${c.n}</span><b class="${c.ok ? '' : 'no'}">${c.v}</b></div>`;
 UI.prototype.p_guidance = function () {
   const d = F.dep, w = el('div', 'fin'), L = el('div'), Q = el('div'), b = el('div', 'rowb'), but = (c, t, f, dis) => { const q = el('button', c, t); q.disabled = !!dis; q.onclick = f; b.append(q); return q; }; const P = plan();
