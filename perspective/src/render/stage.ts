@@ -2,21 +2,21 @@ import {
   NeutralToneMapping, AdditiveBlending, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, GreaterDepth, Group, HemisphereLight,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, PlaneGeometry, PMREMGenerator, BackSide, SphereGeometry, Points, Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { clamp, dirOf, type Body, type Port, type World } from '../logic/world';
+import { clamp, dirOf, type Body, type World } from '../logic/world';
 import { DEG } from '../logic/view';
 import { applyHour, makeBackdrop, Sky, skyUniforms } from './backdrop';
 import { Post } from './post';
 import { buildBody, ring, type BodyView } from './builder';
 import { material, makeKit } from './materials';
 import { hourAt } from './palette';
-import { Walker } from './walker';
+import { Marble } from './marble';
 
 
 export class Stage {
   readonly renderer: WebGLRenderer;
   readonly camera = new OrthographicCamera();
   readonly scene = new Scene();
-  readonly walker = new Walker();
+  readonly marble = new Marble();
   readonly target = new Vector3();
   zoom = 1;
   /** 0..1. Lowers and shrinks the scene to leave room for the title. */
@@ -53,11 +53,11 @@ export class Stage {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.035; this.sun.shadow.radius = 3;
-    this.scene.add(makeBackdrop(), this.sun, this.sun.target, this.hemi, this.walker.body, this.walker.caster);
-    this.walker.body.traverse(o => { o.renderOrder = 3; });
-    // Where stone hides the walker, a faint shape still shows.
-    const ghost = new Mesh(this.walker.caster.geometry, new MeshBasicMaterial({ color: '#e2503f', transparent: true, opacity: 0.32, depthFunc: GreaterDepth, depthWrite: false }));
-    ghost.renderOrder = 2; this.walker.body.add(ghost);
+    this.scene.add(makeBackdrop(), this.sun, this.sun.target, this.hemi, this.marble.body, this.marble.caster);
+    this.marble.body.traverse(o => { o.renderOrder = 3; });
+    // Where stone hides the marble, a faint shape still shows.
+    const ghost = new Mesh(this.marble.caster.geometry, new MeshBasicMaterial({ color: '#e2503f', transparent: true, opacity: 0.32, depthFunc: GreaterDepth, depthWrite: false }));
+    ghost.renderOrder = 2; this.marble.body.add(ghost);
     this.makeAir();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -143,7 +143,7 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
     sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1; sc.far = 110; sc.updateProjectionMatrix();
     this.sun.position.copy(this.center).addScaledVector(dir, 55); this.sun.target.position.copy(this.center);
     this.target.copy(this.center); this.sky.reset();
-    this.walker.body.scale.setScalar(1);
+    this.marble.body.scale.setScalar(1);
   }
 
   resize() {
@@ -169,7 +169,7 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
     const w = this.world, v = w.view;
     const a = innerWidth / innerHeight, c = this.camera;
     this.half = Math.max(this.tall * 1.12, this.reach * 0.96 / a);
-    // The view turns about a fixed point. The frame leans toward the walker only as far as the player zooms in.
+    // The view turns about a fixed point. The frame leans toward the marble only as far as the player zooms in.
     this.lead.lerp(w.worldPosition(tmp), 1 - Math.exp(-dt * 3));
     const f = clamp((this.zoom - 1) * 1.2, 0, 0.95);
     this.target.lerpVectors(this.center, this.lead, f).addScaledVector(v.up, -this.half * (0.05 - this.drop * 0.45));
@@ -180,16 +180,16 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
     skyUniforms.uYaw.value = v.yaw; skyUniforms.uPitch.value = v.pitch;
   }
 
-  /** Draw the walker in front of a nearer platform that it is about to step on. Invisible, as it moves along the line of sight. */
+  /** Draw the marble in front of a nearer platform that it is about to roll on to. Invisible, as it moves along the line of sight. */
   private shownPosition(real: Vector3): Vector3 {
-    const w = this.world, place = w.place;
+    const w = this.world, c = w.view.c;
     let pull = 0;
-    const depth = real.dot(w.view.c);
-    const near = (p: Port) => { pull = Math.max(pull, p.worldMid.dot(w.view.c) - depth + 0.8); };
-    if (place.kind === 'gap') { near(place.from); near(place.to); }
-    else for (const p of w.ports) if (p.body === place.surface.body && Math.abs(p.worldMid.y - real.y) < 1 && Math.abs((p.worldMid.x - real.x) * p.worldOut.x + (p.worldMid.z - real.z) * p.worldOut.z) < 1.3 && p.worldMid.distanceTo(real) < p.hw + 1.4)
-      for (const q of w.linksOf(p)) if (q.worldMid.dot(w.view.c) > p.worldMid.dot(w.view.c)) near(q);
-    return tmp2.copy(real).addScaledVector(w.view.c, pull);
+    if (!w.ball.lost) for (const l of w.links) {
+      const o = (real.x - l.a.worldMid.x) * l.a.worldOut.x + (real.z - l.a.worldMid.z) * l.a.worldOut.z;
+      const side = Math.abs((real.x - l.a.worldMid.x) * l.a.worldOut.z - (real.z - l.a.worldMid.z) * l.a.worldOut.x);
+      if (o > -0.8 && side < l.a.hw + 0.5) pull = Math.max(pull, (l.b.worldMid.dot(c) - l.a.worldMid.dot(c)) + 0.6);
+    }
+    return tmp2.copy(real).addScaledVector(c, pull);
   }
 
   /** The body under a screen position, and where it was hit. */
@@ -206,7 +206,7 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
     return this.world.view.ground(this.ray.ray.origin, h);
   }
 
-  draw(dt: number, speed: number, dir: Vector3 | null, open: number): boolean {
+  draw(dt: number, open: number) {
     // Change of size clears the canvas, so it must come before the picture is drawn, never after.
     this.pace(dt);
     const w = this.world, t = (skyUniforms.uTime.value += dt);
@@ -214,9 +214,7 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
       const g = this.bodies[i].group, c = Math.cos(b.angle), s = Math.sin(b.angle), p = b.pivot;
       g.rotation.y = b.angle;
       g.position.set(p.x - p.x * c - p.z * s + b.offset.x, b.offset.y, p.z + p.x * s - p.z * c + b.offset.z);
-      if (b.shardDir) for (const k of this.bodies[i].shards) {
-        k.mesh.position.copy(b.shardDir).multiplyScalar(k.by * b.scatter);
-      }
+      if (b.shardDir) for (const k of this.bodies[i].shards) k.mesh.position.copy(b.shardDir).multiplyScalar(k.by * b.scatter);
     });
     w.pads.forEach((p, i) => {
       const v = this.pads[i]; v.sink += ((p.down ? 1 : 0) - v.sink) * (1 - Math.exp(-dt * 4));
@@ -232,12 +230,11 @@ float w = .5 + .5 * sin(uTime * 1.4 - r * 9. + p.y * 2.); vec3 c = mix(vec3(1., 
     });
     this.motes.position.copy(this.center); this.motes.material.uniforms.uSize.value = 6 * this.ratio * this.zoom;
     const real = w.worldPosition(tmp3);
-    const foot = this.walker.update(dt, this.shownPosition(real), real, speed, dir);
-    this.walker.body.scale.setScalar(Math.max(0.001, 1 - open * 1.02));
-    this.walker.caster.visible = open < 0.5;
+    this.marble.update(dt, this.shownPosition(real), real, w.ball.v, w.ball.up);
+    this.marble.body.scale.setScalar(Math.max(0.001, 1 - open * 1.02));
+    this.marble.caster.visible = open < 0.5;
     this.sky.render(this.renderer);
     this.post.render(this.renderer, this.scene, this.camera, this.target);
-    return foot;
   }
 
   /** Lower the resolution on slow machines instead of dropping frames. */

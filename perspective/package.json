@@ -7,7 +7,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "solve": "tsx scripts/solve.ts",
-    "play": "tsx scripts/solve.ts --plan && node scripts/play.mjs",
+    "play": "tsx scripts/solve.ts --plan && tsx scripts/play.ts",
     "fuzz": "tsx scripts/fuzz.ts",
     "build": "tsc --noEmit && tsx scripts/solve.ts && vite build"
   },

@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Block, Deco, Stair } from '../logic/types';
-import { dirOf, type Body, type World } from '../logic/world';
+import { dirOf, LIP, STONE, type Body, type World } from '../logic/world';
 import type { Kit } from './materials';
 
 type Slot = keyof Kit;
@@ -77,7 +77,7 @@ function openings(p: Pile, b: Plan, top: number, bottom: number, beside: Plan[],
 function block(p: Pile, b: Block, sharp = false, beside: Plan[] = []) {
   const { y } = b;
   // The walking edge is exactly the visible edge. Everything below steps in from it.
-  p.course('stone', b, 0, y - 0.34, y);
+  p.course('stone', b, 0, y - (sharp ? STONE : 0.34), y);
   if (sharp) return;
   p.course('stone', b, -0.1, y - 0.5, y - 0.34);
   if (b.style === 'slab') {
@@ -100,20 +100,20 @@ function block(p: Pile, b: Block, sharp = false, beside: Plan[] = []) {
   openings(p, inner, y - 0.6, y - 14.5, beside.filter(o => o !== b));
 }
 
-function stair(p: Pile, s: Stair, beside: Plan[]) {
+function ramp(p: Pile, s: Stair, beside: Plan[]) {
   const [dx, dz] = dirOf[s.dir], w = s.w ?? 2, rise = s.y1 - s.y0;
-  const n = Math.max(3, Math.round(Math.abs(rise) / 0.22)), run = s.len / n, h = rise / n;
   const base = Math.min(s.y0, s.y1) - 0.5;
   const put = (slot: Slot, along: number, len: number, across: number, wide: number, y0: number, y1: number) => {
     const cx = s.x + dx * (along + len / 2) + dz * across, cz = s.z + dz * (along + len / 2) + dx * across;
     p.add(slot, new BoxGeometry(dx ? len : wide, y1 - y0, dz ? len : wide), cx, (y0 + y1) / 2, cz);
   };
-  for (let i = 0; i < n; i++) {
-    // Treads straddle the walking slope, so that the feet are never far from stone.
-    const top = s.y0 + h * (i + 0.5);
-    put('stone', i * run, run, 0, w - 0.36, base, top);
-    for (const side of [-1, 1]) put('stone', i * run, run, side * (w / 2 - 0.09), 0.18, base, top + 0.1);
-  }
+  // One smooth slope, with a kerb on each side.
+  const slope = (across: number, wide: number, up: number) => {
+    const g = new Shape(); g.moveTo(0, base); g.lineTo(s.len, base); g.lineTo(s.len, s.y1 + up); g.lineTo(0, s.y0 + up); g.closePath();
+    p.add('stone', new ExtrudeGeometry(g, { depth: wide, bevelEnabled: false }).translate(0, 0, across - wide / 2), s.x, 0, s.z, Math.atan2(-dz, dx));
+  };
+  slope(0, w - LIP.w * 2, 0);
+  for (const e of [-1, 1]) slope(e * (w / 2 - LIP.w / 2), LIP.w, LIP.h / Math.cos(Math.atan2(rise, s.len)));
   put('stone', 0.12, s.len - 0.24, 0, w - 0.4, base - 30, base);
   const shaft = { x0: dx ? Math.min(s.x, s.x + dx * s.len) + 0.12 : s.x - w / 2 + 0.2, x1: dx ? Math.max(s.x, s.x + dx * s.len) - 0.12 : s.x + w / 2 - 0.2, z0: dz ? Math.min(s.z, s.z + dz * s.len) + 0.12 : s.z - w / 2 + 0.2, z1: dz ? Math.max(s.z, s.z + dz * s.len) - 0.12 : s.z + w / 2 - 0.2 };
   openings(p, shaft, base + 0.4, base - 13, beside);
@@ -170,23 +170,20 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
   const d = body.def, group = new Group(), shards: BodyView['shards'] = [];
   // Geometry is authored in level coordinates. The group moves it.
   if (d.shards) {
-    let k = 0;
-    for (const b of d.blocks ?? []) for (let x = b.x0; x < b.x1 - 0.01; x += 1) for (let z = b.z0; z < b.z1 - 0.01; z += 1) {
-      const p = new Pile(), x1 = Math.min(b.x1, x + 1), z1 = Math.min(b.z1, z + 1);
-      block(p, { x0: x, x1, z0: z, z1, y: b.y, style: 'slab' }, true);
+    for (const f of w.surfaces) if (f.body === body) {
+      const p = new Pile();
+      block(p, { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, y: f.y0, style: 'slab' }, true);
+      for (const l of w.lips) if (l.surface === f) p.box('stone', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
       const m = p.build(kit);
-      shards.push({ mesh: m, by: (x + 0.5) * body.shardDir!.x + (z + 0.5) * body.shardDir!.z });
+      shards.push({ mesh: m, by: f.by });
       group.add(m);
     }
-    // Stones nearer to the right viewpoint come further forward. Then, from there, no stone
-    // shows its side in front of the next one, and the surface looks whole.
-    shards.sort((p, q) => p.by - q.by);
-    for (const s of shards) s.by = 0.8 + 6.4 * (k / shards.length) + 0.45 * ((++k * 0.618034) % 1);
   } else {
     const p = new Pile();
     const plans: Plan[] = [...(d.blocks ?? []), ...(d.deco ?? []).map(footing)];
     for (const b of d.blocks ?? []) block(p, b, false, plans);
-    for (const s of d.stairs ?? []) stair(p, s, plans);
+    for (const l of w.lips) if (l.surface.body === body) p.box('stone', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
+    for (const s of d.stairs ?? []) ramp(p, s, plans);
     for (const t of d.deco ?? []) deco(p, t, plans);
     if (d.rotor) {
       const v = new Vector3(...d.rotor.pivot);
@@ -195,7 +192,7 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
       p.add('brass', new TorusGeometry(0.98, 0.07, 10, 48).rotateX(Math.PI / 2), v.x, top - 0.1, v.z);
       p.add('brass', new TorusGeometry(0.98, 0.07, 10, 48).rotateX(Math.PI / 2), v.x, top - 0.62, v.z);
       for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; p.add('brass', new SphereGeometry(0.1, 10, 8), v.x + Math.cos(a) * 1.02, top - 0.36, v.z + Math.sin(a) * 1.02); }
-      if (d.rotor.heavy) p.box('stone', v.x - 0.8, v.x + 0.8, top, v.y + 0.8, v.z - 0.8, v.z + 0.8);
+      if (d.rotor.heavy) p.box('stone', v.x - 0.8, v.x + 0.8, top, v.y + 0.6, v.z - 0.8, v.z + 0.8);
     }
     if (w.goal.body === body) gate(p, w.goal.p, dirOf[w.def.goal.face]);
     group.add(p.build(kit));

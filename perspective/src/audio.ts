@@ -3,7 +3,7 @@ const SCALES = [[0, 2, 5, 7, 9], [0, 2, 4, 7, 11], [0, 3, 5, 7, 10]];
 
 export class Sound {
   private ctx: AudioContext | null = null;
-  private out!: GainNode; private echo!: GainNode; private stone!: GainNode;
+  private out!: GainNode; private echo!: GainNode; private stone!: GainNode; private ball!: { f: BiquadFilterNode; g: GainNode }; private last = 0;
   private next = 0; private root = 50; private scale = SCALES[0]; private step = 0;
   on = true;
 
@@ -25,7 +25,7 @@ export class Sound {
     };
     const wind = loop(420, 0.7, 0.05), lfo = c.createOscillator(), amt = c.createGain();
     lfo.frequency.value = 0.07; amt.gain.value = 220; lfo.connect(amt); amt.connect(wind.f.frequency); lfo.start();
-    this.stone = loop(150, 1.4, 0).g;
+    this.stone = loop(150, 1.4, 0).g; this.ball = loop(300, 1.1, 0);
     this.next = c.currentTime + 0.2;
   }
   toggle() { this.on = !this.on; if (this.ctx) { this.out.gain.setTargetAtTime(this.on ? 0.55 : 0, this.ctx.currentTime, 0.2); this.wake(); } }
@@ -52,7 +52,14 @@ export class Sound {
       this.next += 1.1;
     }
   }
-  foot() { const c = this.ctx; if (c) this.note(38 + Math.random() * 5, c.currentTime, 0.09, 0.1, 'triangle', 0.003, 0.08); }
+  /** The marble on stone: a low rumble that brightens with speed. */
+  roll(speed: number) { const c = this.ctx; if (!c) return; this.ball.g.gain.setTargetAtTime(Math.min(0.32, speed * 0.085), c.currentTime, 0.05); this.ball.f.frequency.setTargetAtTime(220 + speed * 130, c.currentTime, 0.06); }
+  /** Glass on stone. */
+  knock(force: number) {
+    const c = this.ctx; if (!c || c.currentTime - this.last < 0.07) return;
+    this.last = c.currentTime; const g = Math.min(0.16, force * 0.035);
+    this.note(88 + Math.random() * 2, c.currentTime, 0.07, g, 'sine', 0.001, 0.15); this.note(95 + Math.random() * 2, c.currentTime, 0.04, g * 0.5, 'sine', 0.001, 0.1); this.note(50, c.currentTime, 0.06, g, 'triangle', 0.001, 0.05);
+  }
   pad() { [0, 2, 4, 7].forEach((d, i) => this.bell(this.deg(d), 0.11, i * 0.13)); }
   goal() { [5, 7, 9, 10, 12, 14].forEach((d, i) => this.bell(this.deg(d), 0.12, i * 0.16)); }
   no() { const c = this.ctx; if (c) this.note(43, c.currentTime, 0.25, 0.1, 'triangle', 0.004, 0.2); }

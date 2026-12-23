@@ -24,7 +24,7 @@ for (const [n, def] of LEVELS.entries()) {
   const turn = rotors.length > 1 ? 15 : 7.5;
   const at = (s: Surface) => island.get(s)!;
   const goal = at(w.surfaceAt(w.goal.body, w.goal.p)!);
-  const queue: State[] = [{ island: at((w.place as { surface: Surface }).surface), pads: '', heavy: null, path: [], steps: [] }];
+  const queue: State[] = [{ island: at(w.ball.on), pads: '', heavy: null, path: [], steps: [] }];
   const seen = new Set<string>(), all: State[] = [];
   let win: State | null = null;
   while (queue.length) {
@@ -36,7 +36,9 @@ for (const [n, def] of LEVELS.entries()) {
     if (s.island === goal) { win ??= s; if (!verbose) break; continue; }
     for (const b of w.bodies) b.lift = b.def.lift && s.pads.includes(b.def.lift.pad) ? 1 : 0;
     const mine = w.ports.filter(p => at(p.surface) === s.island), rest = w.ports.filter(p => at(p.surface) !== s.island);
-    w.place = { kind: 'surface', surface: mine[0].surface, p: mine[0].mid.clone() };
+    w.ball.on = mine[0].surface; w.ball.air = 0;
+    const held = w.bodies.find(b => b.shardDir && w.carries(b));
+    for (const b of w.bodies) if (b.shardDir) b.scatter = 1;
     const best = new Map<string, { score: number; next: State }>();
     const drift = w.bodies.find(b => b.def.drift);
     for (const phase of drift ? [0, 0.25, 0.5, 0.75] : [0]) for (const angles of product(rotors.length, Math.round(360 / turn))) {
@@ -44,24 +46,27 @@ for (const [n, def] of LEVELS.entries()) {
       let ok = true;
       rotors.forEach((r, i) => { const a = angles[i] * turn; if (r.def.rotor!.heavy && w.carries(r) && a !== s.heavy) ok = false; r.angle = a * DEG; });
       if (!ok) continue;
-      for (const b of w.bodies) b.update(w.time);
-      for (const p of w.ports) { p.body.toWorld(p.mid, p.worldMid); p.body.dirToWorld(p.out, p.worldOut); }
+      if (held) held.scatter = 0;
+      w.pose();
       const pairs = mine.flatMap(a => rest.filter(b => a.worldOut.dot(b.worldOut) < -0.95).map(b => [a, b] as const));
       if (!pairs.length) continue;
-      for (let y = -180; y < 180; y += 5) for (let q = 10; q <= 68; q += 4) {
+      // The views that mend broken bridges come first, then a grid.
+      const views = w.bodies.filter(b => b.shardDir).map(b => { const c = b.dirToWorld(b.shardDir!, new Vector3()); return [Math.atan2(c.x, c.z) / DEG, Math.asin(c.y) / DEG]; });
+      for (let y = -180; y < 180; y += 5) for (let q = 10; q <= 68; q += 4) views.push([y, q]);
+      for (const [y, q] of views) {
         w.view.set(y * DEG, Math.min(PITCH_MAX, Math.max(PITCH_MIN, q * DEG)));
         for (const [a, b] of pairs) {
           const heavy = b.body.def.rotor?.heavy ? angles[rotors.indexOf(b.body)] * turn : null;
           const k = `${at(b.surface)}:${heavy}`, l = w.linkBetween(a, b);
           if (!l) continue;
-          const score = l.distance + Math.abs(q - 35) / 200 + (l.real ? 0 : 0.1);
+          const score = l.distance + Math.abs(q - 35) / 200 + (l.real ? 0 : 0.1) + (b.surface.by ? w.shardAngle(b.body) : 0) + 2 * (1 + a.worldOut.dot(b.worldOut));
           const old = best.get(k);
           if (old && old.score <= score) continue;
           const c = w.crossing(a, b, a.mid);
           if (!c) continue;
           best.set(k, { score, next: {
             island: at(b.surface), pads: s.pads, heavy,
-            path: [...s.path, `${a.body.def.id}->${b.body.def.id}${rotors.length ? '@' + angles.map(x => x * turn).join('/') : ''} ${y},${q}${l.real ? ' touch' : ''}`],
+            path: [...s.path, `${a.body.def.id}->${b.body.def.id}${rotors.length ? '@' + angles.map(x => x * turn).join('/') : ''} ${Math.round(y)},${Math.round(q)}${l.real ? ' touch' : ''}`],
             steps: [...s.steps, { to: b.surface.id, at: inside(b.surface, c.b), yaw: y * DEG, pitch: w.view.pitch, turn: rotors.map((r, i) => [r.index, angles[i] * turn * DEG]) }],
           } });
         }
@@ -87,15 +92,16 @@ function product(n: number, k: number): number[][] {
 }
 /** Groups surfaces that are joined within one body. */
 function islands(w: World): Map<Surface, number> {
-  const id = new Map<Surface, number>(), saved = w.place;
+  const id = new Map<Surface, number>(), saved = w.ball.on;
   w.links = [];
   let n = 0;
   for (const s of w.surfaces) {
     if (id.has(s)) continue;
-    w.place = { kind: 'surface', surface: s, p: new Vector3((s.x0 + s.x1) / 2, 0, (s.z0 + s.z1) / 2) };
-    for (const t of w.surfaces) if (t.body === s.body && w.route(t, w.goal.p)) id.set(t, n);
+    w.ball.on = s;
+    // Whoever stands on a loose stone can turn the view until all of them are whole.
+    for (const t of w.surfaces) if (t.body === s.body && (s.by || w.route(t, w.goal.p))) id.set(t, n);
     n++;
   }
-  w.place = saved;
+  w.ball.on = saved;
   return id;
 }

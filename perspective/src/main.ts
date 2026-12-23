@@ -5,12 +5,11 @@ import './style.css';
 import { Vector3 } from 'three';
 import { Sound } from './audio';
 import { LEVELS } from './levels';
-import { clamp, World, type Body, type Surface, type Waypoint } from './logic/world';
+import { clamp, RADIUS, World, type Body } from './logic/world';
 import { DEG, PITCH_MAX, PITCH_MIN } from './logic/view';
 import { Stage } from './render/stage';
 import { Interface } from './ui';
 
-const SPEED = 2.7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 
@@ -23,14 +22,13 @@ class Game {
   private yaw = 0; private pitch = 0.5; private zoom = 1;
   /** Opening flight: an offset that eases to nothing. */
   private fly = 0; private flyFrom = { yaw: 0, pitch: 0, zoom: 1 };
-  private path: Waypoint[] | null = null; private stuck = 0;
   private keys = new Set<string>();
   private pointers = new Map<number, { x: number; y: number }>();
   private readonly stick = { x: 0, y: 0 };
   private travel = 0; private pinch = 0;
   private grab: { body: Body; want: number; last: number } | null = null;
-  private last = 0; private speed = 0; private heading = new Vector3(0, 0, 1);
-  private leaving = 0; private open = 0;
+  private last = 0; private readonly push = new Vector3();
+  private lost = false; private leaving = 0; private open = 0;
   title = true;
 
   constructor() {
@@ -58,7 +56,7 @@ class Game {
     const v = this.world.def.view;
     this.yaw = v.yaw * DEG; this.pitch = v.pitch * DEG; this.zoom = 1;
     this.fly = calm || this.title ? 0 : 1; this.flyFrom = { yaw: 0.4, pitch: 0.12, zoom: 0.88 };
-    this.path = null; this.grab = null; this.leaving = this.open = 0;
+    this.grab = null; this.leaving = this.open = 0;
     this.stage.zoom = this.zoom;
   }
   /** Change level behind cloud. */
@@ -95,7 +93,7 @@ class Game {
       if (this.grab) {
         const g = this.grab, now = this.bearing(g.body, p.x, p.y);
         const d = Math.atan2(Math.sin(now - g.last), Math.cos(now - g.last)); g.last = now;
-        if (g.body.def.rotor!.heavy && this.world.carries(g.body)) { this.sound.no(); this.ui.say('The stair is too heavy to turn while you stand on it.'); this.grab = null; return; }
+        if (g.body.def.rotor!.heavy && this.world.carries(g.body)) { this.sound.no(); this.ui.say('The ramp is too heavy to turn while the marble is on it.'); this.grab = null; return; }
         g.want += clamp(d, -0.5, 0.5);
       } else this.orbit(-dx * 0.0052, dy * 0.0046);
     });
@@ -142,15 +140,6 @@ class Game {
     if (this.fly > 0) { this.yaw = this.world.view.yaw; this.pitch = this.world.view.pitch; this.zoom = this.stage.zoom; this.fly = 0; }
     this.yaw += dy; this.pitch = clamp(this.pitch + dp, PITCH_MIN, PITCH_MAX);
   }
-  /** Follows a route by itself. Players walk with the keys or the stick; scripts/play.mjs uses this to test levels. */
-  walkTo(s: Surface, l: Vector3) {
-    const p = l.clone(), m = 0.3;
-    p.x = clamp(p.x, s.x0 + m, s.x1 - m); p.z = clamp(p.z, s.z0 + m, s.z1 - m);
-    p.y = s.y0 + s.sx * (p.x - s.x0) + s.sz * (p.z - s.z0);
-    this.path = this.world.route(s, p); this.stuck = 0;
-    return !!this.path;
-  }
-
   // ------------------------------------------------------------- loop
 
   private frame(now: number) {
@@ -184,63 +173,38 @@ class Game {
       if (rotors[0]) rotors[0].spin += (q * 0.8 - rotors[0].spin) * Math.min(1, dt * 14);
     }
     const down = w.pads.filter(p => p.down).length;
-    w.advance(dt);
+    w.advance(dt, this.steer());
     if (w.pads.filter(p => p.down).length > down) this.sound.pad();
     this.sound.grind(Math.max(0, ...w.bodies.map(b => Math.abs(b.spin))));
 
-    const dir = this.steer(), moved = dir ? this.move(dir, dt) : 0;
-    w.settle(dt, !dir);
-    this.speed = moved / Math.max(dt, 1e-4);
-    if (dir && moved > 1e-4) this.heading.copy(dir);
+    this.sound.roll(w.ball.air < 0.05 && !w.ball.lost ? Math.hypot(w.ball.v.x, w.ball.v.z) : 0);
+    if (w.knock > 0.7 && !this.title) this.sound.knock(w.knock);
+    if (w.ball.lost && !this.lost) this.sound.no();
+    this.lost = !!w.ball.lost;
 
-    if (!this.leaving && !this.title && w.atGoal()) { this.leaving = 0.001; this.path = null; this.sound.goal(); this.ui.done(this.index); }
+    if (!this.leaving && !this.title && w.atGoal()) { this.leaving = 0.001; this.sound.goal(); this.ui.done(this.index); }
     if (this.leaving) {
-      // Drawn gently into the gate, from wherever the walker came near it.
-      if (w.place.kind === 'surface' && w.place.surface.body === w.goal.body) w.place.p.lerp(w.goal.p, 1 - Math.exp(-dt * 4));
+      // Drawn gently into the gate, from wherever the marble came near it.
+      const at = w.goal.body.toWorld(w.goal.p, this.push), b = w.ball; at.y += RADIUS;
+      if (b.on.body === w.goal.body) { b.v.multiplyScalar(Math.exp(-dt * 6)); b.p.lerp(at, 1 - Math.exp(-dt * 4)); }
       this.leaving += dt; this.open = clamp(this.leaving / 1.1, 0, 1);
       if (this.leaving > 2.3 && this.leaving < 90) { this.leaving = 100; if (this.index + 1 < LEVELS.length) this.go(this.index + 1); else this.ui.finale(); }
     }
     this.stage.drop += ((this.title ? 1 : 0) - this.stage.drop) * (1 - Math.exp(-dt * 2));
     this.stage.aim(dt);
     if (this.title) this.ui.tilt(Math.sin(w.view.yaw - -53 * DEG));
-    if (this.stage.draw(dt, this.speed, this.heading, this.open)) this.sound.foot();
+    this.stage.draw(dt, this.open);
     this.sound.tick();
   }
 
-  /** Horizontal walking direction in the world, from keys or from the route. */
-  private steer(): Vector3 | null {
-    const w = this.world, k = this.keys, v = w.view;
-    if (this.leaving || this.title) return null;
+  /** Where the player pushes the marble: a horizontal direction in the world, no longer than 1. */
+  private steer(): Vector3 {
+    const k = this.keys, v = this.world.view, p = this.push.set(0, 0, 0);
+    if (this.leaving || this.title) return p;
     const x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.stick.x, y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) + this.stick.y;
-    if (x || y) {
-      this.path = null;
-      // Equal steps on the screen: "up" covers more ground when the view is shallow.
-      return new Vector3().addScaledVector(v.right, x).addScaledVector(v.ahead, y / Math.max(0.5, v.c.y)).normalize();
-    }
-    while (this.path?.length) {
-      const g = this.path[0], place = w.place;
-      if (place.kind === 'gap') { const back = g.through && g.through[1] === place.from; return place.from.worldOut.clone().multiplyScalar(back ? -1 : 1); }
-      if (place.surface !== g.surface) {
-        // Wrong stone for this waypoint: either it was already passed, or the seam is just ahead.
-        const later = this.path.findIndex(p => p.surface === place.surface);
-        if (later > 0) { this.path.splice(0, later); continue; }
-        if (g.through && g.through[0].body === place.surface.body) return g.through[0].worldOut.clone();
-        if (g.surface.body !== place.surface.body) { this.path = null; return null; }
-      }
-      const d = g.p.clone().sub(place.p).setY(0);
-      if (place.surface === g.surface && d.length() < 0.07) { this.path.shift(); continue; }
-      return place.surface.body.dirToWorld(d.normalize());
-    }
-    this.path = null;
-    return null;
-  }
-  private move(dir: Vector3, dt: number): number {
-    const w = this.world, g = this.path?.[0], place = w.place;
-    let step = SPEED * dt;
-    if (g && place.kind === 'surface' && place.surface === g.surface) step = Math.min(step, Math.max(0.01, g.p.distanceTo(place.p)));
-    const moved = w.walk(dir.clone().multiplyScalar(step));
-    if (this.path) { this.stuck = moved < step * 0.2 ? this.stuck + dt : 0; if (this.stuck > 0.5) this.path = null; }
-    return moved;
+    if (!x && !y) return p;
+    // Equal pushes on the screen: "up" covers more ground when the view is shallow.
+    return p.addScaledVector(v.right, x).addScaledVector(v.ahead, y / Math.max(0.5, v.c.y)).normalize().multiplyScalar(Math.min(1, Math.hypot(x, y)));
   }
 }
 const now = () => performance.now() / 1000;

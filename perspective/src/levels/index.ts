@@ -15,8 +15,8 @@ const b = (x0: number, x1: number, z0: number, z1: number, y: number, style: Sty
 export const LEVELS: LevelDef[] = [
   {
     name: 'First light',
-    hint: 'Drag to turn the view. Walk with W A S D.',
-    help: 'Turn the view until the two terraces look like one. Any edge can meet any edge that faces it.',
+    hint: 'Drag to turn the view. Roll the marble with W A S D.',
+    help: 'Turn the view until the two terraces look like one, then take a run at the kerb. If the view is a little wrong, there is a step.',
     view: { yaw: -5, pitch: 31 }, crossings: 1,
     start: { body: 'a', at: [-7, 2, 3] }, goal: { body: 'b', at: [7, -1, 0], face: 'x-' },
     bodies: [
@@ -29,7 +29,7 @@ export const LEVELS: LevelDef[] = [
   {
     name: 'Two winds',
     hint: 'One view opens the first gap. Another opens the second.',
-    help: 'Cross the first gap, then turn the view to the other side while you stand on the middle terrace.',
+    help: 'Cross the first gap, then turn the view to the other side while the marble is on the middle terrace.',
     view: { yaw: 5, pitch: 38 }, crossings: 2,
     start: { body: 'a', at: [-8, 0, 4] }, goal: { body: 'c', at: [6, -1, -7], face: 'z+' },
     bodies: [
@@ -55,7 +55,7 @@ export const LEVELS: LevelDef[] = [
   {
     name: 'The way up is down',
     hint: 'The door is level with you, and so out of reach. Climb.',
-    help: 'Climb the stair. Terraces at one height never meet. From the top of the stair, the door is one step down.',
+    help: 'Roll up the ramp. Terraces at one height never meet. From the top of the ramp, the door is one step down.',
     view: { yaw: 35, pitch: 28 }, crossings: 1,
     start: { body: 'a', at: [-6, 0, 0] }, goal: { body: 'b', at: [0, 0, 8], face: 'x+' },
     bodies: [
@@ -66,8 +66,8 @@ export const LEVELS: LevelDef[] = [
   },
   {
     name: 'Always climbing',
-    hint: 'Three flights of stairs, and you never get higher.',
-    help: 'There is one view in which all the flights become one long stair.',
+    hint: 'Three ramps, and you never get higher.',
+    help: 'From the right side, the top of each ramp meets the foot of the next.',
     view: { yaw: 5, pitch: 48 }, crossings: 2,
     start: { body: 'a', at: [11, 0, 8] }, goal: { body: 'c', at: [-12, 3, -6], face: 'x+' },
     bodies: [
@@ -80,7 +80,7 @@ export const LEVELS: LevelDef[] = [
   {
     name: 'Turntable',
     hint: 'Drag the blue drum to turn the bridge. It carries you.',
-    help: 'Turn the bridge to reach you, walk on to it, and then turn it with you on top.',
+    help: 'Turn the bridge to reach you, roll on to it, and then turn it with the marble on top.',
     view: { yaw: 35, pitch: 38 }, crossings: 2,
     start: { body: 'a', at: [-8, 0, 0] }, goal: { body: 'c', at: [0, 0, -8], face: 'z+' },
     bodies: [
@@ -119,21 +119,21 @@ export const LEVELS: LevelDef[] = [
   {
     name: 'Broken bridge',
     hint: 'The bridge is not broken. You are looking at it from the wrong place.',
-    help: 'Turn the view until the floating stones fall into line. They stay together while you stand on them.',
+    help: 'Every stone is solid by itself. Turn the view until they fall into line, or the marble will hit an edge. Once whole, they hold while the marble is on them.',
     view: { yaw: -30, pitch: 45 }, crossings: 4,
     start: { body: 'a', at: [-8, 0, 3] }, goal: { body: 'c', at: [5, 0, -8], face: 'z+' },
     bodies: [
       { id: 'a', blocks: [b(-9, -4, 2, 4, 0)], deco: [{ x: -10, z: 3, w: 2, y: 2.5, roof: 'dome' }] },
       { id: 'g', shards: { yaw: 25, pitch: 32 }, blocks: [b(-4, 2, 2, 4, 0, 'slab')] },
       { id: 'b', blocks: [b(2, 6, 2, 4, 0), b(4, 6, 1, 2, 0)], deco: [{ x: 7, z: 3, w: 2, y: 2, roof: 'lantern' }] },
-      { id: 'h', shards: { yaw: 110, pitch: 48 }, blocks: [b(4, 6, -5, 1, 0, 'slab')] },
+      { id: 'h', shards: { yaw: 110, pitch: 15 }, blocks: [b(4, 6, -5, 1, 0, 'slab')] },
       { id: 'c', blocks: [b(4, 6, -9, -5, 0)], deco: [{ x: 3, z: -8, w: 2, y: 3, roof: 'spire' }] },
     ],
   },
   {
     name: 'Hold it together',
-    hint: 'Stones stay whole under your feet. Use that.',
-    help: 'Find the view that mends the stones and brings them to you. Stand on them, then turn the view. They hold.',
+    hint: 'Stones stay whole while the marble is on them. Use that.',
+    help: 'Find the view that mends the stones and brings them to you. Roll on to them, then turn the view. They hold.',
     view: { yaw: 0, pitch: 30 }, crossings: 2,
     start: { body: 'a', at: [-8, 1, 0] }, goal: { body: 'c', at: [17, 1, 1], face: 'x-' },
     bodies: [
@@ -156,7 +156,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     name: 'Counterweight',
-    hint: 'Step on the brass disc.',
+    hint: 'Roll over the brass disc.',
     help: 'The disc raises a sunken tower to its own height. Return to the first terrace, and look down to the tower from there.',
     view: { yaw: 45, pitch: 30 }, crossings: 3,
     start: { body: 'a', at: [-6, 0, 4] }, goal: { body: 'c', at: [0, -50, -10], face: 'z+' },
@@ -168,9 +168,9 @@ export const LEVELS: LevelDef[] = [
     ],
   },
   {
-    name: 'The same stair twice',
-    hint: 'This stair is heavy. It does not turn while you stand on it.',
-    help: 'Everything else is at one height, so only the stair can join it. Use it to reach the disc, then use it again from the other side.',
+    name: 'The same slope twice',
+    hint: 'This ramp is heavy. It does not turn while the marble is on it.',
+    help: 'Everything else is at one height, so only the ramp can join it. Use it to reach the disc, then use it again from the other side.',
     view: { yaw: 20, pitch: 36 }, crossings: 4,
     start: { body: 'a', at: [-8, 0, 0] }, goal: { body: 'c', at: [-3, -45, 12], face: 'z-' },
     pads: [{ id: 'p', body: 'b', at: [0, 0, -8] }],
@@ -185,7 +185,7 @@ export const LEVELS: LevelDef[] = [
   {
     name: 'Wheel of fragments',
     hint: 'When the wheel turns, the view that mends it turns too.',
-    help: 'Point the broken bridge at your terrace, find the view that mends it, and ride it round. It breaks again when you step off.',
+    help: 'Point the broken bridge at your terrace, find the view that mends it, and ride it round. It breaks again when you roll off.',
     view: { yaw: -60, pitch: 35 }, crossings: 3,
     start: { body: 'a', at: [-9, 2, 0] }, goal: { body: 'c', at: [15, -45, -6], face: 'x-' },
     pads: [{ id: 'p', body: 'b', at: [6, -3, -10] }],
