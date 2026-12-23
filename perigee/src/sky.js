@@ -9,6 +9,7 @@ precision highp float; precision highp int;
 in vec3 vDir; out vec4 o;
 uniform vec3 uSun; uniform mat3 uEarth, uStars; uniform sampler2D tDay, tNight, tCloud;
 uniform float uT, uAlt, uNoSun, uLow, uGiant; uniform vec3 uPole;
+uniform float uStorm; uniform mat3 uMag; uniform sampler2D tAur;
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -42,6 +43,40 @@ vec4 ringAt(vec3 ro, vec3 rd, float tmax){
   float ph=dot(rd,uSun), lit=side>0.?(.62+.5*pow(max(-ph,0.),6.)):.34*(1.-d*.8)+.9*pow(max(ph,0.),10.)*(1.-d);
   vec3 col=mix(vec3(.62,.52,.42),vec3(.93,.86,.76),n3(vec3(r*33.,9.,0.))); col=mix(col,vec3(.55,.60,.68),smoothstep(1.6,1.3,r)*.6);
   return vec4(col*vec3(1.06,1.,.92)*(lit*sh*1.75+.004),op); }
+// Aurora during a solar storm. Curtains follow the magnetic oval and stand on a shell above the air.
+// The ray moves in steps. Between two steps a curtain is crossed almost in a straight line, so its light has an exact integral, with no noise and no bands.
+vec3 aurora(vec3 ro, vec3 rd, float b, float pd, bool hit){
+  float R0=1.0140, R1=uGiant>.5?1.078:1.062, d1=R1*R1-pd*pd; if(d1<0.) return vec3(0);
+  float d0=R0*R0-pd*pd, h1=sqrt(d1), h0=d0>0.?sqrt(d0):0., ta=max(-b-h1,0.), t0=-b-h0, L=max(t0-ta,0.), G=hit?0.:2.*h0, T=hit?L:L+(h1-h0);
+  float oval=uGiant>.5?.60:.66; vec3 col=vec3(0);
+  float c0=abs((uMag*(ro+rd*ta)).y), c1=abs((uMag*(ro+rd*(ta+.5*T))).y), c2=abs((uMag*(ro+rd*(hit?t0:h1-b))).y);
+  if(max(c0,max(c1,c2))<cos(oval+.42)) return col;
+  int N=hit?14:34; float dt=T/float(N), pt=0., ph=0.; vec3 s0=vec3(0); const vec3 W=vec3(.0036,.0050,.0030);
+  for(int i=0;i<=N;i++){
+    float x=dt*float(i), t=ta+x+(x>L?G:0.); vec3 p=ro+rd*t; float r=length(p); p/=r; vec3 q=uMag*p;
+    float th=acos(min(abs(q.y),1.)), u=atan(q.z,q.x)/6.2831853+(q.y<0.?.37:0.), h=(r-R0)/(R1-R0);
+    vec4 A=textureLod(tAur,vec2(u*3.,uT*.0028),0.), B=textureLod(tAur,vec2(u*10.+(A.a-.5)*.35,th*1.6+uT*.011),0.);
+    vec3 s=vec3(th-oval)-vec3(-.062,.0,.050)-(A.rgb-.5)*.20-(B.rgb-.5)*.052;
+    if(i>0&&t-pt<dt*1.6){
+      vec3 ds=s-s0, k=sign(ds)*max(abs(ds),1e-5), I=dt*W*.886*(tanh(clamp(1.2*s/W,-9.,9.))-tanh(clamp(1.2*s0/W,-9.,9.)))/k;
+      float night=1.-smoothstep(-.20,.02,dot(p,uSun)), wide=exp(-pow((th-oval)/.085,2.))*dt*.045;
+      if(night>0.&&I.x+I.y+I.z+wide>1e-6){
+        vec3 H=clamp(mix(vec3(ph),vec3(h),clamp(-s0/k,0.,1.)),0.,1.);
+        vec3 C=textureLod(tAur,vec2(u*41.,uT*.021+.31),0.).gba, D=textureLod(tAur,vec2(u*113.,uT*.05+.7),0.).rgb, P=textureLod(tAur,vec2(u*2.+.5,uT*.0052+.13),0.).bra;
+        vec3 ray=(.18+2.3*C*C)*(.55+.9*D*D), bright=smoothstep(.30,.72,P)*1.25+.10; ray=mix(ray,vec3(1),.25);
+        vec3 E=I*ray*bright*night*98.*smoothstep(1.,.62,H);
+        if(uGiant>.5){                             // hydrogen: red and blue lines, with violet at the foot
+          vec3 lo=exp(-H*5.2), hi=H*exp(-H*2.4)*2.6, ft=exp(-H*H*190.);
+          col+=vec3(1.,.13,.30)*dot(E,lo)*1.5+vec3(.20,.20,1.)*dot(E,hi)*.62+vec3(.62,.38,1.)*dot(E,ft)*1.1+vec3(.55,.09,.30)*wide*night*exp(-h*3.)*18.;
+        } else {                                   // oxygen green below and red above, with a nitrogen fringe at the foot
+          vec3 lo=exp(-H*6.)*smoothstep(-.01,.04,H), hi=smoothstep(.14,.42,H)*exp(-H*2.2), ft=exp(-H*H*420.);
+          col+=vec3(.13,1.,.36)*dot(E,lo)*1.35+vec3(.95,.07,.13)*dot(E,hi)*.80+vec3(.95,.25,.62)*dot(E,ft)*.75+vec3(.05,.42,.17)*wide*night*exp(-h*4.)*18.;
+        }
+      }
+    }
+    s0=s; ph=h; pt=t;
+  }
+  return col*uStorm; }
 void main(){
   vec3 rd=normalize(vDir); float D=1.+uAlt; vec3 ro=vec3(0,D,0);
   float b=dot(ro,rd), c=D*D-1., disc=b*b-c;
@@ -64,10 +99,12 @@ void main(){
     float rs=0.; { float sn=dot(uSun,uPole), k=-dot(n,uPole)/sn; if(k>0.) rs=ringD(length(n+uSun*k)); }
     vec3 g=alb*warm*(max(mu,0.)*1.12+day*.06)*(1.+rel)*(1.-rs*.86);
     // storms on the dark side
+    if(day<.995){
     vec3 cell=floor(e*26.); vec3 r3=h33(cell+floor(uT*.7)*3.1); float tw=fract(uT*.7);
     float fl=step(.984,r3.x)*exp(-tw*7.)*(.6+.4*sin(tw*70.)); vec3 lp=normalize((cell+.4+.2*r3.yzx)/26.);
     vec3 lq=lp*26.-cell; lq=min(lq,1.-lq); float lr=min(min(lq.x,min(lq.y,lq.z))/26.,.0154);   // the glow ends before its cell does
     float ld=length(e-lp), lw=lr>.004?max(0.,1.-ld*ld/(lr*lr)):0.; fl*=lw*lw; g+=fl*(1.-day)*(vec3(.55,.62,1.)*exp(-ld*150.)*1.6+vec3(.5,.45,.9)*exp(-ld*48.)*.3)*(.4+h*1.4);
+    }
     g+=alb*vec3(.0032,.0036,.005)*(1.-day);
     float cosv=max(dot(n,v),0.), hz=1.-exp(-.07/(cosv+.07));
     vec3 hc=mix(vec3(.80,.30,.12),vec3(.60,.66,.74),smoothstep(-.05,.28,mu))*smoothstep(-.17,.22,mu);
@@ -132,6 +169,7 @@ void main(){
       col=s+at;
     } else col=s;
   }
+  if(uStorm>.001&&uLow<.5&&b<0.) col+=aurora(ro,rd,b,pd,hit);
   if(uNoSun<.5&&sunVis>0.){
     float cs=dot(rd,uSun), ang=acos(clamp(cs,-1.,1.));
     float disk=smoothstep(.0078,.0068,ang);
@@ -172,6 +210,14 @@ const vert = /* glsl */`
 out vec3 vDir; uniform mat4 uInv;
 void main(){ vec4 p=uInv*vec4(position.xy,1.,1.); vDir=mat3(uInvView)*(p.xyz/p.w); gl_Position=vec4(position.xy,1.,1.); }`;
 
+// Smooth noise that repeats, for the aurora. Four channels, two octaves each.
+function auroraNoise() {
+  const N = 256, d = new Uint8Array(N * N * 4), h = (x, y, s) => { const q = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return q - Math.floor(q); };
+  const n = (x, y, p, s) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * f * (f * (f * 6 - 15) + 10); g = g * g * g * (g * (g * 6 - 15) + 10); const H = (a, b) => h((a % p + p) % p, (b % p + p) % p, s), a = H(i, j), b = H(i + 1, j), c = H(i, j + 1), e = H(i + 1, j + 1); return a + (b - a) * f + (c - a + (a - b - c + e) * f) * g; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let c = 0; c < 4; c++) d[(y * N + x) * 4 + c] = 255 * (n(x / 16, y / 16, 16, c + 1) * .72 + n(x / 8, y / 8, 32, c + 9) * .28);
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
 export class Sky {
   constructor(maps) {
     const g = new THREE.BufferGeometry();
@@ -180,6 +226,7 @@ export class Sky {
       uSun: { value: new THREE.Vector3(0, 1, 0) }, uEarth: { value: new THREE.Matrix3() }, uStars: { value: new THREE.Matrix3() },
       tDay: { value: maps.day }, tNight: { value: maps.night }, tCloud: { value: maps.cloud },
       uT: { value: 0 }, uAlt: { value: ALT }, uNoSun: { value: 0 }, uLow: { value: 0 }, uGiant: { value: maps.giant ? 1 : 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uInv: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
+      uStorm: { value: 0 }, uMag: { value: new THREE.Matrix3() }, tAur: { value: auroraNoise() },   // uStorm: aurora strength, 0 to 1. Solar storms set it.
     };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, uniforms: this.u, fragmentShader: frag,
@@ -207,7 +254,7 @@ export class Sky {
     this.sun.copy(this.sunI).applyMatrix3(this.i3.copy(M).transpose());
     this.u.uPole.value.set(0, 1, 0).applyMatrix3(this.i3);
     const spin = t / ORBIT * Math.PI * 2 * .064 + 1.9, c = Math.cos(spin), s = Math.sin(spin);
-    this.u.uEarth.value.set(c, 0, s, 0, 1, 0, -s, 0, c).multiply(M);
+    this.u.uEarth.value.set(c, 0, s, 0, 1, 0, -s, 0, c).multiply(M); this.u.uMag.value.set(.9816, -.1908, 0, .1908, .9816, 0, 0, 0, 1).multiply(this.u.uEarth.value);   // the magnetic pole is 11° from the pole of rotation
     const el = Math.asin(this.sun.y), dip = -Math.acos(1 / (1 + this.alt)), x = el - dip; this.u.uAlt.value = this.alt;
     this.vis = THREE.MathUtils.smoothstep(x, -.004, .05); this.warm = 1 - THREE.MathUtils.smoothstep(x, .0, .13);
     this.earthLit = THREE.MathUtils.smoothstep(this.sun.y, -.3, .75);
