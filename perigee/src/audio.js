@@ -29,7 +29,12 @@ export class Sound {
       case 'zap': for (let i = 0; i < 4; i++) { const at = i * .06 + Math.random() * .05; X(.03, { f: 3600 + Math.random() * 2600, g: .3, at }); T(100, .05, { g: .14, at, type: 'sawtooth' }); } break;
       case 'spray': X(.55, { f: 3400, to: 2600, q: .5, g: .3, a: .04 }); X(.55, { f: 700, to: 500, q: .7, g: .16, a: .04 }); break;
       case 'flood': T(86, .3, { to: 44, g: .6, rev: .6 }); X(2.8, { f: 5200, to: 900, g: .5, type: 'lowpass', a: .05, rev: .5 }); break;
-      case 'geiger': T(2300, .012, { g: .055 * k, ui: true, type: 'square' }); X(.012, { f: 3000, g: .16 * k, ui: true }); break; } }
+      case 'geiger': T(2300, .012, { g: .055 * k, ui: true, type: 'square' }); X(.012, { f: 3000, g: .16 * k, ui: true }); break;
+      case 'duct': X(.34, { f: 420, to: 1500, q: 1.4, g: .055, a: .12, rev: .4 }); T(170, .07, { to: 90, g: .05, at: .3 }); break;
+      case 'servo': T(210, .5, { to: 320, g: .022, type: 'sawtooth', a: .12 }); T(420, .5, { to: 640, g: .010, type: 'triangle', a: .12 }); break;
+      case 'snip': X(.05, { f: 3600, g: .12 }); T(640, .05, { to: 380, g: .05, type: 'triangle' }); break;
+      case 'trim': X(2.6, { f: 160, to: 70, g: .22, type: 'lowpass', ui: true, a: .7 }); break;
+    } }
   // Slow generative chords
   pad() { const C = this.ctx, ch = [[55, 82.4, 110, 164.8, 246.9], [49, 73.4, 123.5, 146.8, 220], [43.7, 87.3, 130.8, 164.8, 196], [36.7, 73.4, 110, 138.6, 220]]; let i = 0; const go = () => { if (!this.ctx) return; if (this.music !== 0 && C.state === 'running') { const t = C.currentTime + .1, c = ch[i++ % 4], D = 19; c.forEach((f, j) => { for (const s of [-1, 1]) { const o = C.createOscillator(), g = C.createGain(), b = C.createBiquadFilter(), pn = C.createStereoPanner(); o.type = j < 2 ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.detune.value = s * (5 + j * 1.5); b.type = 'lowpass'; b.frequency.setValueAtTime(180, t); b.frequency.linearRampToValueAtTime(520 + j * 60, t + D * .5); b.frequency.linearRampToValueAtTime(160, t + D); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(j < 2 ? .035 : .010, t + D * .45); g.gain.linearRampToValueAtTime(0, t + D); pn.pan.value = s * .5; o.connect(b).connect(g).connect(pn).connect(this.ui); o.start(t); o.stop(t + D + .1); } }); } setTimeout(go, 13500); }; go(); }
   // Music for the ending: 54 seconds in D major. It starts open, moves through the subdominant, and comes to rest.
