@@ -15,7 +15,7 @@ export const LEVELS: LevelDef[] = [
   {
     name: 'First light',
     hint: 'Drag to turn the view. Roll the marble with W A S D.',
-    help: 'Turn the view until the other terrace lies right behind the edge of yours, at any angle. Then take a run at the kerb.',
+    help: 'Turn the view until the other terrace lies right behind the edge of yours, at any angle. Then roll over the edge.',
     view: { yaw: -5, pitch: 31 }, crossings: 1,
     start: { body: 'a', at: [-7, 2, 3] }, goal: { body: 'b', at: [7, -1, 0], face: 'x-' },
     bodies: [
@@ -26,7 +26,7 @@ export const LEVELS: LevelDef[] = [
   {
     name: 'A lamp far off',
     hint: 'A gate opens only when every light is found. Roll through the light.',
-    help: 'Turn the view until the edge of your terrace lies over another floor, at any angle. Then take a run at the kerb. Fetch the light first.',
+    help: 'Turn the view until the edge of your terrace lies over another floor, at any angle. Then roll over the edge. Fetch the light first.',
     view: { yaw: 30, pitch: 30 }, crossings: 4,
     start: { body: 'a', at: [8.5, 5, -5] }, goal: { body: 'd', at: [-2, 4, 0], face: 'x+' },
     lights: [{ body: 'b', at: [7.75, 3, 8] }],

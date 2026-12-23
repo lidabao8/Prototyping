@@ -5,7 +5,7 @@ import { BELT, clamp, World, type Port, type Surface } from '../src/logic/world'
 import type { Move } from './solver';
 
 export interface Result { ok: boolean; why: string; seconds: number; worst: number; falls: number }
-type Run = { to: Surface; p: Port; f: Surface; on: Surface; body: Surface['body']; at: Vector3; dir: Vector3; back: number; go: boolean; left: number; stuck: number };
+type Run = { to: Surface; p: Port; f: Surface; on: Surface; body: Surface['body']; at: Vector3; dir: Vector3; back: number; go: boolean; left: number; stuck: number; long: number };
 
 export function play(def: LevelDef, plan: Move[], trace = false): Result {
   const w = new World(def), push = new Vector3(), dt = 1 / 60;
@@ -26,7 +26,7 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
   const flat = (v: Vector3) => v.setY(0);
   let aim: Vector3 | null = null;
   /** Places on the floor that are not to be touched by chance. */
-  const traps = [...w.springs.map(s => ({ ...s, r: 1 })), ...w.switches.map(s => ({ ...s, r: 1.15 })), ...w.tunnels.flatMap(t => t.ends.map(e => ({ body: e.body, p: e.p, r: 1 }))), ...w.bumpers.map(s => ({ body: s.body, p: s.p, r: s.r + 0.44 }))];
+  const traps = [...w.springs.map(s => ({ ...s, r: 1 })), ...w.switches.map(s => ({ body: s.body, p: s.p, r: 0.85, idle: () => !s.armed as boolean })), ...w.tunnels.flatMap(t => t.ends.map(e => ({ body: e.body, p: e.p, r: 1 }))), ...w.bumpers.map(s => ({ body: s.body, p: s.p, r: s.r + 0.44 }))];
   /** Is there floor of the same building under this world point, away from the edge? */
   const firm = (q: Vector3) => { const l = w.ball.on.body.toLocal(q, new Vector3()); return w.surfaces.some(f => f.body === w.ball.on.body && Math.abs(f.y0 - w.ball.on.y0) < 1.2 && l.x > f.x0 + 0.3 && l.x < f.x1 - 0.3 && l.z > f.z0 + 0.3 && l.z < f.z1 - 0.3); };
   /** Push toward a world point, slowing down in time. */
@@ -34,7 +34,7 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
     const d = flat(at.clone().sub(w.ball.p)), l = d.length();
     push.copy(d).multiplyScalar(1 / Math.max(l, 1e-6)).multiplyScalar(stop ? Math.min(1, l * 1.1) : 1);
     // Go round a spring that is not the target.
-    for (const s of traps) if (s.body === w.ball.on.body && s.p !== aim) {
+    for (const s of traps) if (s.body === w.ball.on.body && s.p !== aim && !(s as { idle?: () => boolean }).idle?.()) { // A switch that was just used does nothing until the marble has left it.
       const o = flat(w.ball.p.clone().sub(s.body.toWorld(s.p, new Vector3()))), n = o.length();
       if (n < s.r) {
         // The shorter way round, but never the way that leads over the edge.
@@ -43,6 +43,7 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
         push.addScaledVector(o, (s.r - n) * 2.4 / Math.max(n, 1e-3)).addScaledVector(side, (s.r - n) * 1.2);
       }
       if (push.length() > 1) push.normalize();
+      if (n < s.r) push.multiplyScalar(0.45);
     }
     if (w.ball.on.slick) { // On ice, steer against the slide.
       push.multiplyScalar(0.7).addScaledVector(w.ball.v, -0.35).setY(0); if (push.length() > 1) push.normalize();
@@ -53,7 +54,7 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
   };
   const world = (s: Surface, p: Vector3) => s.body.toWorld(p, new Vector3()).add(w.stray(s, new Vector3()));
   /** Stop, and stay. */
-  const brake = () => { push.copy(w.ball.v).setY(0).multiplyScalar(-0.6); if (push.length() > 1) push.normalize(); if (w.ball.flying) push.set(0, 0, 0); return false; };
+  const brake = () => { if (!w.ball.on.slick) { push.set(0, 0, 0); return false; } push.copy(w.ball.v).setY(0).multiplyScalar(-0.6); if (push.length() > 1) push.normalize(); if (w.ball.flying) push.set(0, 0, 0); return false; };
   /** The place to go to while the view is turned away, because the edge came to lie behind the marble. */
   let retreat: Vector3 | null = null;
   /** A run at an edge: back off, then roll straight at it. */
@@ -66,7 +67,7 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
       toward(edge.addScaledVector(out, -run.back));
       if (w.ball.v.length() < 0.05) run.stuck++;
       if (run.stuck > 60 && back < 0.2 && !run.on.by) { retreat = run.at.clone().addScaledVector(run.dir, -run.back); run = null; return true; }
-      if ((pull.length() < 0.1 && back > run.back - 0.2 && back < run.back + 0.4) || (run.stuck > 60 && pull.length() < 0.4)) {
+      if ((pull.length() < 0.1 && back > run.back - 0.2 && back < run.back + 0.4) || ((run.stuck > 60 || ++run.long > 240) && pull.length() < 0.5 && back < run.back + 0.4)) {
         // Moving parts: go only while the way is open, and will still be open on arrival.
         const busy = (b: Surface['body']) => b.def.drift || b.def.rotor?.auto || b.def.blink;
         if (w.bodies.some(busy)) { // One that passes in front closes the way too.
@@ -86,7 +87,7 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
       }
       return true;
     }
-    push.copy(out).addScaledVector(pull, 2).normalize();
+    push.copy(out).addScaledVector(pull, 2).normalize(); if (run.to.slick) push.multiplyScalar(0.6); // Not too fast on to ice.
     return true;
   };
   /** One tick of travel to a place. Returns true on arrival. */
@@ -94,7 +95,7 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
     push.set(0, 0, 0);
     if (w.ball.lost || w.ball.flying || w.ball.tube) return false;
     if (attack()) return false;
-    // At rest on top of a kerb: first roll back on to the floor.
+    // At rest on an edge: first roll back on to the floor.
     if (w.ball.air > 0.3) { if (w.ball.v.length() < 0.4) { const s = w.ball.on; toward(world(s, new Vector3((s.x0 + s.x1) / 2, s.y0, (s.z0 + s.z1) / 2)), false); } return false; }
     const route = w.route(to, at);
     if (!route) return w.ball.on.crumble === undefined ? (brake(), false) : false;
@@ -103,18 +104,20 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
     if (k < 0) return toward(world(route.at(-1)!.surface, route.at(-1)!.p)) < 0.15 && w.ball.v.length() < 0.3;
     if (!next.through) { toward(world(next.surface, next.p), false); push.multiplyScalar(0.7); return false; }
     const s = w.ball.on, { at: e, dir } = next.through;
-    // Between two stones of one bridge there is no kerb.
+    // Between two stones of one bridge nothing is in the way.
     if (next.through.flat) { toward(e.clone().addScaledVector(dir, 0.6), false); push.multiplyScalar(0.6); return false; }
     // Otherwise take a run-up, as long as the floor allows.
     const inside = (d: number) => { const l = s.body.toLocal(e.clone().addScaledVector(dir, -d), new Vector3()); return w.surfaces.some(f => f.body === s.body && l.x > f.x0 + 0.3 && l.x < f.x1 - 0.3 && l.z > f.z0 + 0.3 && l.z < f.z1 - 0.3); };
-    let back = 0.6;
-    if (s.by) back = 1.3; else for (let d = 0.5; d <= (s.slick ? 3 : 1.6); d += 0.1) { if (w.switches.some(x => x.body === s.body && flat(e.clone().addScaledVector(dir, -d).sub(x.body.toWorld(x.p, new Vector3()))).length() < 0.8)) break; if (inside(d)) back = d; }
-    run = { to, p: next.through.p, f: next.through.f, on: s, body: s.body, at: s.body.toLocal(e.clone().sub(w.stray(s, new Vector3())), new Vector3()), dir: s.body.dirToLocal(dir, new Vector3()), back, go: false, stuck: 0, left: [s, to].some(x => x.body.def.drift || x.body.def.blink || x.body.def.rotor?.auto) ? ([s, to].some(x => x.body.def.rotor?.auto) ? 420 : 1900) : 360 };
+    let back = w.switches.some(x => !x.armed && x.body === s.body) ? 0.3 : 0.5;
+    if (s.by) back = 0.45; else for (let d = 0.5; d <= 0.95; d += 0.1) { if (w.switches.some(x => { if (x.body !== s.body) return false; const l = flat(e.clone().addScaledVector(dir, -d).sub(x.body.toWorld(x.p, new Vector3()))).length(); return x.armed ? l < 0.8 : l > 0.65; })) break; if (inside(d)) back = d; }
+    run = { to, p: next.through.p, f: next.through.f, on: s, body: s.body, at: s.body.toLocal(e.clone().sub(w.stray(s, new Vector3())), new Vector3()), dir: s.body.dirToLocal(dir, new Vector3()), back, go: false, stuck: 0, long: 0, left: [s, to].some(x => x.body.def.drift || x.body.def.blink || x.body.def.rotor?.auto) ? ([s, to].some(x => x.body.def.rotor?.auto) ? 420 : 1900) : 360 };
     return false;
   };
   const until = (n: number, f: () => boolean) => { for (let i = 0; i < n; i++) { if (f()) return true; tick(); } return false; };
   /** From some sides another building seems to stand in the way. Then look from elsewhere. */
   const look = () => { let n = 0; return () => { if (run?.go) return; if (++n % 420 === 0) { yaw += 1.3; pitch = 0.75; } }; };
+  /** An edge that seems to lie on this floor would lift the marble on its way. Then first look from elsewhere. */
+  const clear = () => { for (let k = 0; k < 8 && w.ball.on.crumble === undefined && w.links.some(l => l.far && !l.real); k++) { yaw += 0.7; pitch = 0.75; until(70, brake); } };
   const rest = (n: number) => { push.set(0, 0, 0); for (let i = 0; i < n; i++) tick(); };
   const done = (why: string): Result => ({ ok: !why, why, seconds: ticks / 60, worst, falls: w.falls });
   rest(60);
@@ -123,6 +126,7 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
     const label = `move ${n + 1}`;
     if (w.falls) return done(`${label}: fell off`);
     run = null;
+    if (!('to' in m) || m.tunnel !== undefined || m.spring !== undefined) clear();
     if ('flip' in m) {
       const s = w.switches[m.flip!], turn = look(); aim = s.p; tone = tone ? 0 : 1;
       if (!until(2600, () => {
@@ -163,16 +167,15 @@ export function play(def: LevelDef, plan: Move[], trace = false): Result {
     spin = m.turn; yaw = m.yaw; pitch = m.pitch;
     // Wait on solid ground for the view and the bridges to turn. A cracked tile gives no time for that.
     until(300, () => { brake(); return ticks > 0 && Math.abs(Math.atan2(Math.sin(w.view.yaw - yaw), Math.cos(w.view.yaw - yaw))) + Math.abs(w.view.pitch - pitch) < 1e-3 && (!w.ball.on.body.def.blink || w.pulse(w.ball.on.body) > 0) && spin.every(([i, a]) => !!w.bodies[i].def.rotor!.auto || Math.abs(Math.sin((w.bodies[i].angle - a) / 2)) < 0.004); });
+    let held = 0;
     if (!until(5400, () => {
       if (retreat) { yaw = m.yaw + 2.2; if (toward(here.body.toWorld(retreat, new Vector3())) < 0.2) { retreat = null; yaw = m.yaw; push.set(0, 0, 0); } }
       else if (Math.abs(Math.sin((w.view.yaw - yaw) / 2)) > 1e-3) brake();
-      else travel(to, at); return w.falls > 0 || (w.ball.on.body === to.body && (to.body !== here.body || w.ball.on === to) && w.ball.air < 0.05); }) || w.falls) return done(`${label}: no crossing to ${to.body.def.id}, on ${w.ball.on.body.def.id}, ${w.falls} falls`);
+      else travel(to, at); held = w.ball.on.body === to.body && (to.body !== here.body || w.ball.on === to) && w.ball.air < 0.05 ? held + 1 : 0; return w.falls > 0 || held > 5; /* Not only a corner on the way. */ }) || w.falls) return done(`${label}: no crossing to ${to.body.def.id}, on ${w.ball.on.body.def.id}, ${w.falls} falls`);
     run = null; retreat = null;
-    // Do not stay on the kerb: the marble would roll off as soon as the view turns.
-    const s = w.ball.on, mid = new Vector3((s.x0 + s.x1) / 2, s.y0, (s.z0 + s.z1) / 2);
-    if (to.crumble === undefined) { until(50, () => { if (firm(w.ball.p) || s.by) return brake(); toward(world(s, mid)); return false; }); if (!s.by) until(40, () => firm(w.ball.p) || (toward(world(s, mid)), false)); }
+    if (to.crumble === undefined) until(50, brake);
   }
-  run = null;
+  run = null; clear();
   const turn = look();
   if (!until(2600, () => { turn(); travel(w.surfaceAt(w.goal.body, w.goal.p)!, w.goal.p); return w.atGoal(); })) return done('goal not reached');
   return done('');

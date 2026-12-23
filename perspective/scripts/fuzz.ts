@@ -1,4 +1,4 @@
-/** Tests of the marble: the kerb, the fall, the step, and then random rolling under random views. */
+/** Tests of the marble: the start, the stop, the edge, the fall, and then random rolling under random views. */
 import { Vector3 } from 'three';
 import { LEVELS } from '../src/levels/index';
 import type { LevelDef } from '../src/logic/types';
@@ -16,10 +16,11 @@ const X = new Vector3(1, 0, 0), dt = 1 / 60;
 const from = (x: number, z: number) => { const w = new World(EDGE); w.view.set(100 * DEG, 40 * DEG); w.ball.p.set(x, 2 + RADIUS, z); w.ball.v.set(0, 0, 0); return w; };
 const push = (w: World, d: Vector3, s: number) => { for (let i = 0; i < s * 60; i++) w.advance(dt, d); return w; };
 
-{ const w = push(from(-2.45, 3), X, 4); check('a marble at rest by the kerb stays, even when pushed', !w.falls && w.ball.p.y > 2, `x ${w.ball.p.x.toFixed(2)}`); }
-{ const w = push(from(-3.2, 3), new Vector3(0.45, 0, 0), 4); check('a slow marble stays', !w.falls && w.ball.p.y > 2, `x ${w.ball.p.x.toFixed(2)}`); }
-{ const w = push(from(-4, 2.6), new Vector3(0.94, 0, -0.34), 1.0); check('a glancing touch of the long side stays', w.ball.p.z > 2 && !w.falls, `z ${w.ball.p.z.toFixed(2)}`); }
-{ const w = push(from(-5, 3), X, 1.8); const over = w.ball.p.y < 1; push(w, new Vector3(), 2.6); check('a run-up goes over the edge, and the marble returns to the start', over && w.falls === 1 && w.ball.p.distanceTo(new Vector3(-7, 2 + RADIUS, 3)) < 0.1, `over ${over}, falls ${w.falls}, x ${w.ball.p.x.toFixed(2)} y ${w.ball.p.y.toFixed(2)}`); }
+{ const w = push(from(-2.15, 3), new Vector3(), 4); check('a marble at rest close to the edge stays', !w.falls && w.ball.p.y > 2 && Math.abs(w.ball.p.x + 2.15) < 0.01, `x ${w.ball.p.x.toFixed(2)}`); }
+{ const w = push(from(-7, 3), X, 1), x = w.ball.p.x; push(w, new Vector3(), 1); check('the marble stops soon after the key is up', w.ball.p.x - x < 0.6 && w.ball.v.length() < 0.02, `after ${(w.ball.p.x - x).toFixed(2)}`); }
+{ const w = push(from(-7, 3), X, 0.3); check('the marble is fast soon after the key is down', w.ball.v.x > 3.3, `speed ${w.ball.v.x.toFixed(2)}`); }
+{ const w = push(from(-2.6, 3), new Vector3(0.3, 0, 0), 1.6); check('nothing holds the marble at the edge', w.ball.p.y < 1.5, `y ${w.ball.p.y.toFixed(2)}`); }
+{ const w = push(from(-5, 3), X, 1.6); const over = w.ball.p.y < 1; push(w, new Vector3(), 2.8); check('after a fall the marble returns to the start', over && w.falls === 1 && w.ball.p.distanceTo(new Vector3(-7, 2 + RADIUS, 3)) < 0.1, `over ${over}, falls ${w.falls}`); }
 let seed = 11; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 // Any angle: wherever the eye sees a floor beyond an edge, the marble rolls on to it, and back again.
 {

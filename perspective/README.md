@@ -17,7 +17,7 @@ Three.js, TypeScript and Vite. All models, textures and sounds are made by the c
 ## What is in the game
 
 - 45 levels in three chapters: the day, the night, the dream.
-- 57 extra puzzles: one for each day, or any. Addresses: `#level-12`, `#daily`, `#puzzle-7`.
+- 54 extra puzzles: one for each day, or any. Addresses: `#level-12`, `#daily`, `#puzzle-7`.
 - Three stars for each level: finish, no falls, within the time. The stars unlock ten marbles. There are also twelve awards.
 - "Show me" in the hint turns the view (and the bridges) to the next step of the shortest way.
 - A pale marble repeats your best run. The picture mode saves a PNG file.
@@ -37,7 +37,7 @@ The camera is orthographic. A point that moves along the line of sight stays at 
 
 `World.roll` moves a sphere among solid boxes, 240 times a second: weight, push, speed limit, bounce, edges.
 
-- A kerb (`LIP`, 0.1 high) runs along every open edge. A marble at rest or a slow one stays on. With a run-up it goes over, at a connection and anywhere else.
+- Edges are open: nothing holds the marble. It reaches full speed in about 0.2 s (`PUSH`) and stops in about 0.3 s (`COAST`). Ice keeps its low grip.
 - After a drop of more than `DROP` the marble is lost, and the level starts again: lights, discs, color and paper go back. If the lights stayed, a fall would be a shortcut. The setting "Keep lights after a fall" (`World.gentle`) turns this off.
 - An edge can move under the marble (ferry, mill). `World.fore` keeps how far the marble was in front of it, so a crossing cannot be missed between two steps.
 - Each stone of a broken bridge is a separate solid at its own depth. When the view is within `SHARD_CONE` while the marble is on a stone, all of them draw together and hold until it leaves.
@@ -85,7 +85,7 @@ All of them are plain data in `src/logic/types.ts`.
 - `scripts/solver.ts`: finds the shortest way. It looks from every side (steps of 5 by 4 degrees), with every angle of the bridges (steps of 15 degrees) and at many moments of the moving parts.
 - `scripts/solve.ts`: fails if a level cannot be finished, if a way is shorter than intended, or if a level can also be finished without one of its parts. `--fine` repeats this with smaller steps.
 - `scripts/play.ts`, `scripts/bot.ts`: finishes every level with the real physics, through the same push that the keys give.
-- `scripts/fuzz.ts`: tests of the kerb and the fall, crossings at random angles in both directions, then random rolling. Fails if the marble jumps on the screen.
+- `scripts/fuzz.ts`: tests of the start, the stop, the edge and the fall, crossings at random angles in both directions, then random rolling. Fails if the marble jumps on the screen.
 - `scripts/design.ts`: the search that found the layouts. It moves the parts of a level about until every part is needed.
 - `scripts/guide.ts`, `scripts/extra.ts`, `scripts/cues.ts`: write the steps for "Show me", the time for the third star, and the extra puzzles from `scripts/pool.json`.
 

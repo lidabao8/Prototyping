@@ -8,9 +8,7 @@ export const EPS = 0.5;
 const FACING = -0.95;
 /** The marble. */
 export const RADIUS = 0.3;
-const GRAVITY = 13, TOP_SPEED = 3.7, CLIMB_SPEED = 2.7, PUSH = 7, COAST = 2.2, BOUNCE = 0.3;
-/** A kerb along every open edge. The marble needs a run-up to get over it. */
-export const LIP = { w: 0.12, h: 0.1 };
+const GRAVITY = 13, TOP_SPEED = 3.7, CLIMB_SPEED = 2.7, PUSH = 18, COAST = 13, BOUNCE = 0.3;
 /** A longer drop than this loses the marble. */
 const DROP = 1.2;
 /** Two edges must share at least this width, as seen, for the marble to fit through. */
@@ -125,7 +123,6 @@ export interface Way { p: Port; f: Surface; e: Vector3; margin: number }
 interface Solid { body: Body; surface: Surface | null; c: Vector3; axes: [Vector3, Vector3, Vector3]; half: [number, number, number]; walk: boolean; door?: Door }
 /** A solid, moved along the line of sight to where it seems to be. */
 interface Near { solid: Solid; shift: Vector3; /** Counts only where the eye can see it. */ seen?: boolean }
-export interface Lip { surface: Surface; x0: number; x1: number; z0: number; z1: number; y: number }
 interface Box { body: Body; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 
 /** The marble. `p` is its centre, at its true place in the world. `on` is the stone that it rests on or last touched. */
@@ -141,7 +138,6 @@ export class World {
   readonly ports: Port[] = [];
   readonly boxes: Box[] = [];
   readonly solids: Solid[] = [];
-  readonly lips: Lip[] = [];
   readonly pads: PadState[];
   readonly lights: { body: Body; p: Vector3; got: boolean }[];
   readonly springs: { body: Body; p: Vector3; to: Vector3; rise: number; kick: number }[];
@@ -251,7 +247,7 @@ export class World {
       axes: [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)], half: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2],
     });
   }
-  /** A slope is a tilted slab with a kerb on each side. */
+  /** A slope is a tilted slab. */
   private addRamp(body: Body, surface: Surface, x: number, z: number, dx: number, dz: number, len: number, y0: number, y1: number, hw: number) {
     const long = Math.hypot(len, y1 - y0), co = len / long, si = (y1 - y0) / long;
     const along = new Vector3(dx * co, si, dz * co), up = new Vector3(-dx * si, co, -dz * si), across = new Vector3().crossVectors(along, up);
@@ -261,7 +257,6 @@ export class World {
       c: mid.clone().addScaledVector(across, side).addScaledVector(up, (top + bottom) / 2),
     });
     put(0, hw * 2, -0.4, 0, true);
-    for (const e of [-1, 1]) put(e * (hw - LIP.w / 2), LIP.w, -0.2, LIP.h, false);
   }
   /** Loose stones: each one is a platform of its own, one unit square, at its own depth. */
   private addStones(body: Body) {
@@ -276,30 +271,20 @@ export class World {
       s.id = this.surfaces.length; this.surfaces.push(s);
       this.addBox(body, s, s.x0, s.x1, s.y0 - STONE, s.y0, s.z0, s.z1);
     }
-    const inside = (x: number, z: number) => blocks.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
     for (const s of list) for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, hx = (s.x1 - s.x0) / 2, hz = (s.z1 - s.z0) / 2;
       this.addPort(s, ox, oz, new Vector3(mx + ox * hx, s.y0, mz + oz * hz), ox ? hz : hx);
-      // Only the outline of the whole bridge has a kerb.
-      if (!inside(mx + ox, mz + oz)) this.addLip(s, ox, oz, ox ? (ox > 0 ? s.x1 : s.x0) : oz > 0 ? s.z1 : s.z0, ox ? s.z0 : s.x0, ox ? s.z1 : s.x1, s.y0);
     }
   }
   private addPort(s: Surface, ox: number, oz: number, mid: Vector3, hw: number) {
     this.ports.push({ id: this.ports.length, body: s.body, surface: s, out: new Vector3(ox, 0, oz), hw, mid, worldMid: new Vector3(), worldOut: new Vector3() });
-  }
-  private addLip(surface: Surface, ox: number, oz: number, at: number, a: number, b: number, y: number) {
-    // Lips on crossing sides differ by a hair in height, so that no two faces share a plane.
-    const inner = at - (ox + oz) * LIP.w, lo = Math.min(at, inner), hi = Math.max(at, inner), top = y + LIP.h - (oz ? 0.002 : 0);
-    const l: Lip = ox ? { surface, x0: lo, x1: hi, z0: a, z1: b, y: top } : { surface, x0: a, x1: b, z0: lo, z1: hi, y: top };
-    this.lips.push(l);
-    this.addBox(surface.body, surface, l.x0, l.x1, y - 0.1, top, l.z0, l.z1, false);
   }
 
   /** Finds the parts of each side of a platform that have neither more stone nor a wall beside them. */
   private addEdges(s: Surface) {
     const sides: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const [ox, oz] of sides) {
-      // The sides of a stair have a kerb. Its ends are open.
+      // The marble can fall off the sides of a stair, but only its ends connect.
       if ((s.sx && oz) || (s.sz && ox)) continue;
       const at = ox ? (ox > 0 ? s.x1 : s.x0) : oz > 0 ? s.z1 : s.z0;
       let free: [number, number][] = [ox ? [s.z0, s.z1] : [s.x0, s.x1]];
@@ -317,7 +302,6 @@ export class World {
       }
       for (const d of s.body.def.deco ?? []) if (d.y > y + 0.2) cut({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, z0: d.z - d.w / 2, z1: d.z + d.w / 2 });
       for (const [a, b] of free) {
-        if (b - a > 0.05 && s.crumble === undefined) this.addLip(s, ox, oz, at, a, b, y);
         if (b - a > MIN_SHARED) this.addPort(s, ox, oz, ox ? new Vector3(at, y, (a + b) / 2) : new Vector3((a + b) / 2, y, at), (b - a) / 2);
       }
     }
@@ -334,7 +318,7 @@ export class World {
     return best;
   }
 
-  /** The marble rests on this body, on the floor or on a kerb. */
+  /** The marble rests on this body, on its floor or on an edge. */
   carries(b: Body): boolean { return this.ball.on.body === b && !this.ball.lost && !this.ball.flying && this.ball.loose < 0.4; }
   /** Where a loose stone stands now, away from its place in the whole bridge. */
   stray(s: Surface, out: Vector3): Vector3 {
@@ -613,7 +597,7 @@ export class World {
       const want = dir.multiplyScalar(TOP_SPEED).sub(tmp6.copy(b.v).addScaledVector(slope, -b.v.dot(slope)));
       if (down && b.on.belt) want.add(b.on.body.dirToWorld(tmp6.set(b.on.belt[0], 0, b.on.belt[1]), tmp7).multiplyScalar(BELT));
       if (!down) want.y = 0;
-      const most = (pushing ? (down ? PUSH : PUSH * 0.3) : down ? COAST : 0) * (b.on.slick && down ? 0.3 : 1) * (b.flying ? 0 : 1) * dt, l = want.length();
+      const most = (b.on.slick && down ? (pushing ? 3.2 : 1) : pushing ? (down ? PUSH : 2.1) : down ? COAST : 0) * (b.flying ? 0 : 1) * dt, l = want.length();
       if (l > 1e-9) b.v.addScaledVector(want, Math.min(1, most / l));
       // On a slope the push also carries the weight of the marble.
       if (down && climb > 0.05) b.v.addScaledVector(tmp6.set(0, 1, 0).addScaledVector(slope, -slope.y), GRAVITY * dt * Math.min(1, push.length()));
@@ -621,7 +605,7 @@ export class World {
     this.before.copy(b.p);
     b.p.addScaledVector(b.v, dt);
     b.air += dt; b.loose += dt;
-    const start = this.start.copy(b.p), most0 = 0.006 + b.v.length() * dt;
+    const start = this.start.copy(b.p), most0 = 0.004 + b.v.length() * dt * 0.75;
     for (let i = 0; i < 6; i++) {
       let hit: Near | null = null, most = 1e-6;
       for (const n of near) { const d = this.press(n, tmp6); if (d > most) { most = d; hit = n; tmp7.copy(tmp6); } }
@@ -637,7 +621,7 @@ export class World {
           b.high = b.p.y - RADIUS; b.loose = 0;
           if (hit.shift === ZERO && hit.solid.surface) b.on = hit.solid.surface;
         }
-        // Only a flat face gives grip. An edge does not, so a kerb or a step takes speed to climb.
+        // Only a flat face gives grip. An edge does not, so a step takes speed to climb.
         const face = hit.solid.body.dirToWorld(hit.solid.axes[1], tmp5);
         if (face.dot(tmp7) > 0.995) { b.air = 0; up.copy(tmp7); }
       }
@@ -791,7 +775,7 @@ export class World {
     if (ball.air < 0.1) for (const s of this.springs) if (s.body === ball.on.body && s.p.distanceTo(this.local()) < 0.45) this.launch(s);
     if (ball.air < 0.1) {
       const l = this.local(), at = (m: { body: Body; p: Vector3 }) => m.body === ball.on.body ? m.p.distanceTo(l) : 9;
-      for (const s of this.switches) { const d = at(s); if (d > 1) s.armed = true; else if (d < 0.6 && s.armed) { s.armed = false; this.tone = this.tone ? 0 : 1; } }
+      for (const s of this.switches) { const d = at(s); if (d > 1.2) s.armed = true; else if (d < 0.6 && s.armed) { s.armed = false; this.tone = this.tone ? 0 : 1; } }
       for (const t of this.tunnels) {
         const d = t.ends.map(at);
         if (Math.min(...d) > 0.85) t.armed = true;
@@ -853,7 +837,7 @@ export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a
 /** Height of a door. */
 export const DOOR = 1.1;
 /** Speed of a running floor, and of the marble when a post has thrown it back. */
-export const BELT = 1.9;
+export const BELT = 1.3;
 const BUMP = 3.4;
 /** Seconds for a balance to move. */
 const PAN = { wait: 0.8, move: 3.2 };

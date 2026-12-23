@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Block, Deco, Stair } from '../logic/types';
-import { dirOf, LIP, STONE, type Body, type Surface, type World } from '../logic/world';
+import { dirOf, STONE, type Body, type Surface, type World } from '../logic/world';
 import { beam, cloud, crystal, glass, paper, type Kit } from './materials';
 
 type Slot = keyof Kit;
@@ -101,19 +101,18 @@ function block(p: Pile, b: Block, sharp = false, beside: Plan[] = []) {
 }
 
 function ramp(p: Pile, s: Stair, beside: Plan[]) {
-  const [dx, dz] = dirOf[s.dir], w = s.w ?? 2, rise = s.y1 - s.y0;
+  const [dx, dz] = dirOf[s.dir], w = s.w ?? 2;
   const base = Math.min(s.y0, s.y1) - 0.5;
   const put = (slot: Slot, along: number, len: number, across: number, wide: number, y0: number, y1: number) => {
     const cx = s.x + dx * (along + len / 2) + dz * across, cz = s.z + dz * (along + len / 2) + dx * across;
     p.add(slot, new BoxGeometry(dx ? len : wide, y1 - y0, dz ? len : wide), cx, (y0 + y1) / 2, cz);
   };
-  // One smooth slope, with a kerb on each side.
+  // One smooth slope.
   const slope = (across: number, wide: number, up: number) => {
     const g = new Shape(); g.moveTo(0, base); g.lineTo(s.len, base); g.lineTo(s.len, s.y1 + up); g.lineTo(0, s.y0 + up); g.closePath();
     p.add('stone', new ExtrudeGeometry(g, { depth: wide, bevelEnabled: false }).translate(0, 0, across - wide / 2), s.x, 0, s.z, Math.atan2(-dz, dx));
   };
-  slope(0, w - LIP.w * 2, 0);
-  for (const e of [-1, 1]) slope(e * (w / 2 - LIP.w / 2), LIP.w, LIP.h / Math.cos(Math.atan2(rise, s.len)));
+  slope(0, w, 0);
   put('stone', 0.12, s.len - 0.24, 0, w - 0.4, base - 30, base);
   const shaft = { x0: dx ? Math.min(s.x, s.x + dx * s.len) + 0.12 : s.x - w / 2 + 0.2, x1: dx ? Math.max(s.x, s.x + dx * s.len) - 0.12 : s.x + w / 2 - 0.2, z0: dz ? Math.min(s.z, s.z + dz * s.len) + 0.12 : s.z - w / 2 + 0.2, z1: dz ? Math.max(s.z, s.z + dz * s.len) - 0.12 : s.z + w / 2 - 0.2 };
   openings(p, shaft, base + 0.4, base - 13, beside);
@@ -179,7 +178,6 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
     for (const f of w.surfaces) if (f.body === body) {
       const p = new Pile();
       block(p, { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, y: f.y0, style: 'slab' }, true);
-      for (const l of w.lips) if (l.surface === f) p.box('stone', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
       const m = p.build(kit);
       shards.push({ mesh: m, by: f.by });
       group.add(m);
@@ -192,11 +190,9 @@ export function buildBody(w: World, body: Body, kit: Kit): BodyView {
       const t = new Pile();
       t.box('clay', f.x0 + 0.015, f.x1 - 0.015, f.y0 - 0.2, f.y0, f.z0 + 0.015, f.z1 - 0.015);
       t.box('clay', f.x0 + 0.12, f.x1 - 0.12, f.y0 - 0.34, f.y0 - 0.2, f.z0 + 0.12, f.z1 - 0.12);
-      for (const l of w.lips) if (l.surface === f) t.box('clay', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
       const mesh = t.build(kit); tiles.push({ mesh, surface: f, sink: 0 }); group.add(mesh);
     }
     for (const b of d.blocks ?? []) if (!b.crumble) block(g, b, false, plans);
-    for (const l of w.lips) if (l.surface.body === body && l.surface.crumble === undefined) g.box('stone', l.x0, l.x1, l.y - LIP.h - 0.05, l.y, l.z0, l.z1);
     for (const s of d.stairs ?? []) ramp(p, s, plans);
     for (const t of d.deco ?? []) deco(p, t, plans);
     for (const k of d.blocks ?? []) if (k.belt) {
