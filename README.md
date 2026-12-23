@@ -37,6 +37,8 @@ Then open `http://localhost:8000`.
 
 The title screen always uses the maximum graphics quality. Settings and flight use your own choice. Add `?plain` to the address to turn this off.
 
+Full energy is 300. A normal cell gives 30 and every fifth cell gives 75. The cells are 720 m apart (more in the later sectors).
+
 ### Contracts, rivals, daily run and replay
 
 - **Contracts:** six types of job pay credits. Credits buy upgrades (tank, RCS, engine, hull, collector) and paint. The rules are in `src/jobs.js`.

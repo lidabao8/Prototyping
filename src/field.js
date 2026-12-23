@@ -170,7 +170,7 @@ export class Field {
 
   reset(d0, diff, seed, calm) {
     fixed = calm ? { ...realSector(d0), t: 0.4 } : null; this.T = 0; this.old = { rocks: [], cells: [] }; this.frozen = false; this.log = []; this.slab = seed; this.rand = rng(seed); this.ph = this.rand() * 6.28; this.d0 = d0; this.diff = diff; this.calm = calm;
-    this.rocks = []; this.cells = []; this.gates.length = 0; this.next = Math.floor((d0 - 200) / SLAB); this.nextCell = d0 + 180; this.lastGate = -1;
+    this.rocks = []; this.cells = []; this.gates.length = 0; this.next = Math.floor((d0 - 200) / SLAB); this.nextCell = d0 + 180; this.cellN = 0; this.lastGate = -1;
     this.gateG.visible = false;
     this.haz?.reset(d0, calm); this.seed = seed % 9973; this.around = new Set(); this.tick = 0; this.extend(d0); this.lane(d0, c); this.surround(c, c.clone().set(0, 0, -80), 0, true); if (!calm) this.openStart(d0);
   }
@@ -249,17 +249,10 @@ export class Field {
       this.rand = old;
     }
   }
+  // One cell at a time, always the same distance apart in a sector. Every fifth cell is a large one.
   cellGroup() {
-    const R = this.rand, d = this.nextCell, { sec, i } = sectorAt(d), kind = R(), n = 4 + (R() * 4 | 0);
-    const put = (x, val = 1) => { if (this.cells.length < 150) this.cells.push({ p: x.clone(), val, t: R() * 6, got: 0 }); };
-    if (kind < 0.55) for (let k = 0; k < n; k++) put(this.line(d + k * 24, c));
-    else if (kind < 0.82) { const ph = R() * 6.28, rr = Math.min(sec.clear * 0.6, 8); for (let k = 0; k < n + 2; k++) { this.line(d + k * 20, c); c.x += Math.cos(ph + k * 0.8) * rr; c.y += Math.sin(ph + k * 0.8) * rr; put(c); } }
-    else { // a rich cell in the shadow of a rock
-      this.line(d, c); let best = null, bd = 90;
-      for (const q of this.log) { const e = q.p.distanceTo(c) - q.r; if (e < bd && Math.abs(q.p.z - c.z) < 50 && q.r > 5 && q.r < 40) { bd = e; best = q; } }
-      if (best) { b.copy(c).sub(best.p).normalize(); c.copy(best.p).addScaledVector(b, best.r * 1.1 + 5); } put(c, 3);
-    }
-    this.nextCell += (n * 22 + 70 + R() * 90) * (1 + i * 0.07);
+    const R = this.rand, d = this.nextCell, { sec, i } = sectorAt(d), big = ++this.cellN % 5 === 0, a0 = R() * 6.28, off = big ? 0 : R() * Math.min(sec.clear * 0.5, 6);
+    this.line(d, c); c.x += Math.cos(a0) * off; c.y += Math.sin(a0) * off; this.cells.push({ p: c.clone(), val: big ? 3 : 1, t: R() * 6, got: 0 }); this.nextCell += 240 * (1 + i * 0.07);
   }
   // Surface distance of a point to a rock, using the same function as the mesh.
   surface(k, p, n) {
@@ -309,7 +302,7 @@ export class Field {
     w = 0; let n = 0;
     for (let i = 0; i < this.cells.length; i++) {
       const k = this.cells[i]; if (k.got || !this.frozen && k.p.z > ship.z + 40) { k.goneT = this.T; O.cells.push(k); continue; } this.cells[w++] = k;
-      k.t += dt; const s = (k.val > 1 ? 2.5 : 1.7) * (1 + 0.06 * Math.sin(k.t * 4));
+      k.t += dt; const s = (k.val > 1 ? 3.4 : 2.4) * (1 + 0.06 * Math.sin(k.t * 4));
       M.compose(k.p, Q.setFromEuler(E.set(0.35, k.t * 1.6, 0.2)), S.setScalar(s)); this.cellM.setMatrixAt(n, M); this.cellG.setMatrixAt(n, M);
       M.compose(k.p, Q.setFromEuler(E.set(k.t * 0.9, k.t * 0.7, 0)), S); this.cellR.setMatrixAt(n, M); n++;
     }
