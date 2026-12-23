@@ -5,6 +5,7 @@ import { V3 } from './geo.js';
 import { prop, boulder, oreNode, wreckNode, satBody } from './props.js';
 import { Hull, DIRS, faceN, faceX, faceY, pressurized, key } from './station.js';
 import { buildEquip } from './equip.js';
+import { SYS } from './machines.js';
 const R = Math.random, cl = THREE.MathUtils.clamp;
 export class World {
   constructor(game) { this.g = game; this.items = []; this.site = null; this.nextSite = 250; this.spawnT = 0; this.leakT = 420; this.showerT = 900; this.shower = null; this.quiet = false; this.contacts = []; this.contactT = 0; this.pool = {}; this.seedN = R() * 1000; for (let i = 0; i < 34; i++) this.spawn(-80 + i * 4.2); }
@@ -66,6 +67,7 @@ export class World {
     const G = this.g, S = G.st, fs = []; for (const c of S.cells.values()) for (let d = 0; d < 6; d++) { if (S.nb(c, d) || (c.type === 'airlock')) continue; const e = S.extAt(c, d), w = d === 5 ? 5 : d === 4 ? .5 : 1.4; if (e) fs.push([w, c, d, e]); else if (pressurized(c)) fs.push([w, c, d, null]); } if (!fs.length) return; const [, c, d, e] = pick(fs), u = (R() - .5) * 2.6, v = (R() - .5) * 2.6, p = S.center(c).addScaledVector(faceN[d], e ? 3 : 2.25).addScaledVector(faceX(d), u).addScaledVector(faceY(d), v);
     const L = S.eqs.find(q => q.type === 'laser' && q.run && q.st.cd <= G.time); if (L && R() < .8) { L.st.cd = G.time + 2.2; const f = p.clone().add(V3((R() - .5) * 20, 6 + R() * 10, -40)); L.st.tgt = f; L.st.fire = .45; G.fx.burst(f, 26, V3(0, 0, 1), 6, 1.5, [9, 5, 3], 0, .05, .8, .03); G.snd.play('laser'); return; }
     const near = G.pl.p.distanceTo(p); G.shake = Math.max(G.shake, cl(1.1 - near / 28, .15, .8)); G.snd.play('hit', .8 + R() * .5); G.fx.burst(p, 34, faceN[d], 7, 1, [16, 9, 4], 0, .012, .9, .03); G.fx.puff(p, 12, faceN[d], 3);
+    if (e || !(c.shield?.[d])) for (const y of SYS) y.impact?.(G, c, d, big, e);
     if (e) { e.hp = Math.max(0, e.hp - (big ? .6 : .34)); if (e.hp <= 0) G.note(BUILDS[e.type].n + ' damaged', 'Repair it with the constructor.', 'bad'); return; } if (c.shield?.[d] && R() < .88) return;
     if (S.leaks.length > Math.min(1 + S.n * .35, 4)) return; const free = [0, 1, 2, 3].filter(s => !S.eqs.some(q => q.kind === 'rack' && q.cell === c && q.dir === d && q.slot === s)); let uu = u * .5, vv = v * .5; if (c.win?.[d]) { uu = 1.5; vv = 1.4; } else if (free.length) { const s = free[R() * free.length | 0]; uu = (s & 1 ? .82 : -.82) + (R() - .5) * .8; vv = (s & 2 ? .82 : -.82) + (R() - .5) * .8; } else { uu = 0; vv = 1.72; } const l = S.puncture(c, d, uu, vv, big ? 1.3 : .9); if (l) { G.fx.puff(l.pos, 26, faceN[d].clone().negate(), 3.4, 1.4); G.note('Hull puncture', 'Air is escaping. Find the jet of vapor and patch it.', 'bad'); G.snd.play('alarm'); }
   }

@@ -56,7 +56,7 @@ export class Post {
       o=vec4((a*wa+b*wb+c*wc+d*wd+e*we+f*wf+g*wg+h*wh+i*wi)/(wa+wb+wc+wd+we+wf+wg+wh+wi),1.); }`, { t: { value: null }, uD: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
     this.up = pass(`uniform sampler2D t,t2; uniform vec2 uD; uniform float uW; void main(){ vec3 c=vec3(0.); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) c+=texture(t,uv+vec2(x,y)*uD).rgb*float((2-abs(x))*(2-abs(y))); o=vec4(texture(t2,uv).rgb+c/16.*uW,1.); }`, { t: { value: null }, t2: { value: null }, uD: { value: new THREE.Vector2() }, uW: { value: 1 } });
     this.fin = pass(/* glsl */`
-      uniform sampler2D t,tB,tA,tD; uniform vec2 uRes; uniform float uT,uExp,uBloom,uVis,uFrost,uHurt,uFade,uAsp,uBlack,uCrack,uCO2,uFlare; uniform vec3 uSunS,uVolC,uTint;
+      uniform sampler2D t,tB,tA,tD; uniform vec2 uRes; uniform float uT,uExp,uBloom,uVis,uFrost,uHurt,uFade,uAsp,uBlack,uCrack,uCO2,uFlare,uRad; uniform vec3 uSunS,uVolC,uTint;
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
       float fb(vec2 p){ return n(p)*.5+n(p*2.1+3.)*.25+n(p*4.3+7.)*.15+n(p*9.1)*.1; }
@@ -96,15 +96,16 @@ export class Post {
         k=mix(k,k*k*(3.-2.*k),.22); 
         float ed=smoothstep(.25,.95,length(c)*1.35);
         k=mix(k,vec3(dot(k,vec3(.3,.6,.1)))*vec3(1.,.42,.36),uHurt*ed*.85);
+        k=mix(k,vec3(dot(k,vec3(.3,.6,.1))),uRad*.5);                     // radiation sickness drains the color
         k*=1.-uFade*smoothstep(.05,.75,length(c)+uFade*.45);
         if(uVis>.001){ // helmet rim
           vec2 q=c*vec2(uAsp,1.)/vec2(.93*max(uAsp/1.78,.75),.60); float e=pow(pow(abs(q.x),3.4)+pow(abs(q.y+.02),3.4),1./3.4); float y=(1.-uVis)*1.;
           float rim=smoothstep(.985+y,1.06+y,e); float lip=smoothstep(.95+y,.99+y,e)*(1.-rim);
           k=mix(k,vec3(.012,.013,.015),rim); k+=lip*vec3(.05,.06,.075)*(.6+.4*c.y); }
         k*=1.-uBlack;
-        k+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)*.022*(1.-k*.6);
+        k+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)*(.022+uRad*.05)*(1.-k*.6);
         o=vec4(k,1.);
-      }`, { ...S, t: { value: null }, tB: { value: null }, tA: { value: null }, tD: { value: depthTexture }, uExp: { value: 1 }, uBloom: { value: .07 }, uVis: { value: 0 }, uFrost: { value: 0 }, uHurt: { value: 0 }, uFade: { value: 0 }, uAsp: { value: 1 }, uBlack: { value: 0 }, uCrack: { value: 0 }, uCO2: { value: 0 }, uFlare: { value: 0 }, uSunS: { value: new THREE.Vector3() }, uVolC: { value: new THREE.Color(1, .93, .82) }, uTint: { value: new THREE.Color(1, 1, 1) } });
+      }`, { ...S, t: { value: null }, tB: { value: null }, tA: { value: null }, tD: { value: depthTexture }, uExp: { value: 1 }, uBloom: { value: .07 }, uVis: { value: 0 }, uFrost: { value: 0 }, uHurt: { value: 0 }, uFade: { value: 0 }, uAsp: { value: 1 }, uBlack: { value: 0 }, uCrack: { value: 0 }, uCO2: { value: 0 }, uFlare: { value: 0 }, uRad: { value: 0 }, uSunS: { value: new THREE.Vector3() }, uVolC: { value: new THREE.Color(1, .93, .82) }, uTint: { value: new THREE.Color(1, 1, 1) } });
     this.f = this.fin.uniforms; this.quality = 2;
   }
   setQuality(q) { this.quality = q; this.main.samples = q > 0 ? 4 : 0; this.main.dispose(); }

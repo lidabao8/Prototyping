@@ -1,1 +1,10 @@
-/* hazards */
+/* Hazards: the difficulty row in the New station sheet. */
+.modeh { margin: 17px 0 7px; }
+.mode { grid-template-columns: repeat(3, 1fr); }
+.mode button { padding: 10px 10px 12px 36px; border-top: 1px solid var(--rule); }
+.mode button + button { border-left: 1px solid var(--rule); }
+.mode button::before { left: 9px; top: 12px; width: 15px; height: 15px; }
+.mode .on::before { background: radial-gradient(var(--ink) 0 4px, transparent 5px); }
+.mode b { font-size: 16px; }
+.mode p { font-size: 13px; line-height: 1.32; }
+@media (max-width: 760px) { .mode { grid-template-columns: 1fr; } .mode button + button { border-left: 0; } }

@@ -20,10 +20,11 @@ export const MACH = {};
 //   save(g)                 returns plain JSON
 //   update(g, dt, t)        each frame while the player is in the game and it is not paused
 //   frame(g, dt, t)         each frame, also on the title and in panels. For things that move.
-//   near(g)                 things to use up close: [{ p: Vector3, r: .4, max: 3, t: title, s: text, e: label or null, hold: seconds, go: fn }]
+//   near(g)                 things to use up close: [{ p: Vector3, r: .4, max: 3, t: title, s: text, e: label or null, hold: seconds, top: 1 to show it before a tool message, go: fn }]
 //   warn(g)                 caution lamps: [['bad' | 'warn', text]]
 //   lights(g, cam)          lights inside: [[x, y, z, [r, g, b], strength]]. Six are drawn, the nearest first.
 //   mark(g)                 markers in the view: { key: [Vector3, text] }
 //   noSleep(g)              text that says why the player can not sleep now, or nothing
+//   impact(g, cell, dir, big, eq)  debris hit this wall, or the outside unit eq on it
 //   sleep(g, seconds)       the player slept, so this much time passed. The station already ran.
 export const SYS = [];

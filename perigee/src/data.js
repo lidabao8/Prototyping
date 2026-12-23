@@ -143,6 +143,18 @@ export const MODES = {
   harsh:  { n: 'Harsh', d: 'More debris, more storms, and less time.', ev: 1.6, use: 1.25 },
 };
 
+// Hazards. Times in seconds, rates per minute of play unless noted. G.M.ev scales how often they happen.
+export const HAZ = {
+  // after: play time before the first fire. gap: shortest time between fires. mean: average extra wait with a busy station. quiet: time after another warning.
+  // grow, hurt: seconds to full size, and to destroy the machine. o2, co2: kPa for one module. heat: kW. min: cabin oxygen that a flame needs, kPa.
+  fire: { after: 1200, gap: 720, mean: 640, quiet: 180, grow: 60, hurt: 45, o2: 4.4, co2: 2.2, heat: 5, spread: 14, most: 4, hold: 1.2, min: 12, far: 40 },
+  suppress: { at: .15, out: 2.5, refill: 90, n2: 5 },
+  // out, in: seconds to a dose of 100. water: share of the dose beside a processor when the tank holds the liters. decay: seconds from 100 to 0.
+  storm: { first: 2100, every: [1320, 2040], warn: 90, early: 210, len: 100, out: 55, in: 160, water: .25, liters: 15, sick: 60, decay: 480, sun: .25, drag: 1.5 },
+  // gen, use: kW. down, up: km per minute. top, low: altitudes where it stops. second: share of each extra tether.
+  tether: { gen: 2.6, use: 2.4, down: .35, up: .8, top: 620, low: 320, giant: 1.2, second: .5 },
+};
+
 export const PROC = {
   furnace: [
     { in: { scrap: 2 }, out: { alloy: 1 }, t: 14 },

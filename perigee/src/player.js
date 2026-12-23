@@ -5,7 +5,7 @@ import { CELL } from './data.js';
 import { faceN } from './station.js';
 const cl = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
 export class Player {
-  constructor(g) { this.g = g; this.p = V3(-.5, .1, .9); this.v = V3(); this.yaw = 0; this.pitch = 0; this.hp = 100; this.food = 82; this.water = 78; this.warm = 100; this.o2 = 300; this.jet = 1; this.inv = { patch: 2, ration: 1, pouch: 1 }; this.tools = { grapple: 1, welder: 1 }; this.ups = {}; this.vis = 0; this.roll = 0; this.lean = 0; this.cause = ''; this.lamp = null; this.jetU = 0; this.sway = V3(); this.push = null; this.fov = 78; this.bump = 0; }
+  constructor(g) { this.g = g; this.p = V3(-.5, .1, .9); this.v = V3(); this.yaw = 0; this.pitch = 0; this.hp = 100; this.food = 82; this.water = 78; this.warm = 100; this.o2 = 300; this.jet = 1; this.inv = { patch: 2, ration: 1, pouch: 1, firex: 1 }; this.tools = { grapple: 1, welder: 1 }; this.ups = {}; this.vis = 0; this.roll = 0; this.lean = 0; this.cause = ''; this.lamp = null; this.jetU = 0; this.sway = V3(); this.push = null; this.fov = 78; this.bump = 0; }
   get o2Max() { return this.ups.tank2 ? 600 : 300; }
   eye() { return this.p.clone(); }
   dir(o = V3()) { const c = Math.cos(this.pitch); return o.set(-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c); }
