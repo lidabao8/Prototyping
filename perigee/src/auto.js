@@ -9,6 +9,7 @@ import { prop } from './props.js';
 import { UI, el, stepper } from './ui.js';
 import * as E2 from './equip2.js';
 const damp = THREE.MathUtils.damp, cl = THREE.MathUtils.clamp, R = Math.random, ease = t => t * t * (3 - 2 * t);
+// Other systems may set game.underway while the main engine runs or counts down: then the drones stay docked and there are no altitude burns.
 let G = null; // the game. Machine rules get only the station, so the system keeps this.
 
 // --- items in the station
@@ -71,11 +72,12 @@ MACH.router = {
       else { const L = room(S, some(s.inv)[0], cargo); s.job = null; s.to = L ? ekey(L) : null; e.why = L ? '' : lockers(S).length ? FULL : NOLOCK; s.t = L ? 0 : AUTO.step * cargo - .5; return; } } // no room: the capsule waits in the duct and tries again
     const j = next(S, e); if (!j) { s.t = -.4; return; }
     if (j.from) { for (const k in j.items) j.from[k] -= j.items[k]; for (const k in j.from) if (!j.from[k]) delete j.from[k]; if (j.src.type === 'net') netTake(j.src, some(j.items)[0]); } else pull(S, j.items);
-    s.inv = j.items; s.to = ekey(j.to); s.job = j.job ?? null; s.t = 0; ship(e, j.to.type !== 'locker'); if (near(e)) G.snd.play('duct');
+    s.inv = j.items; s.to = ekey(j.to); s.job = j.job ?? null; s.t = 0; if (near(e)) G.snd.play('duct');
   },
-  anim(S, e, dt, t, r) {
-    const p = e.p, C = p.caps, P = p.path; if (!C || !P) return; e.cv ||= C.map(() => ({ u: 2, d: 1 })); if (!p.len) { p.len = [0]; for (let i = 1; i < P.length; i++) p.len.push(p.len[i - 1] + P[i].distanceTo(P[i - 1])); }
-    for (let i = 0; i < C.length; i++) { const c = e.cv[i], o = C[i]; if (c.u >= 1) { o.visible = false; continue; } c.u += dt * r / 1.5; const u = ease(cl(c.u, 0, 1)), L = p.len, d = (c.d > 0 ? u : 1 - u) * L.at(-1); let j = 1; while (j < L.length - 1 && L[j] < d) j++; T.a.copy(P[j]).sub(P[j - 1]); o.position.copy(P[j - 1]).addScaledVector(T.a, (d - L[j - 1]) / (L[j] - L[j - 1] || 1)); T.q.setFromUnitVectors(Y, T.a.normalize()); o.quaternion.slerp(T.q, c.u < .06 ? 1 : 1 - Math.exp(-dt * 18)); o.scale.setScalar(cl(Math.min(c.u, 1 - c.u) * 9, .01, 1)); o.visible = true; }
+  anim(S, e, dt, t, r) { // the capsules run around the loop while cargo moves, one place for each item
+    const { caps: C, path: P } = e.p; if (!C || !P) return; const L = e.p.len ||= P.map(() => 0); if (!L.at(-1)) for (let i = 1; i < P.length; i++) L[i] = L[i - 1] + P[i].distanceTo(P[i - 1]);
+    const go = tot(e.st.inv) && !e.why ? 1 : 0; e.bs = damp(e.bs || 0, go * r, 3, dt); if (e.bv !== undefined && e.bs < .002) return; e.bv = ((e.bv || 0) + dt * e.bs / AUTO.step / C.length) % 1;
+    for (let i = 0; i < C.length; i++) { const d = (e.bv + i / C.length) % 1 * L.at(-1); let j = 1; while (j < L.length - 1 && L[j] < d) j++; T.a.copy(P[j]).sub(P[j - 1]); C[i].position.copy(P[j - 1]).addScaledVector(T.a, (d - L[j - 1]) / (L[j] - L[j - 1] || 1)); T.q.setFromUnitVectors(Z, T.a.normalize()); C[i].quaternion.slerp(T.q, dt ? 1 - Math.exp(-dt * 16) : 1); }
   },
   screen(S, e, d) {
     const { x, W, H, T: txt, bar, col: c } = d, s = e.st, L = lockers(S), n = L.reduce((a, q) => a + tot(q.st.inv), 0), cap = L.length * AUTO.cap, k = some(s.inv)[0], bad = e.why;
@@ -85,7 +87,6 @@ MACH.router = {
   },
   use(g, e, r) { const s = e.st, k = some(s.inv)[0], to = s.to?.split('|')[0]; return { s: !e.run ? r.s : e.why || (k && to ? `Moving ${low(k)} to ${to === 'locker' ? 'a locker' : 'the ' + BUILDS[to].n.toLowerCase()}` : 'Nothing to move'), e: 'Set the cargo rules', go: () => g.ui.open('router', e), f: r.onoff, go2: r.tog }; },
 };
-const ship = (e, out) => { const c = e.cv?.find(q => q.u >= 1); if (c) { c.u = 0; c.d = out ? 1 : -1; } };
 
 UI.live.add('router').add('locker');
 UI.prototype.p_router = function () {
@@ -93,10 +94,10 @@ UI.prototype.p_router = function () {
   const bad = !e.on ? 'The router is off.' : e.hp <= 0 ? 'The router is damaged. Repair it with the constructor.' : !e.run ? 'There is not enough power.' : e.why === NOLOCK ? 'Build a locker. The router stores everything there.' : e.why === FULL ? 'The lockers are full. Take items out, or build another locker.' : '';
   out.push(el('p', 'duct', `<b class="${bad ? 'no' : ''}">${bad || `${n} of ${cap} items in ${L.length === 1 ? 'one locker' : L.length + ' lockers'}`}</b>The router moves one item each second. It uses only what is in the lockers.`));
   out.push(el('h4', '', 'Keep in stock')); const r = el('div', 'rec stk');
-  for (const k of stocked()) { const have = stock(S, k), w = A.want[k] || 0, why = w > have ? lacks(S, k) : '', d = el('div', '', `${this.img(k)}<div><b>${ITEMS[k].n}</b><p>${have} in the lockers. ${why ? `<span class="no">${why}</span>` : w ? have >= w ? 'The target is met.' : 'In work.' : ''}</p></div>`); d.append(stepper(w, { max: AUTO.stockMax, fmt: v => v || 'Off', name: low(k), on: v => { A.want[k] = v; g.snd.play('ui'); } })); r.append(d); }
+  for (const k of stocked()) { const have = stock(S, k), w = A.want[k] || 0, why = w > have ? lacks(S, k) : '', d = el('div', '', `${this.img(k)}<div><b>${ITEMS[k].n}</b><p>${have} in the lockers. ${why ? `<span class="no">${why}</span>` : w ? have >= w ? 'The target is met.' : 'It is being made.' : ''}</p></div>`); d.append(stepper(w, { max: AUTO.stockMax, fmt: v => v || 'Off', name: low(k), on: v => { A.want[k] = v; g.snd.play('ui'); } })); r.append(d); }
   out.push(r, el('h4', '', 'Duties')); const w = el('div', 'sw one'), sw = (t, k, em) => { const b = el('button', A[k] ? 'on' : '', `<i></i>${t}<em>${em}</em>`); b.onclick = () => { A[k] = !A[k]; g.snd.play('switch'); this.draw(); }; w.append(b); };
   sw(S.has('propel') ? 'Feed ice to the water processors and the propellant plant' : 'Feed ice to the water processors', 'ice', stock(S, 'ice') + ' ice'); sw(S.has('drone') ? 'Empty the nets and the drone docks' : 'Empty the nets', 'nets', ''); sw('Keep crops planted', 'crops', '');
-  const c = el('button', 'crop', `Plant this crop first<em>${CROPS[A.crop].n}</em>`); c.onclick = () => { A.crop = A.crop === 'seedp' ? 'seedl' : 'seedp'; g.snd.play('ui'); this.draw(); }; w.append(c); out.push(w);
+  const c = el('button', 'crop', `<i></i>Plant this crop first<em>${CROPS[A.crop].n}</em>`); c.onclick = () => { A.crop = A.crop === 'seedp' ? 'seedl' : 'seedp'; g.snd.play('ui'); this.draw(); }; w.append(c); out.push(w);
   this.box('Cargo router', out, { slim: 1 }); };
 
 // --- drones
@@ -142,7 +143,7 @@ export class Craft {
   save() { return this.ph === 'park' && !this.cargo ? undefined : { p: pack(this.p), v: pack(this.v), q: pack(this.q), ph: this.ph, t: +this.t.toFixed(2), c: this.cargo || undefined }; }
   gone() { this.drop(); if (this.cargo) { const W = G.world, k = this.cargo.k, m = prop(k, G.mats.ext, this.cargo.i || 0); m.position.copy(this.p); G.scene.add(m); W.items.push({ k, m, p: m.position, v: this.v.clone(), b: 2.4, ax: V3(R() - .5, R() - .5, R() - .5).normalize(), w: .4, r: .42, loot: this.cargo.loot }); this.cargo = null; } G.st.eg.remove(this.g); this.g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
   drop() { if (this.tgt && !this.fix) this.tgt.claim = 0; this.tgt = null; this.path = []; } // gives up the target
-  ready() { const e = this.e, W = G.world; return !!e.run && e.hp > 0 && !W.shower; }
+  ready() { const e = this.e, W = G.world; return !!e.run && e.hp > 0 && !W.shower && !G.underway; }
   get full() { return !this.fix && tot(this.e.st.inv) >= this.D.max; }
 
   // --- targets
@@ -161,7 +162,10 @@ export class Craft {
   // Where the repair drone stops to weld: t.o, and the point it welds: t.w
   stand(t, from) {
     const S = G.st, C = []; if (t.l) { const l = t.l, w = l.pos.clone().addScaledVector(l.n, .37), X = faceX(l.dir), U = faceY(l.dir); for (const [x, y, z] of [[0, 0, 1.25], [.8, 0, 1.1], [-.8, 0, 1.1], [0, .8, 1.1], [0, -.8, 1.1], [0, 0, .8]]) C.push([w.clone().addScaledVector(l.n, z).addScaledVector(X, x).addScaledVector(U, y), w, l.n]); }
-    else { const b = S.boxes.find(q => q.eq === t.e); if (!b) return false; const c = b.min.clone().add(b.max).multiplyScalar(.5); for (const D of DIRS) { const n = V3(...D); if (n.dot(t.e.fwd) < -.5) continue; const h = Math.abs(n.dot(b.max) - n.dot(b.min)) / 2, w = c.clone().addScaledVector(n, h), o = w.clone().addScaledVector(n, 1.15); C.push([o, w, n]); } C.sort((p, q) => p[0].distanceToSquared(from) - q[0].distanceToSquared(from)); }
+    else { // beside the mount, or in front of the machine when both sides are blocked
+      const e = t.e, b = S.boxes.find(q => q.eq === e); if (!b) return false; const c = b.min.clone().add(b.max).multiplyScalar(.5);
+      for (const D of DIRS) { const n = V3(...D), f = n.dot(e.fwd); if (f < -.5) continue; const h = Math.abs(n.dot(b.max) - n.dot(b.min)) / 2, w = f > .5 ? c.clone().addScaledVector(n, h) : e.pos.clone().addScaledVector(n, h * .97).addScaledVector(e.fwd, .32), o = f > .5 ? w.clone().addScaledVector(n, 1.15) : e.pos.clone().addScaledVector(n, h + 1.05).addScaledVector(e.fwd, .95); C.push([o, w, o.clone().sub(w).normalize(), o.distanceToSquared(from) + (f > .5 ? 1e4 : 0)]); }
+      C.sort((p, q) => p[3] - q[3]); }
     for (const [o, w, n] of C) if (gap(S, o) > .62 && route(from, o)) { t.o = o; t.w = w; t.n = n; return true; } return false; }
   valid() { const t = this.tgt; if (!t) return false; if (this.fix) return t.l ? G.st.leaks.includes(t.l) : G.st.eqs.includes(t.e) && t.e.hp < 1; return !(t.gone || t.net || t.pull || t.hooked); }
 
@@ -210,25 +214,28 @@ export class Craft {
 
   // --- drawing
   pose(dt, t) {
-    const g = this.g, u = g.userData, e = this.e; g.position.copy(this.p); g.quaternion.copy(this.q); const out = this.ph !== 'park', open = this.ph === 'go' || (this.ph === 'work' && !this.fix && this.t < .4); this.op = damp(this.op ?? 0, open ? 1 : 0, 6, dt); if (this.arm) this.arm.position.z = this.az + this.op * .05; u.grip?.(this.op);
-    if (this.mesh) { this.ct = Math.min(1, this.ct + dt / .7); const m = this.mesh, k = 1 - Math.exp(-dt * 7), s = out ? 1 : Math.max(.01, 1 - ease(cl(this.t / .8, 0, 1))); T.a.set(0, 0, (this.arm?.position.z || .4) + .34); if (!out) T.a.z -= .9 * (1 - s); m.position.lerp(T.a, dt ? k : 1); m.scale.setScalar(out ? damp(m.scale.x, .85, 6, dt) : .85 * s); }
+    const g = this.g, u = g.userData, e = this.e; g.position.copy(this.p); g.quaternion.copy(this.q); const out = this.ph !== 'park', open = this.ph === 'go' || (this.ph === 'work' && !this.fix && this.t < .4); this.op = damp(this.op ?? 0, open ? 1 : 0, 6, dt); if (this.arm) this.arm.position.z = this.az + this.op * .12; if (u.grips) for (const f of u.grips) f.rotation.x = this.mesh ? .3 : this.op * .7;
+    if (this.mesh) { this.ct = Math.min(1, this.ct + dt / .7); const m = this.mesh, k = 1 - Math.exp(-dt * 7), s = out ? 1 : Math.max(.01, 1 - ease(cl(this.t / .8, 0, 1))); T.a.set(0, 0, (this.arm?.position.z || .4) + .36); if (!out) T.a.z -= .9 * (1 - s); m.position.lerp(T.a, dt ? k : 1); m.scale.setScalar(out ? damp(m.scale.x, .85, 6, dt) : .85 * s); }
     const on = out && Math.sin(t * 7) > .2; if (u.light?.color) u.light.color.setRGB(...(on ? [4, 1.8, .3] : out ? [.5, .2, .04] : e.run ? [.05, .9, .35] : [.03, .03, .03])); const b = e.p.beacon; if (b?.color) b.color.setRGB(...(out ? on ? [5, 2.2, .3] : [.25, .1, .02] : e.hp > 0 && e.run ? this.full || this.why ? [2.4, 1.1, .1] : [.1, 1.5, .5] : [.05, .02, .01]));
   }
   jets(dt) { // cold gas from the jets that push the right way
     if (this.thr < .06 || R() > this.thr * dt * 42) return; const J = this.g.userData.jets; if (!J?.length) return; for (let i = 0; i < 4; i++) { const o = T.a.copy(J[R() * J.length | 0]).applyQuaternion(this.q); if (o.dot(this.acc) > 0 && i < 3) continue; const v = T.b.copy(this.acc).multiplyScalar(-3.4).add(this.v); v.x += (R() - .5) * .5; v.y += (R() - .5) * .5; v.z += (R() - .5) * .5; G.fx.add(o.add(this.p), v, [.15, .165, .18], .035, .022, .42, 0, .5); return; } }
   tell() { // status in plain words
     const e = this.e, W = G.world, n = this.fix ? 0 : tot(e.st.inv); if (e.hp <= 0) return ''; if (this.stuck && this.ph === 'home') return 'The way back to the dock is blocked.'; if (this.ph === 'work') return this.fix ? 'Welding' : 'Taking a piece'; if (this.ph === 'go' || this.ph === 'out') return this.tgt ? this.fix ? this.tgt.l ? 'Flying to a puncture' : `Flying to the ${BUILDS[this.tgt.e.type].n.toLowerCase()}` : `Flying to ${this.tgt.k === 'can' ? 'a canister' : low(this.tgt.k)}` : 'In flight'; if (this.ph !== 'park') return this.cargo ? `Bringing back ${this.cargo.k === 'can' ? 'a canister' : low(this.cargo.k)}` : 'Returning to the dock';
-    if (!e.on) return 'Off'; if (!e.run) return 'Not enough power'; if (W.shower) return 'It waits until the debris shower passes.'; if (n >= this.D.max) return 'The dock is full.'; return this.why || (this.fix ? 'Nothing is damaged.' : 'Ready'); }
+    if (!e.on) return 'Off'; if (!e.run) return 'Not enough power'; if (W.shower) return 'It waits until the debris shower passes.'; if (G.underway) return 'It stays docked while the main engine runs.'; if (n >= this.D.max) return 'The dock is full.'; return this.why || (this.fix ? 'Nothing is damaged.' : 'Ready'); }
 }
 const ensure = e => e.fl ||= new Craft(e);
 const PREF = { all: 'everything', metal: 'metal', ice: 'ice', can: 'canisters' };
 const dockScreen = (S, e, d) => { const { W, H, T: txt, bar, col: c } = d, n = tot(e.st.inv); txt(e.type === 'fixer' ? 'Repair drone' : 'Drone', 18, 30, 26, c.fg, 'left', 700); txt(e.fl?.tell() || 'Ready', 18, H * .5, 24, c.bl); if (e.type === 'drone') bar(18, H - 18, W - 36, 7, n / AUTO.drone.max, n >= AUTO.drone.max ? c.rd : c.ok); };
+const SIZE = [.85, .9, 1.42];
 MACH.drone = {
+  size: SIZE,
   init(e) { e.st = { inv: {}, pref: 'all', got: 0 }; }, want: () => true, screen: dockScreen,
   gone(S, e) { e.fl?.gone(); e.fl = null; },
-  use(g, e, r) { const n = tot(e.st.inv), K = Object.keys(PREF), i = K.indexOf(e.st.pref), f = ensure(e); return { s: `${e.hp <= 0 ? r.s : f.tell()}${n && n < AUTO.drone.max ? `${/\.$/.test(f.tell()) ? '' : '.'} ${n} of ${AUTO.drone.max} items in the dock` : ''}`, e: n ? 'Empty the dock' : null, go: n ? () => { g.gain(e.st.inv); e.st.inv = {}; g.snd.play('loot'); } : null, f: `It looks for ${PREF[e.st.pref]}. Change`, go2: () => { e.st.pref = K[(i + 1) % K.length]; g.snd.play('switch'); } }; },
+  use(g, e, r) { const n = tot(e.st.inv), K = Object.keys(PREF), i = K.indexOf(e.st.pref), f = ensure(e); return { s: e.hp <= 0 ? r.s : `${f.tell().replace(/\.$/, '')}. It looks for ${PREF[e.st.pref]}.${n && n < AUTO.drone.max ? ` ${n} of ${AUTO.drone.max} items in the dock.` : ''}`, e: n ? 'Empty the dock' : null, go: n ? () => { g.gain(e.st.inv); e.st.inv = {}; g.snd.play('loot'); } : null, f: `Look for ${PREF[K[(i + 1) % K.length]]}`, go2: () => { e.st.pref = K[(i + 1) % K.length]; g.snd.play('switch'); } }; },
 };
 MACH.fixer = {
+  size: SIZE,
   init(e) { e.st = {}; }, want: () => true, screen: dockScreen, gone: MACH.drone.gone,
   use(g, e, r) { const p = stock(g.st, 'patch'); return { s: `${e.hp <= 0 ? r.s : ensure(e).tell().replace(/\.$/, '')}. ${p ? `${p} hull ${p > 1 ? 'patches' : 'patch'} in the lockers` : 'No hull patches in the lockers'}`, e: r.onoff, go: r.tog }; },
 };
@@ -253,11 +260,13 @@ MACH.arm = {
       case 'cut': if (q && P.seed && P.t >= 1) { const c = CROPS[P.seed]; add(s.inv, c.out); add(s.inv, { [P.seed]: c.seed + (R() < .5 ? 1 : 0) }); s.last = P.seed; P.seed = null; P.t = 0; } return to(tot(s.inv) ? 'stow' : '');
       case 'stow': { const L = lockers(S); if (tot(s.inv)) { for (const k of some(s.inv)) while (s.inv[k] > 0) { const l = room(S, k); if (!l) break; l.st.inv[k] = (l.st.inv[k] || 0) + 1; s.inv[k]--; } if (tot(s.inv)) { e.why = L.length ? FULL : NOLOCK; s.t = .6; return; } } s.inv = {}; e.why = ''; const k = q && !P.seed && seedFor(S, s.last); if (k && pull(S, { [k]: 1 })) { s.inv = { [k]: 1 }; return to('sow'); } s.k = null; return to(''); }
       case 'sow': if (q && !P.seed) { P.seed = some(s.inv)[0]; P.t = 0; s.inv = {}; s.k = null; if (near(e, 5)) G.snd.play('plop'); return to(''); } s.k = null; return to('stow'); } },
-  anim(S, e, dt, t, r) { // the arm follows its rail and reaches for the rack
-    const p = e.p, s = e.st, q = (s.ph === 'go' || s.ph === 'cut' || s.ph === 'sow') && aim(S, e); if (!p.rail || !p.a1) return; const a = e.a ||= { x: p.rail.position.x, x0: p.rail.position.x, a1: 1.15, a2: -2.1, g: 0 }; let x = a.x0 * .3, a1 = 1.15, a2 = -2.1, c = 0; const slow = e.run ? 1 : 0;
-    if (q) { T.a.copy(q.pos).addScaledVector(q.fwd, .5).applyMatrix4(T.m.copy(e.g.matrix).invert()); x = cl(T.a.x, -1, 1); const y = T.a.y - p.rail.position.y - p.a1.position.y, z = T.a.z - p.rail.position.z - p.a1.position.z, d = cl(Math.hypot(y, z), .35, 1.06) - (s.ph === 'cut' ? .05 * Math.sin(s.t * 9) : 0), k = Math.acos(cl(d / 1.1, -1, 1)), b = Math.atan2(-y, Math.max(z, .05)); a1 = b - k; a2 = 2 * k; c = s.ph === 'cut' ? 1 : 0; } if (tot(s.inv)) c = 1;
-    a.x = damp(a.x, x, 3.2 * slow, dt); a.a1 = damp(a.a1, a1, 3.6 * slow, dt); a.a2 = damp(a.a2, a2, 4.2 * slow, dt); a.g = damp(a.g, c, 8 * slow, dt); p.rail.position.x = a.x; p.a1.rotation.x = a.a1 + Math.sin(t * 1.3) * .006 * r; p.a2.rotation.x = a.a2; if (p.grip) { p.grip.rotation.x = q ? -(a.a1 + a.a2) * .5 : 0; p.grip.scale.x = 1 - a.g * .28; }
-    const k = some(s.inv)[0] || ''; if (e.hk !== k && p.grip) { if (e.hm) { p.grip.remove(e.hm); e.hm.traverse(o => o.geometry?.dispose()); e.hm = null; } if (k) { e.hm = prop(k, G.mats.int); e.hm.scale.setScalar(.9); e.hm.position.z = .12; p.grip.add(e.hm); } e.hk = k; } },
+  anim(S, e, dt, t, r) { // the carriage runs along its rail, and the arm reaches for the rack. At angle 0 a link hangs along -Y; a negative angle swings it into the room.
+    const p = e.p, s = e.st, q = (s.ph === 'go' || s.ph === 'cut' || s.ph === 'sow') && aim(S, e); if (!p.rail || !p.a1 || !p.a2) return; const a = e.a ||= { x0: p.rail.position.x, x: p.rail.position.x, y: 0, r1: p.a1.rotation.x, a1: p.a1.rotation.x, r2: p.a2.rotation.x, a2: p.a2.rotation.x, g: p.grip?.rotation.x || 0, gr: p.grip?.rotation.x || 0, o: 0, ox: Math.abs(p.f1?.position.x || 0) }; p.a1.rotation.order = 'YXZ';
+    let x = a.x0, yaw = 0, a1 = a.r1, a2 = a.r2, g = a.gr, open = 0; const go = e.run || !s.ph ? 1 : 0;
+    if (q) { T.a.copy(q.pos).addScaledVector(q.fwd, .45).applyMatrix4(T.m.copy(e.g.matrix).invert()); x = cl(T.a.x, -.5, .5); const dx = T.a.x - x, dy = T.a.y - p.rail.position.y - p.a1.position.y, dz = Math.max(.25, T.a.z - p.rail.position.z - p.a1.position.z), h = Math.hypot(dx, dz); yaw = cl(Math.atan2(dx, dz), -1.25, 1.25);
+      const d = cl(Math.hypot(h, dy) - .26, .4, 1.05) - (s.ph === 'cut' ? .05 * Math.sin(s.t * 12) : 0), k = Math.acos(cl(d / 1.1, -1, 1)), b = Math.atan2(-h, -dy); a1 = b - k; a2 = 2 * k; g = -k; open = s.ph === 'go' || (s.ph === 'cut' && s.t < .35) ? 1 : 0; }
+    a.x = damp(a.x, x, 3.2 * go, dt); a.y = damp(a.y, yaw, 3.4 * go, dt); a.a1 = damp(a.a1, a1, 3.6 * go, dt); a.a2 = damp(a.a2, a2, 4.2 * go, dt); a.g = damp(a.g, g, 5 * go, dt); a.o = damp(a.o, open, 9 * go, dt); p.rail.position.x = a.x; p.a1.rotation.y = a.y; p.a1.rotation.x = a.a1 + Math.sin(t * 1.3) * .006 * r; p.a2.rotation.x = a.a2; if (p.grip) p.grip.rotation.x = a.g; if (p.f1 && p.f2) { p.f1.position.x = -a.ox - a.o * .035; p.f2.position.x = a.ox + a.o * .035; }
+    const k = some(s.inv)[0] || ''; if (e.hk !== k && p.grip) { if (e.hm) { p.grip.remove(e.hm); e.hm.traverse(o => o.geometry?.dispose()); e.hm = null; } if (k) { e.hm = prop(k, G.mats.int); e.hm.scale.setScalar(.9); e.hm.position.y = -.24; p.grip.add(e.hm); } e.hk = k; } },
   screen(S, e, d) { const { W, H, T: txt, bar, col: c } = d, Q = racks(S, e), s = e.st; txt('Garden', 18, 32, 28, c.fg, 'left', 700); txt(!e.on ? 'Off' : s.ph ? e.run ? { go: 'Moving', cut: 'Cutting', stow: 'Storing', sow: 'Planting' }[s.ph] : 'No power' : e.why && !e.idle ? 'Stopped' : 'Standby', W - 18, 32, 22, s.ph && e.run ? c.am : e.why && !e.idle ? c.rd : c.ok, 'right', 700); if (!Q.length) return txt('No racks in this module', W / 2, H * .55, 23, c.dim, 'center'); const h = (H - 74) / Math.max(Q.length, 3); Q.slice(0, 8).forEach((q, i) => { const y = 66 + i * h, P = q.st.p; txt(P.seed ? CROPS[P.seed].n : 'Empty', 18, y, Math.min(21, h * .5), P.seed ? c.fg : c.dim); txt(P.seed ? P.t >= 1 ? 'Ripe' : Math.round(P.t * 100) + '%' : '', W - 18, y, Math.min(21, h * .5), P.t >= 1 ? c.ok : c.fg, 'right', 700); bar(18, y + h * .32, W - 36, 5, P.seed ? P.t : 0, c.ok); }); },
   use(g, e, r) { const n = racks(g.st, e).length; return { s: !e.on || e.hp <= 0 || (e.st.ph && !e.run) ? r.s : e.why || (e.st.ph ? { go: 'Moving to a ripe crop', cut: 'Harvesting', stow: 'Storing the harvest', sow: 'Planting' }[e.st.ph] : `It serves ${n} ${n > 1 ? 'racks' : 'rack'}. Nothing is ripe.`), e: r.onoff, go: r.tog }; },
 };
@@ -276,7 +285,7 @@ MACH.propel = {
 function keep(dt) {
   const S = G.st, H = G.auto.hold, K = AUTO.keep, P = G.pl; H.why = ''; H.bad = false; if (!H.on || !G.done('keeping')) return; const say = (w, b) => { H.why = w; H.bad = !!b; };
   if (!S.eqs.some(e => e.type === 'nav' && e.run)) return say('The navigation console needs power.', 1); const T = S.has('thruster'); if (!T) return say('Mount a thruster outside.', 1); if (S.alt >= H.alt - K.low) return; if (S.prop < K.kg) return say('There is no propellant. Make some from ice.', 1);
-  if (G.burn) return say('A burn is running.'); if (S.ambient(P.p) < .5 && S.eqs.some(e => e.type === 'thruster' && e.pos.distanceTo(P.p) < K.clear)) return say('It waits until you are away from the thrusters.');
+  if (G.burn || G.underway) return say('A burn is running.'); if (S.ambient(P.p) < .5 && S.eqs.some(e => e.type === 'thruster' && e.pos.distanceTo(P.p) < K.clear)) return say('It waits until you are away from the thrusters.');
   if ((H.t = (H.t || 0) - dt) > 0) return say('The next burn starts in a few seconds.'); H.t = 5; S.prop -= K.kg; G.burn = { t: 0, d: 3 + K.kg * .06, km: K.kg * .55 * (1 + .25 * (T - 1)), quiet: 1 }; G.snd.play('trim'); if (G.time - (H.told ?? -999) > 90) G.note('Holding altitude', `The station burns ${K.kg} kg of propellant.`, 'info'); H.told = G.time;
 }
 
@@ -287,7 +296,7 @@ SYS.push({
   save(g) { for (const e of g.st.eqs) if (e.fl) e.st.fl = e.fl.save(); const { want, ice, nets, crops, crop, hold } = g.auto; return { want, ice, nets, crops, crop, hold: { on: hold.on, alt: hold.alt } }; },
   update(g, dt) {
     g.crafts.length = 0; for (const e of g.st.eqs) if (e.type === 'drone' || e.type === 'fixer') g.crafts.push(ensure(e));
-    for (const c of g.crafts) { for (let t = dt; t > 1e-5; t -= 1 / 30) c.step(Math.min(t, 1 / 30)); c.jets(dt); if (c.weld > .5 && c.at && c.ph === 'work') { const b = 2 + (g.crafts.indexOf(c) & 1); g.fx.beam(b, T.a.set(0, 0, (c.arm?.position.z || .4) + .1).applyQuaternion(c.q).add(c.p), c.at, .003 * (1 + R()), [3, 7, 14]); } }
+    for (const c of g.crafts) { for (let t = dt; t > 1e-5; t -= 1 / 30) c.step(Math.min(t, 1 / 30)); c.jets(dt); if (c.weld > .5 && c.at && c.ph === 'work') { const b = 2 + (g.crafts.indexOf(c) & 1); g.fx.beam(b, T.a.set(.15, -.14, .4).applyQuaternion(c.q).add(c.p), c.at, .003 * (1 + R()), [3, 7, 14]); } }
     keep(dt);
   },
   frame(g, dt, t) { for (const e of g.st.eqs) if (e.fl) e.fl.pose(g.ui.panel === 'pause' ? 0 : dt, t); },
