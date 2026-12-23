@@ -274,7 +274,7 @@ const FIN = {
   },
   frame(g, dt, t) {
     if (!R) return; const d = F.dep; if (d) { if (!R.o) setOrbit(); const p = place(g.time); g.st.alt = p.r - plan().R; g.world.quiet = d.x >= .999; const f = g.fx.far, k = g.world.quiet ? 0 : 1 - sm(d.x, .55, .98); f.count = Math.round(g.fx.F * k); f.visible = k > 0; if (g.world.quiet && !d.burn) g.fx.drift = 0; }
-    engineFx(dt, t); if (R.vis > .01) g.sky.earthLit = Math.max(g.sky.earthLit, .15 * R.vis); if (g.playing) hud(dt); if (R.cine) { g.black = damp(g.black || 0, 0, 1.5, dt); g.sky.earthLit = Math.max(g.sky.earthLit, .36 * (1 - sm(R.cine.s - R.cine.cut, 14, 22))); } // starlight and ring light
+    engineFx(dt, t); if (R.vis > .01) g.sky.earthLit = Math.max(g.sky.earthLit, .15 * R.vis); if (g.playing) hud(dt); if (R.cine) { g.black = damp(g.black || 0, 0, 1.5, dt); g.sky.earthLit = Math.max(g.sky.earthLit, .36 - .20 * sm(R.cine.s - R.cine.cut, 14, 22)); } // starlight and ring light
   },
   warn() {
     const o = []; if (R.rad > 0) o.push([R.rad > .55 ? 'bad' : 'warn', 'Radiation']); const d = F.dep; if (d && !d.gone && !R.cine) { const s = nextBurn(); if (R.cd) o.push(['bad', `Engine start in ${mmss(Math.max(0, s))}`]); else if (d.burn && G.st.ambient(G.pl.p) < .5) o.push(['warn', 'You are outside. Hold on']); else if (!d.burn && (s < 150 || d.x > 2 + 1e-4)) { const m = missing(); if (m.length) o.push(['bad', m[0].n.replace(/,.*/, '') + ': not ready']); } } return o;
