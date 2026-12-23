@@ -51,7 +51,7 @@ void main(){
   vec3 sunCol=vec3(1.,.96,.9);
   if(hit){
    if(uGiant>.5){
-    float t=-b-sqrt(disc); vec3 n=ro+rd*t, e=uEarth*n, v=-rd;
+    float t=-b-sqrt(max(disc,0.)); vec3 n=ro+rd*t, e=uEarth*n, v=-rd;
     vec2 uv=uvOf(e); vec2 dx=dFdx(uv), dy=dFdy(uv);
     if(abs(dx.x)>.5) dx.x-=sign(dx.x); if(abs(dy.x)>.5) dy.x-=sign(dy.x);
     float mu=dot(n,uSun), day=smoothstep(-.10,.14,mu);
@@ -74,7 +74,7 @@ void main(){
     col=mix(g,hc*.95+mie*day*.4,hz);
     vec4 R=ringAt(ro,rd,t); col=mix(col,R.rgb,R.a);
    } else {
-    float t=-b-sqrt(disc); vec3 n=ro+rd*t; vec3 e=uEarth*n;
+    float t=-b-sqrt(max(disc,0.)); vec3 n=ro+rd*t; vec3 e=uEarth*n;
     vec2 uv=uvOf(e); vec2 dx=dFdx(uv), dy=dFdy(uv);
     if(abs(dx.x)>.5) dx.x-=sign(dx.x); if(abs(dy.x)>.5) dy.x-=sign(dy.x);
     float mu=dot(n,uSun), day=smoothstep(-.09,.16,mu);
