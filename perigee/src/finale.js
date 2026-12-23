@@ -5,7 +5,6 @@ import { BUILDS, ITEMS, DEPART as D, ORBIT, SITES, CELL, BODY } from './data.js'
 import { V3, Kit, box, cyl, plate, ngon, torus } from './geo.js';
 import { EQUIP } from './equip.js';
 import * as E2 from './equip2.js';
-import * as stand from './stand.js';
 import { World } from './world.js';
 import { Hull, DIRS, faceN, faceX, faceY, pressurized } from './station.js';
 import { prop, wreckNode } from './props.js';
@@ -14,8 +13,7 @@ import { ALT } from './sky.js';
 import { UI, el, $, mmss } from './ui.js';
 import { planOf, placeAt, speedAt } from './orbit.js';
 const cl = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, damp = THREE.MathUtils.damp, PI = Math.PI, R0 = Math.random, NEAR = 10;
-if (EQUIP.engine === EQUIP.telescope) EQUIP.engine = stand.engine; if (EQUIP.guidance === EQUIP.router) EQUIP.guidance = stand.guidance; // no better model yet
-export const tugModel = m => (E2.tugBody || stand.tug)(m);
+export const tugModel = E2.tugBody;
 
 let G, F, R; // the game, the saved state, and the running state
 const fresh = () => ({ cut: [], crates: [], seen: 0, here: 0, dep: null });
@@ -26,15 +24,14 @@ const span = s => s < 5400 ? num(s / 60) + ' min' : s < 172800 ? num(s / 3600, 1
 
 // ------------------------------------------------------------------ the tug
 const NODES = 13; // the cover, 4 fuel elements, 3 titanium, 3 avionics, 2 lithium
-function rodMesh(m) { const k = new Kit(); for (let i = 0; i < 7; i++) { const a = i * PI / 3, r = i ? .062 : 0; k.add('paint', cyl(.031, .031, .62, 6, .004), Math.cos(a) * r, -.2, Math.sin(a) * r, 0x3a3d42); k.add('metal', cyl(.022, .03, .05, 6, .004), Math.cos(a) * r, .13, Math.sin(a) * r, 0xc8a04a); } k.add('metal', plate(ngon(6, .115), [], .03, .006), 0, .02, 0, 0xb9bec6, PI / 2); k.add('metal', cyl(.012, .012, .1, 8), 0, .19, 0, 0xb9bec6); k.add('metal', cyl(.012, .012, .12, 8), 0, .24, 0, 0xc9571c, 0, 0, PI / 2); return k.mesh(m); }
 function coverMesh(m, R) { const k = new Kit(); if (R) { k.add('paint', cyl(R, R, .07, 48, .02), 0, 0, 0, 0xa8a296); k.add('metal', torus(R - .1, .022, 48, 7), 0, .04, 0, 0x8d949c, PI / 2); k.add('paint', cyl(R * .62, R * .66, .06, 40, .02), 0, .05, 0, 0x8a857b); for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI; k.add('metal', cyl(.03, .03, .05, 6), Math.cos(a) * (R - .1), .05, Math.sin(a) * (R - .1), 0xb9bec6); } } else { k.add('paint', box(1.24, .09, 1.24, .02), 0, 0, 0, 0xa8a296); k.add('paint', box(.9, .05, .9, .02), 0, .06, 0, 0x8a857b); for (const x of [-1, 1]) for (const z of [-1, 0, 1]) k.add('metal', cyl(.035, .035, .05, 8), x * .54, .06, z * .5, 0xb9bec6); }
   for (const x of [-.22, .22]) k.add('metal', cyl(.012, .012, .1, 6), x, .12, 0, 0xb9bec6); k.add('metal', cyl(.014, .014, .5, 8), 0, .17, 0, 0xe0a526, 0, 0, PI / 2); return k.mesh(m); }
 World.make.tug = (W, s, node) => {
-  const M = W.g.mats, { mesh, parts: q } = tugModel(E2.tugBody ? M.wreckOut : M.ext), c = q.reactor; s.g.add(mesh); s.rc = c.clone(); s.sz = q.shield ?? c.z + 2.9; s.sr = q.shieldR ?? 1.5; s.under = [];
+  const M = W.g.mats, { mesh, parts: q } = tugModel(M.wreckOut), c = q.reactor; s.g.add(mesh); s.rc = c.clone(); s.sz = q.shield ?? c.z + 2.9; s.sr = q.shieldR ?? 1.5; s.under = [];
   const H = s.hull = Object.create(Hull.prototype); H.off = V3(); s.hc = V3(); H.boxes = q.boxes; // only its boxes and collision tests are used
   // 0: the cover, 1 to 4: fuel, then titanium, avionics, lithium. The numbers are saved, so the order must not change.
   const fuel = q.nodes.slice(0, 4), n0 = fuel[0].n, m0 = fuel.reduce((a, n) => a.addScaledVector(n.p, .25), V3()).addScaledVector(n0, q.lid ?? .16);
-  [{ kind: 'cover', p: m0, n: n0 }, ...q.nodes].forEach(({ kind: k, p, n }, i) => { if (F?.cut.includes(i)) return; const lid = !i, rod = k === 'fuelrod'; node(lid ? 'alloy' : k, p, n, lid ? 2 : 1, lid ? coverMesh(M.ext, q.lidR ?? (E2.tugBody ? .6 : 0)) : rod && !E2.tugBody ? rodMesh(M.ext) : wreckNode(M.ext, k), lid ? .75 : rod ? .24 : .7); const o = s.nodes.at(-1); o.id = i; if (lid) o.label = 'Reactor cover'; if (rod && !F?.cut.includes(0)) { s.nodes.pop(); s.under.push(o); o.m.visible = false; } });
+  [{ kind: 'cover', p: m0, n: n0 }, ...q.nodes].forEach(({ kind: k, p, n }, i) => { if (F?.cut.includes(i)) return; const lid = !i, rod = k === 'fuelrod'; node(lid ? 'alloy' : k, p, n, lid ? 2 : 1, lid ? coverMesh(M.ext, q.lidR ?? .6)  : wreckNode(M.ext, k), lid ? .75 : rod ? .24 : .7); const o = s.nodes.at(-1); o.id = i; if (lid) o.label = 'Reactor cover'; if (rod && !F?.cut.includes(0)) { s.nodes.pop(); s.under.push(o); o.m.visible = false; } });
   q.crates.forEach((p, i) => { if (F?.crates.includes(i)) return; const m = prop('crate', M.ext); m.position.copy(p); m.rotation.set(.4 + i, .3, .2); s.g.add(m); s.crates.push({ m, p: m.position, ax: V3(.3, 1, i).normalize(), id: i }); });
 };
 export const rodsLeft = () => 4 - F.cut.filter(i => i > 0 && i < 5).length;
@@ -134,7 +131,7 @@ function eat() { for (const inv of [...G.st.eqs.filter(e => e.type === 'locker')
 // ------------------------------------------------------------------ machines
 MACH.bigtank = { size: [1.42, 1.42, 7.6], use: (g, e, r) => ({ s: e.hp <= 0 ? r.s : `${num(g.st.prop)} of ${g.st.propCap} kg propellant` }) };
 MACH.engine = {
-  size: EQUIP.engine === stand.engine ? [1.15, 1.15, 7] : [1.5, 1.5, 12.4],
+  size: [1.5, 1.5, 12.4],
   place: (st, c, d) => { if (d !== 4) return 'Mount it on the back, so that it pushes the station forward'; if (st.eqs.some(e => e.type === 'engine')) return 'One engine is enough'; for (const q of st.cells.values()) if (q.z > c.z && Math.abs(q.x - c.x) < 2 && Math.abs(q.y - c.y) < 2) return 'The exhaust would hit the station'; return ''; },
   anim: (st, e, dt, t) => { const p = e.p, k = e.id === R?.eid ? R.rx : 0, h = e.id === R?.eid ? R.hot : 0; p.drums?.forEach((o, i) => { o.rotation.z = PI * (1 - k * (.92 + .03 * Math.sin(t * 2 + i))); }); if (p.pump) p.pump.rotation.y += dt * (R?.eid === e.id ? R.pump : 0); if (p.gimbal) { p.gimbal.rotation.x = k * .012 * Math.sin(t * .9); p.gimbal.rotation.y = k * .012 * Math.sin(t * .73 + 1); } if (p.bell?.emissiveMap) p.bell.emissiveIntensity = 1.7 * h ** 1.7; else if (p.bell) { const c = p.bell.emissive || p.bell.color; if (!p.lit) { p.lit = 1; glowBell(p.bell, e); } c.setRGB(2.6 * h ** 1.6, .72 * h ** 2.8, .13 * h ** 5); } },
   use: (g, e, r) => { if (e.hp <= 0) return { s: r.s }; const m = missing(), d = F.dep; return { s: d?.gone ? 'Shut down. Its work is done.' : d?.burn ? `Running. ${num(g.st.prop)} kg propellant.` : R.hot > .12 ? 'Hot. It cools slowly.' : d ? `Ready. It starts by itself in ${mmss(nextBurn())}.` : !eqOf('guidance') ? 'Shut down. Build a guidance computer to start it.' : m.length ? `Shut down. ${m[0].h}` : 'Shut down. The guidance computer can start it.' }; },
@@ -271,7 +268,7 @@ const FIN = {
   save: () => F,
   get state() { return F; }, get run() { return R; }, depart, stop, wait, checks, nextBurn, field, plan, keepFlying, perWait, apoWait, place: t => place(t), set(x) { F.dep.x = x; R.per = null; setOrbit(); G.ui.orbit(); }, // set: for tests
   update(g, dt, t) {
-    updTug(dt); if (R.w) updWait(dt); else if (!R.cine || F.dep.burn) updDepart(dt, t); const d = F.dep; if (R.loose.length) updLoose(dt);
+    updTug(dt); g.underway = F.dep && (F.dep.burn || !F.dep.gone && nextBurn() < 45) ? 1 : 0; if (R.w) updWait(dt); else if (!R.cine || F.dep.burn) updDepart(dt, t); const d = F.dep; if (R.loose.length) updLoose(dt);
     if (d && !d.gone && R.escT > 2.1 && !R.cine) { R.fade = (R.fade || 0) + dt; g.black = Math.max(g.black || 0, Math.min(1.04, R.fade * 2)); if (R.fade > .6) beginCine(); } if (R.cine) updCine(dt);
   },
   frame(g, dt, t) {

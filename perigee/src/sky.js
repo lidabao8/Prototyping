@@ -10,6 +10,7 @@ in vec3 vDir; out vec4 o;
 uniform vec3 uSun; uniform mat3 uEarth, uStars; uniform sampler2D tDay, tNight, tCloud;
 uniform float uT, uAlt, uNoSun, uLow, uGiant; uniform vec3 uPole;
 uniform float uStorm; uniform mat3 uMag; uniform sampler2D tAur;
+uniform float uZoom; // makes the stars sharper through the telescope
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -23,7 +24,7 @@ vec3 stars(vec3 d){
   for(int k=0;k<2;k++){ float s=k==0?90.:210.; vec3 q=d*s, i=floor(q); vec3 r=h33(i+float(k)*17.);
     if(r.x>(k==0?.985:.978)){ vec3 p=i+.2+.6*h33(i+5.); float a=length(cross(d,normalize(p)))*s;
       float m=pow(r.y,7.)*9.+.16; vec3 t=mix(vec3(1.,.72,.5),vec3(.62,.76,1.),r.z);
-      c+=mix(vec3(1),t,.7)*m*exp(-a*a*(k==0?60.:26.)); } }
+      c+=mix(vec3(1),t,.7)*m*exp(-a*a*(k==0?60.:26.)*uZoom); } }
   vec3 g=normalize(vec3(.35,.8,.48)); float b=dot(d,g), w=exp(-b*b*22.);
   if(w>.02){ float f=fbm(d*5.), f2=fbm(d*13.+3.); float dust=smoothstep(.42,.66,fbm(d*7.+9.))*exp(-b*b*90.);
     c+=w*(vec3(.95,.86,.78)*pow(f*f2*3.1,2.2)*.085)*(1.-dust*.85); }
@@ -234,7 +235,7 @@ export class Sky {
     this.u = {
       uSun: { value: new THREE.Vector3(0, 1, 0) }, uEarth: { value: new THREE.Matrix3() }, uStars: { value: new THREE.Matrix3() },
       tDay: { value: maps.day }, tNight: { value: maps.night }, tCloud: { value: maps.cloud },
-      uT: { value: 0 }, uAlt: { value: ALT }, uNoSun: { value: 0 }, uLow: { value: 0 }, uGiant: { value: maps.giant ? 1 : 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uInv: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
+      uT: { value: 0 }, uAlt: { value: ALT }, uNoSun: { value: 0 }, uZoom: { value: 1 }, uLow: { value: 0 }, uGiant: { value: maps.giant ? 1 : 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uInv: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
       uStorm: { value: 0 }, uMag: { value: new THREE.Matrix3() }, tAur: { value: auroraNoise() },   // uStorm: aurora strength, 0 to 1. Solar storms set it.
     };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({

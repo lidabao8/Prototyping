@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tools/play.cjs",
+    "test": "node tools/test.cjs",
     "start": "python3 -m http.server 8080"
   }
 }

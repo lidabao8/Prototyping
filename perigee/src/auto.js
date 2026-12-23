@@ -285,7 +285,7 @@ MACH.propel = {
 function keep(dt) {
   const S = G.st, H = G.auto.hold, K = AUTO.keep, P = G.pl; H.why = ''; H.bad = false; if (!H.on || !G.done('keeping')) return; const say = (w, b) => { H.why = w; H.bad = !!b; };
   if (!S.eqs.some(e => e.type === 'nav' && e.run)) return say('The navigation console needs power.', 1); const T = S.has('thruster'); if (!T) return say('Mount a thruster outside.', 1); if (S.alt >= H.alt - K.low) return; if (S.prop < K.kg) return say('There is no propellant. Make some from ice.', 1);
-  if (G.burn || G.underway) return say('A burn is running.'); if (S.ambient(P.p) < .5 && S.eqs.some(e => e.type === 'thruster' && e.pos.distanceTo(P.p) < K.clear)) return say('It waits until you are away from the thrusters.');
+  if (G.burn || G.underway || G.fin?.state?.dep) return say('A burn is running.'); if (S.ambient(P.p) < .5 && S.eqs.some(e => e.type === 'thruster' && e.pos.distanceTo(P.p) < K.clear)) return say('It waits until you are away from the thrusters.');
   if ((H.t = (H.t || 0) - dt) > 0) return say('The next burn starts in a few seconds.'); H.t = 5; S.prop -= K.kg; G.burn = { t: 0, d: 3 + K.kg * .06, km: K.kg * .55 * (1 + .25 * (T - 1)), quiet: 1 }; G.snd.play('trim'); if (G.time - (H.told ?? -999) > 90) G.note('Holding altitude', `The station burns ${K.kg} kg of propellant.`, 'info'); H.told = G.time;
 }
 
