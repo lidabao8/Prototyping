@@ -50,7 +50,7 @@ export class Fx {
   dustPuff(p, n, base, count, size, col = [0.2, 0.16, 0.13]) {
     for (let i = 0; i < count; i++) { t0.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14).addScaledVector(n, 6).add(base); this.emit(p, t0, 0.7 + Math.random() * 0.9, size * (0.4 + Math.random()), col, { a: 0.55, grow: size * 1.8, stretch: 0, drag: 1.4 }); }
   }
-  collect(p, base, n) { for (let i = 0; i < n; i++) { t0.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(8 + Math.random() * 14).add(base); this.emit(p, t0, 0.3 + Math.random() * 0.35, 0.16, [0.4, 4, 2.6], { stretch: 0.012, drag: 0.2 }); } }
+  collect(p, base, n, col = [0.4, 4, 2.6]) { for (let i = 0; i < n; i++) { t0.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(8 + Math.random() * 14).add(base); this.emit(p, t0, 0.3 + Math.random() * 0.35, 0.16, col, { stretch: 0.012, drag: 0.2 }); } }
   explode(p, base) {
     const n = t1.set(0, 0, 1).clone();
     for (let i = 0; i < 26; i++) { t0.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(6 + Math.random() * 20).add(base); this.emit(p, t0, 0.5 + Math.random() * 0.8, 1.6 + Math.random() * 2.6, [0.95, 0.27, 0.06], { a: 0.45, grow: 5, stretch: 0, drag: 2 }); }

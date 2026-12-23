@@ -14,13 +14,14 @@
 <div id="hud" aria-hidden="true">
   <div class="score"><b id="h-score">0</b><div id="h-chain"><i></i><span></span></div></div>
   <div class="depth"><canvas id="h-ring"></canvas><i id="h-mark"></i><p id="h-sector"></p><p id="h-job"></p></div>
+  <div id="h-plan" hidden><svg viewBox="0 0 64 128"><path data-p="sensors" d="M27 4h10l5 22H22z"/><path data-p="tank" d="M22 29h20v62H22z"/><path data-p="jetsL" d="M10 32h9v16h-9z"/><path data-p="jetsL" d="M6 82h13v14H6z"/><path data-p="jetsR" d="M45 32h9v16h-9z"/><path data-p="jetsR" d="M45 82h13v14H45z"/><path data-p="gunL" d="M10 51h3v8h6v20H8V59h2z"/><path data-p="gunR" d="M54 51h-3v8h-6v20h11V59h-2z"/><path data-p="engine" d="M24 94h16l6 30H18z"/></svg><p></p></div>
   <p id="h-fps"></p>
   <svg id="marks"><line id="m-line"/><g id="m-nose"><path d="M-17 0h9M17 0h-9M0 -17v9M0 17v-9"/></g><circle id="m-vel" r="5"/><circle class="warn"/><circle class="warn"/><circle class="warn"/>
-    <g id="m-gate"><path d="M0 -9L9 0L0 9L-9 0Z"/><text y="28"></text></g><g id="m-job"><path d="M0 -10L10 0L0 10L-10 0Z"/><text y="30"></text></g><g id="m-r0" class="rv"><text></text></g><g id="m-r1" class="rv"><text></text></g><g id="m-r2" class="rv"><text></text></g><path id="m-cell" d="M0 -9L8 7L0 3L-8 7Z"/></svg>
+    <g id="m-gate"><path d="M0 -9L9 0L0 9L-9 0Z"/><text y="28"></text></g><g id="m-job"><path d="M0 -10L10 0L0 10L-10 0Z"/><text y="30"></text></g><g id="m-r0" class="rv"><text></text></g><g id="m-r1" class="rv"><text></text></g><g id="m-r2" class="rv"><text></text></g><g id="m-p0" class="rv"><text></text></g><g id="m-p1" class="rv"><text></text></g><path id="m-cell" d="M0 -9L8 7L0 3L-8 7Z"/></svg>
   <div id="cluster">
     <div class="speed"><div class="thr"><i id="h-thr"></i></div><p id="h-tnum">54%</p><b id="h-speed">0</b><span>m/s</span></div>
     <div class="bars"><div class="lab"><span id="h-elab">Energy</span><b id="h-enum">100</b></div><div class="en"><i id="h-elag"></i><i id="h-en"></i></div></div>
-    <div class="hull"><div id="h-hull"></div><span id="h-hlab">Hull</span><span id="h-sas">SAS</span><span id="h-pdc">PDC</span></div>
+    <div class="hull"><div id="h-hull"><i></i></div><span id="h-hlab">Hull <b id="h-hnum">100%</b></span><span id="h-sas">SAS</span><span id="h-pdc">PDC</span></div>
   </div>
   <div id="h-call"></div>
   <p id="h-hint"></p>

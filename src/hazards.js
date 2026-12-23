@@ -12,7 +12,7 @@ const SEG = 20, GAP = [6, 7, 13], WRECK = [];
 for (let i = 0; i < SEG; i++) if (!GAP.includes(i)) { const t = i / SEG * 6.2832, u = (i + 1) / SEG * 6.2832; WRECK.push([Math.cos(t) * RING_R, Math.sin(t) * RING_R, 0, Math.cos(u) * RING_R, Math.sin(u) * RING_R, 0, 3.6]); }
 const SPOKE = [[0.35, 18], [2.6, 21], [4.7, 16]]; for (const [t, r] of SPOKE) WRECK.push([Math.cos(t) * r, Math.sin(t) * r, 0, Math.cos(t) * RING_R, Math.sin(t) * RING_R, 0, 1.3]);
 const PYLON = [[-ARC, 0, -5, -ARC, 0, 5, 3], [ARC, 0, -5, ARC, 0, 5, 3]], MINE = [[0, 0, 0, 0, 0, 0, 1.9]];
-const SOLID = { girder: GIRDER, ring: WRECK, arc: PYLON, mine: MINE, vent: [], crate: [] };
+export const SOLID = { girder: GIRDER, ring: WRECK, arc: PYLON, mine: MINE, vent: [], crate: [] };
 export const SIZE = { girder: 40, ring: RING_R + 8, arc: ARC + 6, mine: 5, vent: 0, crate: 9 };
 
 function girderGeo() {

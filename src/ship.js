@@ -123,7 +123,6 @@ export class Ship {
       // Side sponsons: propellant bunkers under their own armour
       const X = s * 1.72; H.push([prism([[-2.3, 0.12, 0.28, 0.1], [-1.5, 0.34, 0.55, 0.18], [3.3, 0.36, 0.6, 0.2], [3.95, 0.24, 0.42, 0.14]], X), dark]);
       for (const [a, b, w0, w1, c] of [[-2.36, -1.42, 0.15, 0.4, mid], [-1.3, 0.1, 0.41, 0.42, plate], [0.22, 1.5, 0.42, 0.43, pale], [1.62, 2.62, 0.43, 0.43, plate], [2.74, 3.7, 0.43, 0.34, mid]]) P.push([prism([[a, w0 - 0.05, w0 + 0.12, 0.13], [a + 0.07, w0, w0 + 0.19, 0.18], [b - 0.07, w1, w1 + 0.19, 0.18], [b, w1 - 0.05, w1 + 0.12, 0.13]], X), c]);
-      for (let i = 0; i < 5; i++) H.push([box(0.05, 0.62, 0.1, s * 2.16, 0, 0.42 + i * 0.22), dark]); // heat exchanger slats
       // Shoulder intakes and conduits in the trench between hull and sponson
       for (const y of [-0.62, 0.62]) H.push([rod([s * 1.52, y, -1.4], [s * 1.52, y, 3.2], 0.06), grey], [rod([s * 1.64, y * 1.02, -0.9], [s * 1.64, y * 1.02, 2.6], 0.035), rust]);
     }
@@ -156,13 +155,34 @@ export class Ship {
     const pg = []; for (const [z, y] of [[-5.9, 0.06], [-5.6, 0.06], [-5.3, 0.06], [-4.9, 0.1], [-2.9, 0.3], [-2.65, 0.3], [-2.4, 0.3]]) for (const s of [-1, 1]) pg.push([box(0.03, 0.055, 0.12, s * (sec(z)[1] + 0.012), y, z), 0xffffff]);
     ext.add(new T.Mesh(merge(pg), new T.MeshBasicMaterial({ color: new T.Color(3.2, 2.3, 1.2) })));
 
-    // Point-defense turrets: a drum that turns, and twin barrels that tilt
-    const gm = paint({ roughness: 0.45, metalness: 0.65, envMapIntensity: 2.6 }, 1), base = merge([[cyl(0.3, 0.36, 0.16, 0, 0, 0), mid], [cyl(0.25, 0.27, 0.1, 0, 0.12, 0), dark]]), drum = merge([[xf(crease(new T.SphereGeometry(0.23, 16, 10), 0.6), 0, 0.2, 0), grey], [box(0.09, 0.26, 0.36, 0.2, 0.24, 0.02), mid], [box(0.09, 0.26, 0.36, -0.2, 0.24, 0.02), mid], [box(0.2, 0.12, 0.2, 0, 0.42, 0.1), pale]]);
-    const barrels = merge([[box(0.24, 0.17, 0.42, 0, 0, 0.02), mid], [box(0.14, 0.1, 0.16, 0, 0.12, -0.08), dark], ...[-1, 1].flatMap(q => [[rod([q * 0.07, 0, -0.15], [q * 0.07, 0, -0.98], 0.032), dark], [rod([q * 0.07, 0, -0.2], [q * 0.07, 0, -0.5], 0.05), grey], [rod([q * 0.07, 0, -0.9], [q * 0.07, 0, -1.02], 0.046), mid]])]);
-    this.guns = []; for (const k of [1, -1]) for (const s of [1, -1]) {
-      const pos = new T.Vector3(s * 0.62, 1.1 * k, -2.35), r = new T.Group(), y = new T.Group(), p = new T.Mesh(barrels, gm), b0 = new T.Mesh(base, gm), d0 = new T.Mesh(drum, gm); for (const m of [p, b0, d0]) m.castShadow = m.receiveShadow = true; p.position.y = 0.24; y.add(d0, p); r.add(b0, y); r.position.copy(pos); if (k < 0) r.rotation.z = Math.PI; ext.add(r); const l = new T.Vector3();
-      const piv = pos.clone(); piv.y += 0.24 * k; this.guns.push({ k, pos: piv, point(d) { l.set(d.x * k, d.y * k, d.z); y.rotation.y = Math.atan2(-l.x, -l.z); p.rotation.x = Math.asin(Math.max(-0.2, Math.min(1, l.y))); this.d = d; }, d: new T.Vector3(0, 0, -1), muzzle(q, o) { o.set(-this.d.z, 0, this.d.x).normalize().multiplyScalar(0.07 * q); return o.addScaledVector(this.d, 1.05).add(piv); } });
-    }
+    // Point defense: one seven-barrel rotary cannon on each side. It lies in a bay under two doors and folds out in stages.
+    // Gun axes: -z is the muzzle, +y points away from the hull. dep goes from 0 (closed) to 1 (ready).
+    const gm = paint({ roughness: 0.42, metalness: 0.7, envMapIntensity: 2.8 }, 1), DL = 1.56, DW = 0.33, steel = 0x6d6a66, F = 2.17;
+    const frame = merge([...[-1, 1].flatMap(q => [[box(0.09, 0.11, DL + 0.26, q * (DW + 0.05), 0.03, 0), mid], [box(DW * 2 + 0.2, 0.11, 0.1, 0, 0.03, q * (DL / 2 + 0.06)), mid], [rod([q * (DW + 0.02), 0.09, -DL / 2], [q * (DW + 0.02), 0.09, DL / 2], 0.028), grey]]), [box(0.16, 0.13, 0.16, 0.1, 0.03, DL / 2 + 0.14), rust]]);
+    const door = q => merge([[box(DW, 0.045, DL, -q * DW / 2, 0.02, 0), plate], [box(DW * 0.6, 0.03, DL * 0.36, -q * DW * 0.5, 0.05, -DL * 0.24), pale], [box(DW * 0.6, 0.03, DL * 0.3, -q * DW * 0.5, 0.05, DL * 0.27), mid], ...[-0.55, 0, 0.55].map(z => [box(0.07, 0.05, 0.12, -q * 0.03, -0.02, z), dark])]);
+    const mount = merge([[cyl(0.17, 0.21, 0.5, 0, -0.42, 0), steel], [cyl(0.25, 0.25, 0.09, 0, -0.2, 0), dark], [cyl(0.21, 0.23, 0.05, 0, -0.13, 0), mid], ...[-1, 1].flatMap(q => [[box(0.06, 0.32, 0.3, q * 0.205, -0.02, 0.02), mid], [rod([q * 0.17, 0, 0], [q * 0.265, 0, 0], 0.075), dark], [rod([q * 0.13, -0.42, 0.16], [q * 0.2, -0.04, 0.12], 0.026), pale]])]);
+    const breech = merge([[lathe([[0.02, -0.26], [0.13, -0.26], [0.155, -0.2], [0.155, 0.1], [0.12, 0.16], [0.02, 0.16]], 20), mid], [box(0.2, 0.12, 0.26, 0, 0.14, -0.04), pale], [box(0.09, 0.07, 0.3, 0.12, 0.1, 0.1), dark], [lathe([[0.02, 0.17], [0.19, 0.17], [0.205, 0.2], [0.205, 0.5], [0.19, 0.53], [0.02, 0.53]], 24), pale], [lathe([[0.19, 0.26], [0.215, 0.26], [0.215, 0.3], [0.19, 0.3]], 24), rust], [lathe([[0.19, 0.41], [0.215, 0.41], [0.215, 0.45], [0.19, 0.45]], 24), dark], ...[0, 1, 2, 3, 4].map(k => [box(0.05, 0.075, 0.075, -0.15 - 0.03 * Math.sin(k * 0.78), 0.05 + 0.05 * Math.sin(k * 0.78), 0.26 - k * 0.085, 0, 0, 0.3), dark])]);
+    const seven = Array.from({ length: 7 }, (_, k) => [Math.cos(k * 0.8976) * 0.078, Math.sin(k * 0.8976) * 0.078]), ringZ = (z, w, q, c) => [lathe([[0.03, z - w], [q, z - w], [q, z + w], [0.03, z + w]], 21), c];
+    const cluster = merge([...seven.flatMap(([x, y]) => [[rod([x, y, 0.1], [x, y, -1.2], 0.025), steel], [rod([x, y, -1.19], [x, y, -1.203], 0.014), 0x060606]]), [rod([0, 0, 0.1], [0, 0, -1.0], 0.034), dark], ringZ(-0.12, 0.04, 0.125, mid), ringZ(-0.56, 0.022, 0.115, dark), ringZ(-1.08, 0.035, 0.118, mid)]);
+    const flashM = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { k: { value: 1 } }, vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `varying vec2 v;uniform float k;void main(){float x=abs(v.x-.5)*2.,y=v.y,w=.16+.8*sin(min(1.,y*1.5)*3.1416*.75),e=max(0.,1.-x/w);gl_FragColor=vec4(mix(vec3(6.,1.7,.25),vec3(11.,7.5,4.),e*e*(1.-y))*e*e*smoothstep(1.,.25,y)*smoothstep(0.,.04,y)*k,1.);}` });
+    const fq = new T.PlaneGeometry(0.62, 1.5); fq.translate(0, 0.75, 0); fq.rotateX(-Math.PI / 2); const back = x => { const c = 1.9, q = x - 1; return 1 + (c + 1) * q * q * q + c * q * q; }, st = (d, a, b) => Math.max(0, Math.min(1, (d - a) / (b - a))), io = x => x * x * (3 - 2 * x);
+    this.guns = [1, -1].map(s => {
+      const root = new T.Group(), lift = new T.Group(), yaw = new T.Group(), tilt = new T.Group(), sled = new T.Group(), doors = [1, -1].map(q => { const m = mk(door(q), this.hullM); m.position.set(q * DW, 0.075, 0); root.add(m); return m; }), add = (g, to, m = gm) => { const x = new T.Mesh(g, m); x.castShadow = x.receiveShadow = true; to.add(x); return x; };
+      root.position.set(s * F, 0, 0.92); root.rotation.z = -s * Math.PI / 2; ext.add(root); add(frame, root); const pit = new T.Mesh(new T.PlaneGeometry(DW * 2, DL).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x050506 })); pit.position.y = 0.03; root.add(pit);
+      const lamps = new T.Mesh(merge([-1, 1].map(q => [box(DW * 1.5, 0.02, 0.03, 0, 0.05, q * (DL / 2 - 0.04)), 0xffffff])), new T.MeshBasicMaterial({ color: 0 })); root.add(lamps);
+      root.add(lift); lift.add(yaw); add(mount, yaw); yaw.add(tilt); add(breech, tilt); tilt.add(sled); const spin = add(cluster, sled), flash = new T.Group(); for (let k = 0; k < 3; k++) { const f = new T.Mesh(fq, flashM); f.rotation.z = k * 1.047; flash.add(f); } flash.position.z = -1.2; flash.visible = false; flash.name = 'flash'; sled.add(flash); lift.visible = false;
+      const H = 0.5, l = new T.Vector3(), tip = new T.Vector3();
+      return { s, pos: new T.Vector3(s * (F + H), 0, 0.92), H, flash,
+        pose(dep, dir, turn, hot) {
+          const open = back(io(st(dep, 0, 0.24))), up = back(st(dep, 0.17, 0.46)), sw = back(io(st(dep, 0.4, 0.76))), ex = back(st(dep, 0.72, 0.9)); l.set(-s * dir.y, s * dir.x, dir.z);
+          doors[0].rotation.z = -2.05 * open; doors[1].rotation.z = 2.05 * open; lift.visible = dep > 0.1; lift.position.y = -0.62 + (0.62 + H) * up; const f = Math.min(1, sw), el = Math.asin(Math.max(-0.24, Math.min(1, l.y)));
+          yaw.rotation.y = Math.atan2(-l.x, -l.z) * (dep >= 1 ? 1 : f * f); tilt.rotation.x = Math.PI * (1 - sw) + el * f; sled.position.z = 0.42 * (1 - ex); spin.rotation.z = turn; lamps.material.color.setRGB(3.4, 1.3, 0.2).multiplyScalar(io(st(dep, 0.04, 0.2)) * (dep < 1 ? 1 : 0.35));
+          flash.visible = hot > 0; if (hot > 0) { flash.rotation.z = Math.random() * 6.28; const z = 0.6 + Math.random() * 0.7; flash.scale.set(z, z, 0.6 + Math.random() * 0.9); }
+        },
+        // The real end of the barrels in the world, from the model itself
+        muzzle(o) { sled.updateWorldMatrix(true, false); return o.copy(tip.set(0, 0.06, -1.24)).applyMatrix4(sled.matrixWorld); } };
+    });
+    this.guns.forEach(g => g.pose(0, new T.Vector3(0, 0, -1), 0, 0));
 
     // Main engine plume and glow
     this.pu = { uT: { value: 0 }, uP: { value: 1 }, uBoost: { value: 0 }, uLen: { value: 1 } };
@@ -206,7 +226,7 @@ export class Ship {
   }
   // A second ship for a rival pilot: same shape, its own paint and engine
   twin(color) {
-    const root = new T.Group(), hull = this.ext.clone(); hull.children[0].material = hullMat(this.env, { roughness: 0.62, metalness: 0.3, envMapIntensity: 2.8, color }, 0); root.add(hull);
+    const root = new T.Group(), hull = this.ext.clone(); hull.children[0].material = hullMat(this.env, { roughness: 0.62, metalness: 0.3, envMapIntensity: 2.8, color }, 0); hull.traverse(m => { if (m.material === this.hullM) m.material = hull.children[0].material; }); root.add(hull);
     const pm = this.plumes[0].material.clone(); for (const p of this.plumes) { const o = new T.Mesh(p.geometry, pm); o.position.copy(p.position); o.frustumCulled = false; root.add(o); } root.visible = false; this.scene.add(root); return { root, u: pm.uniforms };
   }
   resetTrails() { this.trails.forEach(t => (t.pts.length = 0)); }

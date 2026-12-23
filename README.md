@@ -41,13 +41,27 @@ Full energy is 300. A normal cell gives 30 and every fifth cell gives 75. The ce
 
 ### Point defense
 
-Four turrets (`src/pdc.js`) shoot rocks up to about 40 m in size that come near the path of the ship. Each round is a real object that flies at 1,260 m/s. A new target starts with a wrong lead, so the first rounds miss, and the aim then improves. High speed makes the correction slow and the spread wide. A broken rock becomes pieces, gravel and sparks that bounce off rocks, wrecks and the ship without damage. Key: F. The replay fires the same rounds again.
+One seven-barrel rotary cannon on each side (`src/pdc.js`, model in `src/ship.js`). The cannons are folded in until you collect ammunition (orange shells), which gives 14 seconds. The time counts only while the guns are out, so F stows them and saves the ammunition.
+
+- **Targets:** the rock with the smallest gap to the present path of the ship comes first. Rocks with the same gap go by time to impact. Range: 1.2 km.
+- **Aim:** each round is a real object that leaves the real barrel end at 1,260 m/s. A new target starts with a wrong lead, so the first rounds miss. High speed makes the correction slow and the spread wide.
+- **Rocks:** a rock of 20 m radius takes about 35 hits, 75 m about 215, and 150 m about 550. Pieces bounce off rocks, wrecks and the ship without damage.
+
+### Hull
+
+The hull is a percentage. The damage of a hit grows with the impact speed and with the size of the rock (`harm` in `src/main.js`). The hull does not repair itself. Each pale blue plate gives back 25%.
+
+On Hard, a hit also damages the part that it touches (engine, left or right jets, sensors, tank, left or right gun). The plan on the left of the screen shows the parts, and damaged places smoke and spark. Engine: lower maximum throttle. Jets: slow turns and slides. Sensors: lost markers. Tank: energy leak. Guns: wide spread, then jams. A plate repairs the worst part fully and each other part by 25%.
+
+### Replay files
+
+A replay is plain data: ship poses, final state of the rocks, shots and events (`src/replay.js`). **Save replay** on the end screen writes it to a JSON file of about 400 kB. **Open replay** in the main menu plays such a file.
 
 ### Contracts, rivals, daily run and replay
 
 - **Contracts:** six types of job pay credits. Credits buy upgrades (tank, RCS, engine, hull, collector) and paint. The rules are in `src/jobs.js`.
 - **Rivals:** three pilots fly the lane, take some of the cells and race to the relays (`src/rivals.js`). Turn them off in Settings, Game.
-- **Daily run:** the UTC date gives the seed, so the field is the same for everybody that day. Pilot difficulty, no upgrades. Scores stay in the browser.
+- **Daily run:** the UTC date gives the seed, so the field is the same for everybody that day. Medium difficulty, no upgrades. Scores stay in the browser.
 - **Replay:** the last ten seconds from outside cameras after the ship breaks (`src/replay.js`).
 
 ### Obstacles
