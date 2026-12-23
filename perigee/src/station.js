@@ -19,7 +19,7 @@ export const faceN = DIRS.map(d => V3(...d));
 const faceM = DIRS.map((d, i) => new THREE.Matrix4().makeBasis(ups[i].clone().cross(faceN[i]), ups[i], faceN[i]));
 export const faceX = i => ups[i].clone().cross(faceN[i]), faceY = i => ups[i].clone();
 const PG = {}; const pieceGeos = n => PG[n] ||= PIECES[n]();
-const hash = (x, y, z, d) => (Math.imul(x * 73 + y * 179 + z * 283 + d * 37 + 9001, 2654435761) >>> 0) / 4294967296;
+export const hash = (x, y, z, d) => (Math.imul(x * 73 + y * 179 + z * 283 + d * 37 + 9001, 2654435761) >>> 0) / 4294967296;
 
 // Hull drawing and collision for a set of cells. The station and the wrecks both use it.
 export class Hull {
@@ -135,7 +135,7 @@ export class Station extends Hull {
     const old = this.doors; this.doors = []; for (const c of this.cells.values()) if (c.type === 'airlock') { c.st ||= { p: 1, inner: 1, outer: 0, to: 1, ph: 0 }; for (let d = 0; d < 6; d++) { const out = c.out === d; if (!out && !this.open(c, d)) continue; let D = old.find(o => o.c === c && o.d === d); if (!D) { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(faceM[d]).setPosition(this.center(c).addScaledVector(faceN[d], 2.06)); const gs = pieceGeos('leaf'); const mk = () => { const h = new THREE.Group(); for (const k in gs) { const q = new THREE.Mesh(gs[k], this.mats.int[k]); q.castShadow = q.receiveShadow = k === 'paint'; h.add(q); } return h; }; const a = mk(), b = mk(); b.rotation.z = Math.PI; g.add(a, b); this.eg.add(g); D = { c, d, out, g, a, b, v: 0 }; } else old.splice(old.indexOf(D), 1); D.box = this.slab(c, d, -1.1, 1.1, -1.1, 1.1, 1.98, 2.14, { door: D }); this.doors.push(D); } } for (const o of old) this.eg.remove(o.g);
     this.vol = this.occ(); this.dirty = true; const L = this.cells.values.bind(this.cells); this.nl = roomSum(L(), 'loss'); this.ns = roomSum(L(), 'sun'); this.nw = roomSum(L(), 'lamp'); this.after?.();
   }
-  occ() { const o = []; for (const c of this.cells.values()) if (pressurized(c)) o.push([c.x, c.y, c.z]); return o; }
+  occ() { const o = []; for (const c of this.cells.values()) if (pressurized(c) && !room(c).clear) o.push([c.x, c.y, c.z]); return o; } // dust shows sunbeams, but not in glass rooms, where it would hide the view
   cellAt(p) { return this.cell(Math.round(p.x / CELL), Math.round(p.y / CELL), Math.round(p.z / CELL)) || (this.domes && cupola(this, p, CELL)) || undefined; }
   // Air at a point: 1 in the cabin, 0 in vacuum, between while an airlock pumps.
   ambient(p) { const c = this.cellAt(p); if (!pressurized(c)) return 0; if (c.type === 'airlock') return c.st.p; return 1; }

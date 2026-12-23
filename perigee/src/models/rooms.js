@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Kit, box, cyl, pipe, torus, ball, plate, rect, ngon, lathe, row, cap } from '../geo.js';
 import { PIECES, OUTSIDE, C, dec } from '../structure.js';
 import { glassW, glassFace, freeFace, axis, curveU, CUP } from '../cells.js';
-const PI = Math.PI, TAU = PI * 2, cos = Math.cos, sin = Math.sin, HEX = 0x8f949b, INK = 0x15171a, ALU = 0xdfe1df, WARM = 0xd9c7a6, NAVY = 0x27384c, SAND = 0xe2d8c3, WOOD = 0x9c6b3f, OCHRE = 0xc98a2e, TOOL = 0xe07a22;
+const PI = Math.PI, TAU = PI * 2, cos = Math.cos, sin = Math.sin, HEX = 0x8f949b, INK = 0x15171a, ALU = 0xdfe1df, WARM = 0xd9c7a6, NAVY = 0x27384c, SAND = 0xe2d8c3, WOOD = 0x86684c, OCHRE = 0xc98a2e, TOOL = 0xe07a22;
 const own = g => { g.userData.own = 1; return g; };
 // A curved sheet: f(u, v) gives [x, y, z]. in_: seen from the inside of the room.
 const surf = (f, u0, u1, v0, v1, nu, nv, in_) => {
@@ -21,8 +21,8 @@ const corners = fn => { for (const x of [-1, 1]) for (const y of [-1, 1]) for (c
 // ---------------------------------------------------------------- greenhouse
 const GW = (u, v) => [u, v, glassW(u, v)], GR = (u, v) => [u, v, glassW(u, v, 1)];
 function ghSide() { // glass bay with a planter sill below
-  const k = new Kit(), e = 1.84, U = [-1.84, -1.1, -.37, .37, 1.1, 1.84], V = [-.5, .3, 1.05, 1.8], z = (u, v, d) => { const p = GW(u, v); p[2] += d; return p; };
-  k.add('glass', surf(GW, -e, e, -.5, 1.8, 16, 10), 0, 0, 0, 0xd8f0ff); k.add('glass', surf((u, v) => z(u, v, -.045), -e, e, -.5, 1.8, 16, 10), 0, 0, 0, 0xd8f0ff);
+  const k = new Kit(), e = 1.84, U = [-1.84, -.92, 0, .92, 1.84], V = [-.5, .62, 1.8], z = (u, v, d) => { const p = GW(u, v); p[2] += d; return p; };
+  k.add('glass', surf((u, v) => z(u, v, -.045), -e, e, -.5, 1.8, 16, 10), 0, 0, 0, 0xd8f0ff);
   for (const u of U) k.add('paint', pipe(line(v => z(u, v, -.02), -.5, 1.8, 7), Math.abs(u) > 1.5 ? .042 : .03, 7, 12), 0, 0, 0, 0xf2f3ef);
   for (const v of V) { k.add('paint', pipe(line(u => z(u, v, -.02), -e, e, 12), v === -.5 || v === 1.8 ? .05 : .026, 7, 22), 0, 0, 0, 0xf2f3ef); if (v > -.4 && v < 1.7) for (const u of U.slice(1, -1)) k.add('metal', cyl(.052, .052, .03, 12, .006), ...z(u, v, .012), C.steel, PI / 2); }
   // sill: white shell outside, a shelf and a panel inside
@@ -34,11 +34,13 @@ function ghSide() { // glass bay with a planter sill below
   return k.geos(); }
 function ghRoof() {
   const k = new Kit(), e = 1.84, U = [-1.84, -.92, 0, .92, 1.84], z = (u, v, d) => { const p = GR(u, v); p[2] += d; return p; };
-  k.add('glass', surf(GR, -e, e, -e, e, 16, 16), 0, 0, 0, 0xd8f0ff); k.add('glass', surf((u, v) => z(u, v, -.045), -e, e, -e, e, 16, 16), 0, 0, 0, 0xd8f0ff);
+  k.add('glass', surf((u, v) => z(u, v, -.045), -e, e, -e, e, 16, 16), 0, 0, 0, 0xd8f0ff);
   for (const u of U) { const r = Math.abs(u) > 1.5 ? .045 : .03; k.add('paint', pipe(line(v => z(u, v, -.02), -e, e, 12), r, 7, 20), 0, 0, 0, 0xf2f3ef); k.add('paint', pipe(line(v => z(v, u, -.02), -e, e, 12), r, 7, 20), 0, 0, 0, 0xf2f3ef); for (const v of U.slice(1, -1)) if (Math.abs(u) < 1.5) k.add('metal', cyl(.055, .055, .03, 12, .006), ...z(u, v, .012), C.steel, PI / 2); }
   // two lamp rails with a white housing, for the night side
   for (const s of [-1, 1]) { k.add('paint', box(3.3, .16, .06, .02), 0, s * .92, 1.93, 0xf2f3ef); k.add('lamp', box(3.1, .07, .02, .006), 0, s * .92, 1.893, 0xffe6d2); for (const x of [-1.4, 0, 1.4]) rod(k, 'metal', [x, s * .92, 1.95], [x, s * .92, glassW(x, .92, 1)], .012, C.steel, 6); }
   return k.geos(); }
+// The outer panes reflect the planet and the sky.
+const ghPane = roof => () => { const k = new Kit(); k.add('glass', roof ? surf(GR, -1.84, 1.84, -1.84, 1.84, 16, 16) : surf(GW, -1.84, 1.84, -.5, 1.8, 16, 10), 0, 0, 0, 0xe6f6ff); return k.geos(); };
 function ghFloor() {
   const k = new Kit(); k.add('paint', box(3.86, 3.86, .05), 0, 0, 2.0, C.graph);
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) k.at(sx * .82, sy * .82, 1.92, 0, 0, 0, k => { k.add('paint', box(1.5, 1.5, .05, .015), 0, 0, .03, 0x4c5a50); row(11, .125, y => k.add('metal', box(1.4, .022, .03, .004), 0, y, -.004, 0x9fa8a2)); row(4, .42, x => k.add('metal', box(.022, 1.4, .02, .004), x, 0, .004, 0x9fa8a2)); for (const a of [-1, 1]) for (const b of [-1, 1]) bolt(k, a * .7, b * .7, -.012, .014); });
@@ -49,7 +51,7 @@ function ghFrame() { // round tubes, so that the skeleton looks light
   corners((x, y, z) => { k.add('metal', ball(.2, 18, 12), x * 2.0, y * 2.0, z * 2.0, 0xc9ced6); k.add('paint', ball(.17, 14, 10), x * 1.84, y * 1.84, z * 1.84, 0xdfe2dc); }); return k.geos(); }
 
 // ---------------------------------------------------------------- storage bay: a drum. Side pieces have the axis along X.
-const RO = 2.16, RI = 1.98, Q = PI / 4;
+const RO = 2.16, RI = 1.98, RN = 1.44, Q = PI / 4;
 const arc = (R, x) => t => [x, sin(t) * R, cos(t) * R], bend = (k, m, R, x, r, col, t = Q) => k.add(m, pipe(line(arc(R, x), -t, t, 10), r, 7, 16), 0, 0, 0, col);
 const skin = (k, m, R, x0, x1, t0, t1, col, in_) => k.add(m, surf((x, t) => [x, sin(t) * R, cos(t) * R], x0, x1, t0, t1, 1, Math.max(3, Math.round((t1 - t0) * 9)), in_), 0, 0, 0, col);
 function stOut() {
@@ -63,6 +65,8 @@ function stIn() { // liner, ribs, tie-down track
   const k = new Kit(); skin(k, 'paint', RI, -1.95, 1.95, -Q, Q, 0xa9b0b2, 1);
   for (const [x0, x1] of [[-1.75, -.65], [-.55, .55], [.65, 1.75]]) for (const [a, b] of [[-Q + .05, -.04], [.04, Q - .05]]) skin(k, 'cloth', RI - .02, x0, x1, a, b, 0xd6d3c8, 1);
   for (const x of [-1.85, -.6, .6, 1.85]) { bend(k, 'metal', RI - .03, x, .03, C.steel); for (let i = -2; i < 3; i++) { const t = i * Q / 2.6; k.at(x, sin(t) * (RI - .06), cos(t) * (RI - .06), -t, 0, 0, k => k.add('metal', torus(.035, .008, 12, 5), 0, 0, 0, C.gold)); } }
+  // the cargo net stands on posts, and the boxes go behind it
+  for (let i = 0; i < 9; i++) k.add('cloth', pipe(line(arc(RN, -1.8 + i * .45), -Q * .96, Q * .96, 8), .0075, 4, 10), 0, 0, 0, 0xe8c88a); for (let i = 0; i < 6; i++) { const t = (i - 2.5) * Q * 1.92 / 5; k.add('cloth', cyl(.0075, .0075, 3.7, 4, 0), 0, sin(t) * RN, cos(t) * RN, 0xe8c88a, 0, 0, PI / 2); } for (const x of [-1.85, 1.85]) for (const t of [-.6, 0, .6]) { rod(k, 'metal', [x, sin(t) * (RI - .03), cos(t) * (RI - .03)], [x, sin(t) * RN, cos(t) * RN], .014, C.steel, 6); k.add('metal', torus(.028, .007, 10, 5), x, sin(t) * RN, cos(t) * RN, C.gold, -t); } bend(k, 'metal', RN, -1.85, .014, C.steel, Q * .96); bend(k, 'metal', RN, 1.85, .014, C.steel, Q * .96); k.at(0, sin(.0) * RN, RN, 0, 0, 0, k => rail(k, 0, 0, 0, .7, false));
   k.add('metal', box(3.6, .09, .03, .006), 0, 0, RI - .02, C.steel); row(14, .25, x => k.add('rubber', cyl(.022, .022, .012, 10, 0), x, 0, RI - .038, INK, PI / 2)); return k.geos(); }
 function stPort() { // a side hatch block through the curved wall
   const k = new Kit(); k.add('paint', plate(rect(3.0, 3.0, .16), [oct(1.12)], .66, .03), 0, 0, 1.87, C.bone); k.add('metal', plate(rect(3.12, 3.12, .18), [oct(1.24)], .1, .02), 0, 0, 2.16, C.steel);
@@ -133,7 +137,7 @@ function quOut() { const k = new Kit(), z = (u, v, d) => { const p = PW(u, v); p
   k.at(...z(.65, -.65, .02), 0, 0, 0, k => { k.add('paint', box(.5, .3, .02, .008), 0, 0, 0, C.white); dec(k, 'noStep', .11, 0, 0, .0115); }); return k.geos(); }
 function quIn(kind) { const k = new Kit(); k.add('paint', box(3.86, 3.86, .05), 0, 0, 2.0, 0x4a3f36); const soft = kind === 'floor' ? 0x77684f : kind === 'ceil' ? 0xf0e8d8 : SAND;
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) k.at(sx * .82, sy * .82, 1.92, 0, 0, 0, k => { if (kind === 'ceil') { k.add('cloth', box(1.52, 1.52, .1, .048), 0, 0, .03, soft); k.add('paint', cyl(.3, .3, .05, 32, .015), 0, 0, -.03, C.white, PI / 2); k.add('lamp', cyl(.24, .24, .02, 32, .004), 0, 0, -.06, 0xffe2b8, PI / 2); return; }
-    if (kind === 'wall' && sy < 0) { k.add('paint', box(1.5, 1.5, .05, .02), 0, 0, .03, WOOD); row(5, .3, y => { k.add('paint', box(1.46, .27, .03, .008), 0, y, -.005, y > .4 || y < -.4 ? 0xa87544 : 0xb07d4a); }); if (sx > 0) { k.add('cloth', box(.9, .5, .1, .04), 0, -.1, -.05, 0x6b7f73); k.add('cloth', box(.84, .06, .02, .008), 0, .12, -.1, 0x54655b); k.add('metal', torus(.022, .006, 12, 5), 0, .12, -.115, C.gold); } return; }
+    if (kind === 'wall' && sy < 0) { k.add('paint', box(1.5, 1.5, .05, .02), 0, 0, .03, WOOD); row(5, .3, y => { k.add('paint', box(1.46, .27, .03, .008), 0, y, -.005, y > .4 || y < -.4 ? 0x927354 : 0x9b7b5a); }); if (sx > 0) { k.add('cloth', box(.9, .5, .1, .04), 0, -.1, -.05, 0x6b7f73); k.add('cloth', box(.84, .06, .02, .008), 0, .12, -.1, 0x54655b); k.add('metal', torus(.022, .006, 12, 5), 0, .12, -.115, C.gold); } return; }
     for (const x of [-.38, .38]) for (const y of [-.38, .38]) { k.add('cloth', box(.75, .75, .1, .048), x, y, .02, soft); k.add('metal', cyl(.022, .022, .02, 12, .006), x, y, -.034, C.gold, PI / 2); } });
   if (kind === 'wall') { k.add('paint', box(3.5, .09, .06, .015), 0, 0, 1.91, WOOD); k.add('cloth', box(.07, 1.7, .03, .012), 0, .86, 1.9, OCHRE); rail(k, 0, 0, 1.885, 1.2, false, WOOD); } if (kind === 'floor') rail(k, 0, 0, 1.905, 1.0, true, WOOD); return k.geos(); }
 function quFrame() { const k = new Kit(); edges((k, a, b, i, top) => { k.add('cloth', cyl(.3, .3, 3.7, 18, .1), 0, a * 1.98, b * 1.98, 0xd3c7ad, 0, 0, PI / 2); for (const x of [-1.3, 0, 1.3]) k.add('cloth', cyl(.312, .312, .11, 18, .004), x, a * 1.98, b * 1.98, x ? 0xb98a4a : OCHRE, 0, 0, PI / 2); k.at(0, a * 1.80, b * 1.80, Math.atan2(b, a), 0, 0, k => { k.add('cloth', box(3.6, .1, .44, .045), 0, 0, 0, i === 1 ? 0xb9a688 : 0x8b7455); if (top) k.add('lamp', box(3.0, .02, .05, .006), 0, -.055, .08, 0xffcf96); }); }, k); corners((x, y, z) => { k.add('cloth', ball(.4, 20, 14), x * 1.93, y * 1.93, z * 1.93, 0xd3c7ad); k.add('cloth', ball(.26, 12, 8), x * 1.8, y * 1.8, z * 1.8, 0x8b7455); }); return k.geos(); }
@@ -145,7 +149,7 @@ function cup() { // six side windows and a round one, with open shutters
   k.add('glass', cyl(R2 - .16, R2 - .16, .015, 40, .002), 0, 0, Z1 + .02, 0xdfeaff, PI / 2);
   for (let i = 0; i < 6; i++) { const a0 = six(R1 + .02, Z0, i), a1 = six(R1 + .02, Z0, i + 1), b0 = six(R2 + .06, Z1 - .02, i), b1 = six(R2 + .06, Z1 - .02, i + 1), mix = (p, q, t) => p.map((v, j) => v + (q[j] - v) * t), F = (u, v) => mix(mix(a0, a1, u), mix(b0, b1, u), v); rod(k, 'paint', a0, b0, .065, C.white, 12); k.add('glass', surf(F, .03, .97, .05, .95, 1, 1), 0, 0, 0, 0xdfeaff); for (const v of [.06, .94]) rod(k, 'metal', F(.06, v), F(.94, v), .026, HEX, 8);
     for (const u of [.09, .91]) rod(k, 'metal', F(u, .06), F(u, .94), .022, HEX, 8);
-    const am = (i + .5) / 6 * TAU + PI / 6; k.at(cos(am) * (R1 * .866 + .12), sin(am) * (R1 * .866 + .12), Z0 + .14, 0, 0, am, k => k.at(0, 0, 0, 0, .52, 0, k => { // shutter, folded back
+    const am = (i + .5) / 6 * TAU + PI / 6; k.at(cos(am) * (R1 * .866 + .12), sin(am) * (R1 * .866 + .12), Z0 + .14, 0, 0, am, k => k.at(0, 0, 0, 0, -.62, 0, k => { // shutter, folded back
       k.add('metal', cyl(.035, .035, 1.2, 10), 0, 0, 0, C.steel); const s = [[0, -.72], [.92, -.5], [.92, .5], [0, .72]].map(p => new THREE.Vector2(...p)); k.add('paint', plate(s, [], .05, .015), .04, 0, .03, C.white); k.add('foil', box(.7, .8, .06, .025), .48, 0, -.02, 0xd9a441); for (const y of [-.4, 0, .4]) k.add('paint', box(.8, .05, .03, .01), .48, y, .065, 0xcfcdc6); k.add('metal', box(.1, .2, .1, .015), 0, -.45, .02, HEX); })); }
   dec(k, 'noStep', .1, 1.6, 1.8, 2.1755); dec(k, 'hand', .08, -1.5, 1.8, 2.1755); for (const s of [-1, 1]) rail(k, s * 1.85, 0, 2.18, 1.4, true, C.gold, 1); return k.geos(); }
 function cupIn() { const k = new Kit(); k.add('cloth', plate(rect(3.8, 3.8, .1), [ngon(6, R1 + .02, PI / 6)], .12, .05, 2), 0, 0, 1.93, NAVY); k.add('cloth', plate(ngon(6, R1 + .24, PI / 6), [ngon(6, R1 - .03, PI / 6)], .16, .07, 3), 0, 0, 1.86, 0x3b5068);
@@ -154,8 +158,8 @@ function cupIn() { const k = new Kit(); k.add('cloth', plate(rect(3.8, 3.8, .1),
 function doIn(kind) { const k = new Kit(); k.add('paint', box(3.86, 3.86, .05), 0, 0, 2.0, 0x171c22); for (const sx of [-1, 1]) for (const sy of [-1, 1]) k.at(sx * .82, sy * .82, 1.93, 0, 0, 0, k => { for (let i = 0; i < 3; i++) k.add('cloth', box(1.5, .485, .1, .046), 0, (i - 1) * .505, .02, kind ? 0x202b38 : NAVY); for (let i = 0; i < 2; i++) for (const x of [-.5, 0, .5]) k.add('metal', cyl(.016, .016, .016, 10, .004), x, (i - .5) * .505, -.018, C.steel, PI / 2); }); rail(k, 0, 0, 1.9, 1.3, !!kind, C.steel); return k.geos(); }
 function doFrame() { const k = new Kit(); edges((k, a, b, i, top) => { k.at(0, a * 1.83, b * 1.83, Math.atan2(b, a), 0, 0, k => { k.add('paint', box(3.62, .06, .4, .02), 0, 0, 0, 0x232a32); k.add('lamp', box(2.6, .015, .018, .004), 0, -.04, .12, 0xff9a4a, 0, 0, 0); k.add('metal', cyl(.018, .018, 3.4, 8), 0, -.05, -.08, 0x8f949b, 0, 0, PI / 2); }); k.add('paint', box(4.38, .24, .24, .03), 0, a * 2.07, b * 2.07, 0xaeb2b4); }, k); corners((x, y, z) => { k.add('paint', ball(.24, 12, 8), x * 1.84, y * 1.84, z * 1.84, 0x232a32); k.add('paint', box(.34, .34, .34, .05), x * 2.03, y * 2.03, z * 2.03, 0x8d9296); }); return k.geos(); }
 
-Object.assign(PIECES, { ghSide, ghRoof, ghFloor, ghFrame, stOut, stIn, stPort, stEndO, stEndI, stDoor, stFrame, stPad: pad, tuFrame, tuOut, tuIn, tuTube, tuStub, wsOut, wsRoof, wsEnd, wsIn, wsFloor, wsFrame, quOut, quWall: () => quIn('wall'), quCeil: () => quIn('ceil'), quFloor: () => quIn('floor'), quFrame, cup, cupIn, doWall: () => doIn(0), doFloor: () => doIn(1), doFrame });
-Object.assign(OUTSIDE, { stOut: 1, stEndO: 1, stPad: 1, tuOut: 1, tuStub: 1, wsOut: 1, wsRoof: 1, wsEnd: 1, quOut: 1, cup: 1 });
+Object.assign(PIECES, { ghSide, ghRoof, ghPane: ghPane(0), ghTop: ghPane(1), ghFloor, ghFrame, stOut, stIn, stPort, stEndO, stEndI, stDoor, stFrame, stPad: pad, tuFrame, tuOut, tuIn, tuTube, tuStub, wsOut, wsRoof, wsEnd, wsIn, wsFloor, wsFrame, quOut, quWall: () => quIn('wall'), quCeil: () => quIn('ceil'), quFloor: () => quIn('floor'), quFrame, cup, cupIn, doWall: () => doIn(0), doFloor: () => doIn(1), doFrame });
+Object.assign(OUTSIDE, { ghPane: 1, ghTop: 1, stOut: 1, stEndO: 1, stPad: 1, tuOut: 1, tuStub: 1, wsOut: 1, wsRoof: 1, wsEnd: 1, quOut: 1, cup: 1 });
 
 // ---------------------------------------------------------------- how each room is put together
 // h: the hull. c: the cell. A: { base, M(d): face matrix, put, slab(d, u0, u1, v0, v1, w0, w1, ref), pass(d): collision of a passage, std(d): the plain wall }
@@ -164,11 +168,11 @@ const wall = (A, d, w1 = 2.2, ref) => A.slab(d, -2.2, 2.2, -2.2, 2.2, 1.9, w1, {
 export const SHAPE = {
   greenhouse(h, c, A) {
     h.put('ghFrame', A.base); for (let d = 0; d < 6; d++) { const m = A.M(d); if (h.open(c, d)) { h.put('door', m); A.pass(d); continue; }
-      if (glassFace(h, c, d)) { h.put(d === 2 ? 'ghRoof' : 'ghSide', m); A.slab(d, -2.2, 2.2, -2.2, 2.2, d === 2 ? 1.95 : 1.9, 2.42, { solid: 1, glass: 1 }); continue; } h.put(d === 3 ? 'ghFloor' : d === 2 ? 'ceil' : 'inA', m); h.put('outA', m); wall(A, d); } },
+      if (glassFace(h, c, d)) { h.put(d === 2 ? 'ghRoof' : 'ghSide', m); h.put(d === 2 ? 'ghTop' : 'ghPane', m); A.slab(d, -2.2, 2.2, -2.2, 2.2, d === 2 ? 1.95 : 1.9, 2.42, { solid: 1, glass: 1 }); continue; } h.put(d === 3 ? 'ghFloor' : d === 2 ? 'ceil' : 'inA', m); h.put('outA', m); wall(A, d); } },
   storage(h, c, A) {
     const a = axis(c), z = (c.out ?? 2) & ~1; h.put('stFrame', A.M(z)); for (let d = 0; d < 6; d++) { const m = A.M(d), end = d >> 1 === a, op = h.open(c, d); if (end) { if (op) { h.put('stDoor', m); A.pass(d); } else { h.put('stEndI', m); h.put('stEndO', m); if (!freeFace(h, c, d)) h.put('stPad', m); wall(A, d); } continue; }
       const u = curveU(d, a), q = u ? m : m.clone().multiply(turnX), s = (v0, v1, w0, w1, x0 = -2.2, x1 = 2.2) => u ? A.slab(d, x0, x1, v0, v1, w0, w1) : A.slab(d, v0, v1, x0, x1, w0, w1); if (op) { h.put('stPort', q); A.pass(d, 1.5); for (const e of [-1, 1]) for (const g of [-1, 1]) s(Math.min(e * .9, e * 1.55), Math.max(e * .9, e * 1.55), 1.35, 1.95, Math.min(g * 1.47, g * 2.2), Math.max(g * 1.47, g * 2.2)); }
-      else { h.put('stOut', q); h.put('stIn', q); if (!freeFace(h, c, d)) h.put('stPad', m); s(-.36, .36, 1.93, 2.16); for (const e of [-1, 1]) { s(Math.min(e * .33, e * .98), Math.max(e * .33, e * .98), 1.72, 2.12); s(Math.min(e * .9, e * 1.55), Math.max(e * .9, e * 1.55), 1.35, 1.95); } } } },
+      else { h.put('stOut', q); h.put('stIn', q); if (!freeFace(h, c, d)) h.put('stPad', m); s(-.34, .34, 1.4, 2.16); for (const e of [-1, 1]) { s(Math.min(e * .3, e * .8), Math.max(e * .3, e * .8), 1.27, 2.14); s(Math.min(e * .76, e * 1.2), Math.max(e * .76, e * 1.2), 1.08, 2.03); s(Math.min(e * 1.15, e * 1.6), Math.max(e * 1.15, e * 1.6), 1.1, 1.9); } } } },
   tunnel(h, c, A) {
     h.put('tuFrame', A.base); for (let d = 0; d < 6; d++) { const m = A.M(d); if (h.open(c, d)) { h.put('tuTube', m); A.pass(d, 1.3, 1.42, 2.22); continue; } h.put('tuIn', m); h.put('tuOut', m); if (!freeFace(h, c, d)) { h.put('tuStub', m); A.slab(d, -.9, .9, -.9, .9, 1.45, 2.2, {}); } A.slab(d, -1.45, 1.45, -1.45, 1.45, 1.27, 1.48, { solid: 1 }); } },
   workshop(h, c, A) {
@@ -183,8 +187,8 @@ export const SHAPE = {
 };
 // Shadow shapes: q adds one flat piece from four points; P(u, v, w) is a point on face d. Return true to skip the plain wall.
 export const SHADE = {
-  greenhouse(h, c, d, q, P) { if (!glassFace(h, c, d)) return false; const top = d === 2, bar = (a, b, n = 6) => { for (let i = 0; i < n; i++) { const [p, r] = [a(i / n), a((i + 1) / n)], [s, t] = [b(i / n), b((i + 1) / n)]; q(p, r, t, s); } }, W = (u, v) => P(u, v, glassW(u, v, top)), U = top ? [-.92, 0, .92] : [-1.1, -.37, .37, 1.1], L = 1.84, v0 = top ? -L : -.5;
-    for (const u of U) bar(t => W(u - .035, v0 + (L - v0) * t), t => W(u + .035, v0 + (L - v0) * t)); for (const v of top ? U : [.3, 1.05]) bar(t => W(-L + 2 * L * t, v - .03), t => W(-L + 2 * L * t, v + .03)); if (!top) for (let i = 0; i < 4; i++) { const a = -L + i * .92, b = a + .92; q(P(a, -2.1, 1.96), P(b, -2.1, 1.96), W(b, -.5), W(a, -.5)); } for (const s of [-1, 1]) { q(P(s * 1.84, -2.1, 1.95), P(s * 2.1, -2.1, 1.95), P(s * 2.1, 2.1, 1.95), P(s * 1.84, 2.1, 1.95)); q(P(-2.1, s * 1.84, 1.95), P(2.1, s * 1.84, 1.95), P(2.1, s * 2.1, 1.95), P(-2.1, s * 2.1, 1.95)); } return true; },
+  greenhouse(h, c, d, q, P) { if (!glassFace(h, c, d)) return false; const top = d === 2, bar = (a, b, n = 6) => { for (let i = 0; i < n; i++) { const [p, r] = [a(i / n), a((i + 1) / n)], [s, t] = [b(i / n), b((i + 1) / n)]; q(p, r, t, s); } }, W = (u, v) => P(u, v, glassW(u, v, top)), U = [-.92, 0, .92], L = 1.84, v0 = top ? -L : -.5;
+    for (const u of U) bar(t => W(u - .035, v0 + (L - v0) * t), t => W(u + .035, v0 + (L - v0) * t)); for (const v of top ? U : [.62]) bar(t => W(-L + 2 * L * t, v - .03), t => W(-L + 2 * L * t, v + .03)); if (!top) for (let i = 0; i < 4; i++) { const a = -L + i * .92, b = a + .92; q(P(a, -2.1, 1.96), P(b, -2.1, 1.96), W(b, -.5), W(a, -.5)); } for (const s of [-1, 1]) { q(P(s * 1.84, -2.1, 1.95), P(s * 2.1, -2.1, 1.95), P(s * 2.1, 2.1, 1.95), P(s * 1.84, 2.1, 1.95)); q(P(-2.1, s * 1.84, 1.95), P(2.1, s * 1.84, 1.95), P(2.1, s * 2.1, 1.95), P(-2.1, s * 2.1, 1.95)); } return true; },
   storage(h, c, d, q, P) { const a = axis(c); if (d >> 1 === a) { if (h.open(c, d)) return false; const n = 16; for (let i = 0; i < n; i++) { const t = i / n * TAU, s = (i + 1) / n * TAU; q(P(0, 0, 2.03), P(cos(t) * 2.06, sin(t) * 2.06, 2.0), P(cos(s) * 2.06, sin(s) * 2.06, 2.0), P(0, 0, 2.03)); } return true; } const u = curveU(d, a), X = (x, v, w) => u ? P(x, v, w) : P(v, x, w), op = h.open(c, d); if (op) for (const s of [-1, 1]) { q(X(s * 1.12, -1.5, 1.95), X(s * 1.5, -1.5, 1.95), X(s * 1.5, 1.5, 1.95), X(s * 1.12, 1.5, 1.95)); q(X(-1.12, s * 1.12, 1.95), X(1.12, s * 1.12, 1.95), X(1.12, s * 1.5, 1.95), X(-1.12, s * 1.5, 1.95)); }
     for (let i = 0; i < 6; i++) { const t = -Q + i * Q / 3, r = t + Q / 3; for (const [a0, a1] of op ? [[-2.1, -1.47], [1.47, 2.1]] : [[-2.1, 2.1]]) q(X(a0, sin(t) * 2.06, cos(t) * 2.06), X(a1, sin(t) * 2.06, cos(t) * 2.06), X(a1, sin(r) * 2.06, cos(r) * 2.06), X(a0, sin(r) * 2.06, cos(r) * 2.06)); } return true; },
   tunnel(h, c, d, q, P) { const b = 1.38; if (!h.open(c, d)) { q(P(-b, -b, 1.35), P(b, -b, 1.35), P(b, b, 1.35), P(-b, b, 1.35)); return true; } for (const s of [-1, 1]) { q(P(s * 1.13, -b, 1.35), P(s * b, -b, 1.35), P(s * b, b, 1.35), P(s * 1.13, b, 1.35)); q(P(-1.13, s * 1.13, 1.35), P(1.13, s * 1.13, 1.35), P(1.13, s * b, 1.35), P(-1.13, s * b, 1.35)); } const n = 12; for (let i = 0; i < n; i++) { const t = i / n * TAU, r = (i + 1) / n * TAU, R = 1.22; q(P(cos(t) * R, sin(t) * R, 1.3), P(cos(r) * R, sin(r) * R, 1.3), P(cos(r) * R, sin(r) * R, 2.2), P(cos(t) * R, sin(t) * R, 2.2)); } return true; },

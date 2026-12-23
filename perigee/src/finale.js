@@ -1,6 +1,6 @@
 // The end of the game: the lost nuclear tug, the engine and guidance computer, the departure in three burns, and the ending.
 import * as THREE from 'three';
-import { isStore } from './cells.js';
+import { isStore, nameHtml } from './cells.js';
 import { SYS, MACH } from './machines.js';
 import { BUILDS, ITEMS, DEPART as D, ORBIT, SITES, CELL, BODY } from './data.js';
 import { V3, Kit, box, cyl, plate, ngon, torus } from './geo.js';
@@ -254,7 +254,7 @@ export function keepFlying() { R.cine = null; G.cine = null; if (G.ui.panel === 
 UI.prototype.p_end = function () {
   const s = G.stats, w = R.won || {}, d = F.dep, S = G.st, g = G.doneG, rows = [['Left on orbit', num(d.orbit)], ['Time in orbit', num(w.days ?? 0, 1) + ' days'], ['Final speed, far from the planet', num(R.o.out, 1) + ' km/s'], ['Modules', num(S.n)], ['Parts built', num(s.built || 0)], ['Items collected', num(s.items || 0)]]; if (g.catch) rows.push(['Debris caught by hand', num(g.catch)]); if (s.grown) rows.push(['Crops harvested', num(s.grown)]); const sh = s.showers || 0; if (sh) rows.push(['Debris showers survived', num(sh)]); if (s.storms) rows.push(['Solar storms survived', num(s.storms)]);
   const t = el('div', 'log', `<table>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table><p class="cr">Earth pictures: NASA Blue Marble. Typeface: B612 by Airbus, ENAC, and Intactile Design. 3D drawing: three.js.</p>`), b = el('div', 'rowb'), k = el('button', 'act', 'Keep flying'), n = el('button', 'alt', 'New station'); k.onclick = keepFlying; n.onclick = () => { keepFlying(); G.saveGame(); G.ui.close(false); G.unlock(); G.playing = false; G.ui.title(); $('.title .menu')?.querySelectorAll('button').forEach(q => { if (q.textContent === 'New station') q.click(); }); };
-  b.append(k, n); this.p.className = 'pan left end'; const p = el('p', 'lead', `The station is free. It will not return to ${S.world === 'earth' ? 'Earth' : 'the planet'}.`); this.box('Escape', [p, t, b], { slim: 1, close: keepFlying });
+  b.append(k, n); this.p.className = 'pan left end'; const p = el('p', 'lead', `${S.name ? nameHtml(S.name) : 'The station'} is free. It will not return to ${S.world === 'earth' ? 'Earth' : 'the planet'}.`); this.box('Escape', [p, t, b], { slim: 1, close: keepFlying });
 };
 UI.prototype.leftMark = function (m) { let w; try { w = JSON.parse(localStorage.getItem('perigee-won')); } catch { } if (w?.orbit) m.append(el('p', 'won', `You left on orbit ${w.orbit}`)); };
 

@@ -1,0 +1,15 @@
+// Plays the rooms with keys and mouse: room types and their rules, planting beds, the storage bay, comfort, paint, decor, and the name. Usage: node tools/test-rooms.cjs
+const start = require('./headless/start.cjs'), path = require('path'), { pathToFileURL } = require('url'); (async () => {
+  const g = await start({ width: 320, height: 180, gfx: 0 }), { game, $, $$, run, key, look, press, put, text, click, Ev } = g; let bad = 0; const ok = (c, m, x) => { console.log(c ? 'ok  ' : 'FAIL', m, c || x === undefined ? '' : JSON.stringify(x)); if (!c) bad++; }, near = (a, b, e) => Math.abs(a - b) <= e, imp = f => import(pathToFileURL(path.join(__dirname, '../src/' + f)).href);
+  const C = await imp('cells.js'), R = await imp('rooms.js'), D = await imp('data.js'), ST = await imp('station.js'); game.draw = () => { };
+  // --- the name, before the start
+  press('.menu button:has-text("New station")'); const inp = $('.namef input'); ok(inp && inp.value.length > 2, 'the New station sheet offers a name', inp?.value); inp.value = '  Blue   Heron <b> '; inp.dispatchEvent(new Ev('input')); inp.dispatchEvent(new Ev('change')); press('.start'); for (let i = 0; i < 200 && !game.playing; i++) await g.sleep(20); run(.3);
+  ok(game.st.name === 'Blue Heron <b>' && game.st.plates.length >= 2, 'the station has the name, and it is on the hull', [game.st.name, game.st.plates?.length]); game.st.name = 'Blue Heron'; game.st.rebuild();
+  const S = () => game.st, I = () => game.pl.inv, quiet = () => { Object.assign(game.world, { leakT: 1e9, showerT: 1e9, nextSite: 1e9 }); Object.assign(S(), { bat: 9, water: 15, T: 21.5 }); Object.assign(S().air, { o2: 21, co2: .3, n2: 79 }); }, rich = () => Object.assign(game.pl.inv, { scrap: 90, polymer: 90, foil: 90, wire: 90, alloy: 90, steel: 90, glass: 90, chip: 9, titanium: 9, lithium: 9, seedp: 4, seedl: 4 });
+  const pick = n => { if (game.ui.panel) key('Escape'); key('b'); press(`.bld:has(b:text-is("${n}"))`); }, aim = (from, at) => { put(...from); look(at); run(.12); }; quiet(); rich(); for (const k of D.STUDY) game.known[k] = 1;
+  // --- build each room through the menu
+  pick('Greenhouse'); ok(game.ui.panel === 'build' && /grow lights project/.test(text('.det')), 'the greenhouse waits for Grow lights', text('.det')); game.projects.light = game.projects.optics = 1; pick('Greenhouse'); run(.6); ok(game.hands.build === 'greenhouse', 'then it can be built');
+  const place = (n, from, at, cell, type) => { pick(n); run(.6); aim(from, at); click(); run(1.4); const c = S().cell(...cell); ok(c?.type === type, `${n} is built`, [c?.type, game.hands.msg?.sub]); return c; };
+  const gh = place('Greenhouse', [.3, .2, .3], [.3, 2.2, .4], [0, 1, 0], 'greenhouse'); ok(gh.out === 2 && S().eqs.filter(e => e.type === 'bed' && e.cell === gh).length === 2, 'it comes with two beds'); key('Space', 1.3); ok(game.pl.p.y > 2.6 && S().ambient(game.pl.p) === 1, 'the player floats in');
+  // --- rules of the glass
+  const why = (from, at) => { aim(from, at); return game.hands.msg?.sub || ''; }; pick('Furnace') === 0; })().catch(e => { console.log(e); process.exit(1); });

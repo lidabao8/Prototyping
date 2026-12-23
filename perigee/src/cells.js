@@ -6,11 +6,11 @@ export const ROOM = {
   module:     { vol: 1, loss: 1, sun: 1, lamp: .08, hit: 1, noise: 1, lum: [1, .95, .87, 11.5] },
   airlock:    { vol: 1, loss: 1, sun: 1, lamp: .08, hit: 1, noise: 1, lum: [1, .84, .64, 11.5] },
   tunnel:     { vol: .3, loss: .35, sun: .3, lamp: .03, hit: .4, noise: .7, lum: [1, .95, .87, 5.5], own: 1 },
-  quarters:   { vol: 1.15, loss: .7, sun: .8, lamp: .05, hit: 1, noise: .35, lum: [1, .80, .56, 7.5], own: 1, fit: [['bunk', 1]], soft: .6 },
+  quarters:   { vol: 1.15, loss: .7, sun: .8, lamp: .05, hit: 1, noise: .35, lum: [1, .84, .64, 9], own: 1, fit: [['bunk', 1]], soft: .6 },
   storage:    { vol: .8, loss: .85, sun: .9, lamp: .06, hit: .9, noise: .8, lum: [1, .97, .92, 9.5], own: 1, fit: [['hold', 0]] },
   workshop:   { vol: 1, loss: 1, sun: 1, lamp: .14, hit: 1, noise: 1.2, lum: [.96, .98, 1, 14], own: 1 },
-  greenhouse: { vol: 1.1, loss: 1.7, sun: 2.4, lamp: .06, hit: 1.15, noise: 1, lum: [1, .93, .82, 6.5], own: 1, fit: [['bed', 0], ['bed', 1]] },
-  dome:       { vol: 1.15, loss: 1.35, sun: 1.3, lamp: .02, hit: 1.1, noise: .5, lum: [1, .78, .55, 2.6], own: 1 },
+  greenhouse: { vol: 1.1, loss: 1.7, sun: 2.4, lamp: .06, hit: 1.15, noise: 1, lum: [1, .93, .82, 6.5], own: 1, clear: 1, fit: [['bed', 0], ['bed', 1]] },
+  dome:       { vol: 1.15, loss: 1.35, sun: 1.3, lamp: .02, hit: 1.1, noise: .5, lum: [1, .78, .55, 2.6], own: 1, clear: 1 },
 };
 export const room = c => ROOM[c.type] || ROOM.module;
 export const isRoom = t => !!ROOM[t]?.own;
@@ -54,3 +54,5 @@ export const roomSum = (cells, k) => { let s = 0; for (const c of cells) if (c.t
 export const isStore = e => e.type === 'locker' || e.type === 'hold', isCrop = e => e.type === 'hydro' || e.type === 'bed';
 export const capOf = e => e.type === 'hold' ? HOLD : AUTO.cap;
 export const harvest = e => { const o = { ...CROPS[e.st.p.seed].out }; if (e.type === 'bed') for (const k in o) o[k] = Math.round(o[k] * BED.yield); return o; };
+// The name of the station: 18 letters at most, and safe to put in a page.
+export const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 18), nameHtml = s => cleanName(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

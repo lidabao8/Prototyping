@@ -69,7 +69,17 @@ export const BUILDS = {
   workshop:   { kind: 'cell', g: 'Rooms', n: 'Workshop', d: 'Clamps, cutters, and good light. Parts that you make by hand here use 30% less material. Furnaces in it work 60% faster.', cost: { steel: 5, alloy: 4, polymer: 3, wire: 4 }, need: ['steel', 'alloy'] },
   greenhouse: { kind: 'cell', g: 'Rooms', n: 'Greenhouse', d: 'Glass on every free side, and two planting beds. It warms the station in sunlight and cools it in the dark. The glass has no debris shield.', cost: { glass: 8, alloy: 4, polymer: 8, wire: 2 }, proj: 'light' },
   dome:       { kind: 'cell', g: 'Rooms', n: 'Observation dome', d: 'Seven windows in one frame. The view is good for the crew. It points away from the wall that you build it on.', cost: { glass: 8, steel: 2, alloy: 4 }, proj: 'optics' },
-  bed:        { kind: 'rack', g: 'Food', n: 'Planting bed', d: 'It goes under a window in a greenhouse. Crops need no lamp in sunlight, grow faster, and give half again as much.', cost: { polymer: 4, alloy: 1, wire: 1 }, proj: 'light', load: .25 },
+  paint:   { kind: 'paint', g: 'Living space', n: 'Paint', d: 'A sprayer with twelve real spacecraft paints, stripes, and a light setting for each room.', cost: { polymer: 1 } },
+  poster:  { kind: 'decor', g: 'Living space', n: 'Print', d: 'One of five printed sheets. Press R to choose before you hang it.', cost: { polymer: 1 } },
+  plant:   { kind: 'decor', g: 'Living space', n: 'Plant in a bag', d: 'A fern in a root bag. Give it water from time to time.', cost: { polymer: 1, seedl: 1 } },
+  cushion: { kind: 'decor', g: 'Living space', n: 'Cushion', d: 'Soft foam. It can also lie on the floor.', cost: { foil: 1, polymer: 1 } },
+  strap:   { kind: 'decor', g: 'Living space', n: 'Foot strap', d: 'Put a foot in it, and you stay in one place.', cost: { polymer: 1 } },
+  clock:   { kind: 'decor', g: 'Living space', n: 'Orbit clock', d: 'One turn of the hand is one orbit. The dark band is the night.', cost: { scrap: 2, wire: 1 } },
+  guitar:  { kind: 'decor', g: 'Living space', n: 'Travel guitar', d: 'Six strings on a short neck. You can play it.', cost: { scrap: 2, wire: 3, polymer: 2 } },
+  mug:     { kind: 'decor', g: 'Living space', n: 'Tea mug', d: 'It has a lid, so the tea stays inside.', cost: { alloy: 1 }, need: ['alloy'] },
+  shelf:   { kind: 'decor', g: 'Living space', n: 'Shelf', d: 'For the rare things that you find.', cost: { alloy: 1, polymer: 2 }, need: ['alloy'] },
+  lights:  { kind: 'decor', g: 'Living space', n: 'String of lights', d: 'Eleven small warm lamps.', cost: { wire: 2, glass: 1 }, need: ['glass'] },
+  speaker: { kind: 'decor', g: 'Living space', n: 'Speaker', d: 'It plays a slow tune.', cost: { chip: 1, wire: 2, polymer: 1 }, need: ['chip'] },
   hold:       { kind: 'rack', g: '', n: 'Storage bay', d: '', cost: {}, fixed: 1 },
 
   solar:    { kind: 'ext', g: 'Power', n: 'Solar wing', d: 'Up to 3 kW in sunlight. It turns on one axis, so mount it across the path of the Sun.', cost: { foil: 4, wire: 4, scrap: 4 }, reach: 2, max: 3 },
@@ -87,6 +97,7 @@ export const BUILDS = {
   heater:   { kind: 'rack', g: 'Heat', n: 'Heater', d: 'Turns on when the cabin is below 19 °C.', cost: { scrap: 2, wire: 4 }, load: 1.6 },
 
   hydro:    { kind: 'rack', g: 'Food', n: 'Hydroponic rack', d: 'Grows food and turns CO₂ into oxygen.', cost: { polymer: 5, scrap: 3, wire: 3 }, load: .5 },
+  bed:        { kind: 'rack', g: 'Food', n: 'Planting bed', d: 'It goes under a window in a greenhouse. Crops need no lamp in sunlight, grow faster, and give half again as much.', cost: { polymer: 4, alloy: 1, wire: 1 }, proj: 'light', load: .25 },
   galley:   { kind: 'rack', g: 'Food', n: 'Galley', d: 'Cooks hot meals.', cost: { scrap: 4, wire: 3, polymer: 2 }, load: .8 },
   bunk:     { kind: 'rack', g: 'Food', n: 'Bunk', d: 'Sleep to pass time and heal.', cost: { foil: 4, polymer: 3 } },
 
@@ -116,7 +127,7 @@ export const BUILDS = {
   guidance: { kind: 'rack', g: 'Departure', n: 'Guidance computer', d: 'Plans the escape and flies it. It needs three star sightings.', cost: { chip: 5, lithium: 2, glass: 2, super: 2 }, proj: 'trajectory', load: .5 },
   engine:   { kind: 'ext', g: 'Departure', n: 'Nuclear engine', d: 'Heats hydrogen in a reactor. Mount it on the back of the station, facing away from the direction of flight.', cost: { super: 8, composite: 6, chip: 3, fuelrod: 3 }, proj: 'nuclear', reach: 3 },
 };
-export const GROUPS = ['Structure', 'Rooms', 'Power', 'Water and air', 'Heat', 'Food', 'Work', 'Science', 'Safety', 'Automation', 'Orbit', 'Departure'];
+export const GROUPS = ['Structure', 'Rooms', 'Power', 'Water and air', 'Heat', 'Food', 'Living space', 'Work', 'Science', 'Safety', 'Automation', 'Orbit', 'Departure'];
 
 // Research. Materials you study open the first designs. Projects cost data, some material, and time at a powered bench.
 // data: what it costs. t: seconds of bench work. needs: finished projects. study: studied materials. x, y: place in the research chart.
