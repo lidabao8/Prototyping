@@ -10,7 +10,7 @@ export const KIND = [
   { name: 'Gunship', gap: 320, color: 0x4a4e57, sp: 0.965, n: 1, load: 1.35, lock: 1.25, turn: 0.88, hp: 4, say: 'slow and tough, many missiles' },
   { name: 'Stalker', gap: 290, color: 0x27405e, sp: 1.02, n: 0, load: 1.15, lock: 0.6, turn: 1, hp: 3, say: 'locks on very quickly' },
 ];
-const POOL = 8, HP = 26, LIFE = 11;
+const POOL = 8, HP = 20, LIFE = 11;
 
 export class Pursuit {
   constructor(x, on) {

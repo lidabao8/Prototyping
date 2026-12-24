@@ -1,9 +1,9 @@
 // Point defense: two rotary cannons that fold out and track small rocks, real rounds in flight, and debris with physics.
 import * as T from 'three';
 const V = () => new T.Vector3(), a = V(), b = V(), c = V(), d = V(), n0 = V(), hv = V(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), S = V(), X = V();
-const MUZZLE = 420, RANGE = 400, RATE = 65, SMALL = 6.5, ROUNDS = 420, CHUNKS = 540, KINDS = 3, CAPC = 240, UNFOLD = 1.9, STAGES = [0.02, 0.17, 0.4, 0.74, 0.9];
+const MUZZLE = 420, RANGE = 480, RATE = 90, SMALL = 6.5, ROUNDS = 420, CHUNKS = 540, KINDS = 3, CAPC = 240, UNFOLD = 1.5, STAGES = [0.02, 0.17, 0.4, 0.74, 0.9];
 const rnd = () => Math.random() - 0.5, ball = (o, s) => o.set(rnd(), rnd(), rnd()).normalize().multiplyScalar(s);
-export const tough = r => r <= SMALL ? 3 + r * r * 0.75 : 35 * (r / SMALL) ** 1.35; // hits that a rock takes: 35 at 6.5 units, about 215 at 25, 550 at 50
+export const tough = r => r <= SMALL ? 2 + r * r * 0.35 : 17 * (r / SMALL) ** 1.35; // hits that a rock takes: 17 at 6.5 units, about 105 at 25, 270 at 50
 
 export class Pdc {
   constructor(x, hits) {
@@ -39,12 +39,12 @@ export class Pdc {
   // How important a rock is; the lowest number is first. It is the gap between the rock and the path that the ship is on now.
   // Rocks at the same gap (all rocks that will hit have gap 0) go by time. 99: not a target.
   threat(k) {
-    const { P } = this.x; if (k.atk) return k.eta < 5.5 ? k.eta * 0.4 : 99; /* a rock that flies at the freighter comes first */ a.copy(k.p).sub(P.p); b.copy(P.v).sub(k.v); if (k.missile) { const L = a.length(); return k.lost || L > RANGE ? 99 : L / Math.max(25, a.dot(b) / L); } const s = b.lengthSq(); if (s < 25) return a.length() < 60 + k.r ? a.length() / 10 : 99; const t = a.dot(b) / s; if (t < 0.05 || t > 7) return 99; const gap = Math.max(0, a.addScaledVector(b, -t).length() - k.r - 2.4); if (gap > (k.r > SMALL ? 5 : 26)) return 99;
+    const { P } = this.x; if (k.atk) return k.eta < 5.5 ? k.eta * 0.4 : 99; /* a rock that flies at the freighter comes first */ a.copy(k.p).sub(P.p); b.copy(P.v).sub(k.v); if (k.missile) { const L = a.length(); return k.lost || L > 300 ? 99 : L / Math.max(25, a.dot(b) / L); } const s = b.lengthSq(); if (s < 25) return a.length() < 60 + k.r ? a.length() / 10 : 99; const t = a.dot(b) / s; if (t < 0.05 || t > 7) return 99; const gap = Math.max(0, a.addScaledVector(b, -t).length() - k.r - 2.4); if (gap > (k.r > SMALL ? 9 : 26)) return 99;
     return gap + t * 0.8 + (k.r > SMALL && tough(k.r) - (k.dmg || 0) > t * RATE * 1.6 ? 12 : 0); // a large rock that cannot break in time waits
   }
   arc(g, dir) { return dir.x * g.g.s > (dir.z < 0 ? -0.17 : this.targets ? -0.14 : 0.1) && !(this.haul && dir.y < -0.6); }
   shoot(dt, all) {
-    const { P, ship, fx, audio } = this.x, inv = Q.copy(P.q).invert().clone(), sp = P.v.length(), loose = 1 + (sp / 100) ** 2.6; let firing = 0;
+    const { P, ship, fx, audio } = this.x, inv = Q.copy(P.q).invert().clone(), sp = P.v.length(), loose = 1 + 0.45 * (sp / 100) ** 2.4; let firing = 0;
     const list = all ? (this.targets || this.near.filter(k => k.r > 0.7)).filter(k => !k.gone).map(k => [this.threat(k), k]).filter(e => e[0] < 99).sort((p, q) => p[0] - q[0]) : []; const taken = new Set(this.G.map(g => g.k).filter(Boolean));
     for (const [n, g] of this.G.entries()) {
       const fit = this.health ? this.health[n] : 1, on = all && fit > 0.04, jam = fit < 0.5 && (this.x.field.T * 1.7 + n * 0.4) % 1 > 0.3 + fit; // a damaged gun is less exact, then it jams, then it stops
@@ -58,18 +58,18 @@ export class Pdc {
         g.wait = 0.25; const e = list.find(e => !taken.has(e[1]) && see(e[1])) || list.find(e => see(e[1])); if (e) {
           k = g.k = e[1]; taken.add(k); g.on = 0; const L = k.p.distanceTo(o);
           // The first solution is wrong: too little lead against the motion of the rock, plus a random part
-          ball(g.err, 1); a.copy(k.p).sub(o).normalize(); g.err.addScaledVector(a, -g.err.dot(a)).normalize(); b.copy(k.v).sub(P.v); b.addScaledVector(a, -b.dot(a)); if (b.length() > 1) g.err.addScaledVector(b.normalize(), -1.3).normalize(); g.err.multiplyScalar((k.r * 1.3 + 2 + L * 0.026) * (0.8 + Math.random() * 0.5) * (g.warm > 0 ? 0.45 : 1)); // a gun that already fires has a better first solution
+          ball(g.err, 1); a.copy(k.p).sub(o).normalize(); g.err.addScaledVector(a, -g.err.dot(a)).normalize(); b.copy(k.v).sub(P.v); b.addScaledVector(a, -b.dot(a)); if (b.length() > 1) g.err.addScaledVector(b.normalize(), -1.3).normalize(); g.err.multiplyScalar((k.r * 1.3 + 1.2 + L * 0.016) * (0.8 + Math.random() * 0.5) * (g.warm > 0 ? 0.45 : 1)); // a gun that already fires has a better first solution
         }
       }
       const want = d.set(0.02 * g.g.s, 0, -1); let far = 100;
       if (k) {
         const s = this.solve(k, o); far = s.length(); g.on += dt; // the crew sees the first rounds pass, then corrects. High speed makes this slow.
-        if (g.on > this.tof * 0.7 + 0.12) g.err.multiplyScalar(Math.exp(-dt / (0.16 * loose))); want.copy(s).add(g.err).normalize().applyQuaternion(inv);
+        if (g.on > this.tof * 0.7 + 0.12) g.err.multiplyScalar(Math.exp(-dt / (0.1 * loose))); want.copy(s).add(g.err).normalize().applyQuaternion(inv);
       }
       if (g.dir.angleTo(want) > 2) want.set(g.g.s, 0.05, 0).normalize(); // to turn from ahead to behind, go around the outside
-      const an = g.dir.angleTo(want), mx = (k ? 7 : 2) * dt; if (an > 1e-4) g.dir.lerp(want, Math.min(1, mx / an)).normalize(); g.rate += ((k ? 58 : armed ? 16 : 0) - g.rate) * (1 - Math.exp(-dt * (k ? 7 : 3))); g.turn += g.rate * dt; g.g.pose(g.dep, g.dir, g.turn, g.hot);
+      const an = g.dir.angleTo(want), mx = (k ? 11 : 2) * dt; if (an > 1e-4) g.dir.lerp(want, Math.min(1, mx / an)).normalize(); g.rate += ((k ? 58 : armed ? 16 : 0) - g.rate) * (1 - Math.exp(-dt * (k ? 7 : 3))); g.turn += g.rate * dt; g.g.pose(g.dep, g.dir, g.turn, g.hot);
       if (k && an < 0.05 + mx && far < RANGE && g.rate > 34 && !jam) {
-        firing++; g.hot = 0.05; g.warm = 1; g.t -= dt; let q = 0; while (g.t <= 0 && q++ < 4) { g.t += 1 / RATE; const w = 0.0025 * loose * (1 + 2.5 * (1 - fit)); a.copy(g.dir).applyQuaternion(P.q); a.x += (rnd() + rnd()) * w; a.y += (rnd() + rnd()) * w; a.z += (rnd() + rnd()) * w; a.normalize(); const v = a.clone().multiplyScalar(MUZZLE).add(P.v), late = Math.min(dt, Math.max(0, -g.t)); g.g.muzzle(b).addScaledVector(P.v, -late); /* where the muzzle was when this round left */ this.log.push([this.x.field.T - late, b.clone(), v]); this.fire(b, v, late, dt); }
+        firing++; g.hot = 0.05; g.warm = 1; g.t -= dt; let q = 0; while (g.t <= 0 && q++ < 4) { g.t += 1 / RATE; const w = 0.0018 * loose * (1 + 2.5 * (1 - fit)); a.copy(g.dir).applyQuaternion(P.q); a.x += (rnd() + rnd()) * w; a.y += (rnd() + rnd()) * w; a.z += (rnd() + rnd()) * w; a.normalize(); const v = a.clone().multiplyScalar(MUZZLE).add(P.v), late = Math.min(dt, Math.max(0, -g.t)); g.g.muzzle(b).addScaledVector(P.v, -late); /* where the muzzle was when this round left */ this.log.push([this.x.field.T - late, b.clone(), v]); this.fire(b, v, late, dt); }
       } else g.t = 0;
     }
     while (this.log.length && this.log[0][0] < this.x.field.T - 13) this.log.shift(); while (this.brk.length && this.brk[0][0] < this.x.field.T - 13) this.brk.shift();
@@ -91,7 +91,7 @@ export class Pdc {
       }
       for (const z of haz.list) { if (z.gone || z.k === 'crate' || z.held || z.k === 'vent' || z.p.distanceTo(r.p) > z.R + L + 4) continue; for (let t = 0; t < best; t += 0.8) if (haz.surface(z, c.copy(r.p).addScaledVector(a, t)) < 0.1) { best = t; wreck = z; hit = null; break; } }
       let piece = null; if (!hit && !wreck) for (const k of this.big) { b.copy(k.p).sub(r.p); const s = b.dot(a); if (k.l > 0 && s > 0 && s < best && b.lengthSq() - s * s < k.r * k.r) { best = s; piece = k; } }
-      const e = a.clone(); if (this.targets) { let mis = null; for (const m of this.targets) { if (m.gone) continue; b.copy(m.v).multiplyScalar(-dt).add(m.p).sub(r.p); c.copy(r.v).sub(m.v); const t = b.dot(c) / c.lengthSq(); if (t < 0 || t > h || t * L / h > best) continue; if (b.addScaledVector(c, -t).length() < 1.7) { best = t * L / h; mis = m; } } if (mis) { r.l = 0; this.onMissile(mis); continue; } }
+      const e = a.clone(); if (this.targets) { let mis = null; for (const m of this.targets) { if (m.gone) continue; b.copy(m.v).multiplyScalar(-dt).add(m.p).sub(r.p); c.copy(r.v).sub(m.v); const t = b.dot(c) / c.lengthSq(); if (t < 0 || t > h || t * L / h > best) continue; if (b.addScaledVector(c, -t).length() < 2.3) { best = t * L / h; mis = m; } } if (mis) { r.l = 0; this.onMissile(mis); continue; } }
       r.p.addScaledVector(e, best); if (!hit && !wreck && !piece) continue; r.l = 0; const at = r.p.clone();
       if (hit) {
         field.surface(hit, at, n0); const n = n0.clone(), col = this.dust(hit); fx.sparks(at, n, hit.v, 8, 30, [8, 4, 1.4]); fx.dustPuff(at, n, hit.v, 2, 0.6 + Math.min(1.4, hit.r * 0.2), col.map(x => x * 1.7)); this.bits(hit, at, n, 1 + (Math.random() < 0.4));

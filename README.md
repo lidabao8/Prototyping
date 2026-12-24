@@ -44,11 +44,11 @@ Full energy is 300. A normal cell gives 30 and every fifth cell gives 75. The ce
 
 ### Point defense
 
-One seven-barrel rotary cannon on each side (`src/pdc.js`, model in `src/ship.js`). The cannons are folded in until you collect ammunition (orange shells), which gives 14 seconds. The time counts only while the guns are out, so F stows them and saves the ammunition.
+One seven-barrel rotary cannon on each side (`src/pdc.js`, model in `src/ship.js`). The cannons are folded in until you collect ammunition (orange shells), which gives 18 seconds. The time counts only while the guns are out, so F stows them and saves the ammunition.
 
-- **Targets:** the rock with the smallest gap to the present path of the ship comes first. Rocks with the same gap go by time to impact. Range: 1.2 km.
-- **Aim:** each round is a real object that leaves the real barrel end at 1,260 m/s. A new target starts with a wrong lead, so the first rounds miss. High speed makes the correction slow and the spread wide.
-- **Rocks:** a rock of 20 m radius takes about 35 hits, 75 m about 215, and 150 m about 550. Pieces bounce off rocks, wrecks and the ship without damage.
+- **Targets:** the rock with the smallest gap to the present path of the ship comes first. Rocks with the same gap go by time to impact. Range: 1.4 km.
+- **Aim:** each round is a real object that leaves the real barrel end at 1,260 m/s. A new target starts with a wrong lead, so the first rounds miss, but the correction is quick. High speed makes the correction slower and the spread wider. Each gun fires 90 rounds a second.
+- **Rocks:** a rock of 20 m radius takes about 17 hits, 75 m about 105, and 150 m about 270. Pieces bounce off rocks, wrecks and the ship without damage.
 
 ### Hull
 
