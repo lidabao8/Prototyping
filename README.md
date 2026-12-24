@@ -17,6 +17,8 @@ Browser games. All of them are at https://lidabao8.github.io/Prototyping/
 
 ## How the site works
 
+The home page is `index.html` and `home.css`, with one picture for each game in `covers` and the title lettering in `fonts`.
+
 GitHub Pages serves the root of `main` (Settings > Pages > Deploy from a branch > `main`, `/ (root)`).
 The game folders here are copies, except `annihilator`, `perigee`, and `pantheon`, which have their source here. Do not edit the copies. Change a game on its own branch, push it, and then run this on `main`:
 
