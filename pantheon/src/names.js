@@ -1,0 +1,19 @@
+// Words for each language. A culture keeps one language, and daughter cultures bend it.
+import { pick, rand } from './math.js';
+const T = [
+  { a: ['Al', 'Bran', 'Cal', 'Dor', 'Ed', 'Fen', 'Gar', 'Hal', 'Kes', 'Lor', 'Mar', 'Nor', 'Os', 'Per', 'Rav', 'Sel', 'Tor', 'Ves', 'Wil'], b: ['a', 'e', 'en', 'i', 'o', 'er', 'an', ''], c: ['ton', 'mark', 'field', 'ford', 'wick', 'dale', 'mere', 'stead', 'ham', 'gate'], n: ['ia', 'land', 'or', 'any', 'mark', 'ea'] },
+  { a: ['Ae', 'Cael', 'El', 'Fae', 'Gala', 'Ili', 'Lae', 'Mith', 'Nae', 'Oro', 'Syl', 'Thal', 'Una', 'Vael', 'Yll'], b: ['ri', 'the', 'la', 'na', 'li', 've', ''], c: ['nor', 'dell', 'wen', 'thil', 'riel', 'ador', 'lune', 'sar'], n: ['ion', 'orien', 'anor', 'wen', 'aria', 'eth'] },
+  { a: ['Bal', 'Dur', 'Grim', 'Kaz', 'Khar', 'Mor', 'Nal', 'Thor', 'Zar', 'Brok', 'Dag', 'Gund'], b: ['a', 'u', 'ga', 'ra', 'i', ''], c: ['dum', 'hold', 'grund', 'forge', 'barak', 'delve', 'heim', 'kar'], n: ['gard', 'heim', 'az', 'dor', 'und', 'rok'] },
+  { a: ['Gor', 'Uruk', 'Mog', 'Zog', 'Krag', 'Snag', 'Bur', 'Drak', 'Ghaz', 'Lug', 'Rok', 'Thrak'], b: ['a', 'u', 'gha', 'na', 'o', ''], c: ['gash', 'mok', 'dur', 'zug', 'tusk', 'maw', 'gar', 'nak'], n: ['ash', 'gor', 'ak', 'uz', 'mar', 'oth'] },
+  { a: ['Ss', 'Xil', 'Tza', 'Itz', 'Cho', 'Qua', 'Hax', 'Tla', 'Zuu', 'Iska', 'Axa'], b: ['ka', 'ti', 'xo', 'la', 'zi', ''], c: ['tlan', 'pek', 'zal', 'coa', 'huac', 'rix', 'tek', 'mal'], n: ['tlan', 'exa', 'ika', 'otl', 'zul', 'ara'] },
+  { a: ['Ulv', 'Skad', 'Hrim', 'Jor', 'Sno', 'Fjal', 'Is', 'Nju', 'Vet', 'Yrs', 'Kol'], b: ['a', 'e', 'na', 'ri', 'u', ''], c: ['vik', 'gard', 'fell', 'heim', 'skar', 'nes', 'borg', 'tind'], n: ['vik', 'mark', 'heim', 'orn', 'und', 'ja'] },
+];
+const cap = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase();
+export const cityName = (S, t) => { const L = T[t % T.length]; return cap(pick(S, L.a) + pick(S, L.b) + pick(S, L.c)); };
+export const nationName = (S, t) => { const L = T[t % T.length]; return cap(pick(S, L.a) + pick(S, L.b) + pick(S, L.n)); };
+export const houseName = (S, t) => { const L = T[t % T.length]; return cap(pick(S, L.a) + pick(S, L.b) + (rand(S) < 0.4 ? pick(S, L.n) : '')); };
+export const TITLES = ['Tribe of', 'Kingdom of', 'Kingdom of', 'Realm of', 'Empire of', 'Union of', 'Republic of', 'Commonwealth of', 'Dominion of', 'Concord of', 'Ascendancy of'];
+export const shipName = (S, t) => rand(S) < 0.45 ? pick(S, ['Dawn', 'Patient', 'Iron', 'Last', 'Silver', 'Quiet', 'Bold', 'Red', 'Distant', 'Gilded', 'Stubborn', 'Second', 'Hollow', 'Bright']) + ' ' + pick(S, ['Heron', 'Promise', 'Lantern', 'Harvest', 'Argument', 'Tide', 'Comet', 'Wolf', 'Anvil', 'Compass', 'Mercy', 'Ember', 'Widow', 'Horizon', 'Oath']) : pick(S, ['Pride', 'Spear', 'Star', 'Hope', 'Wrath', 'Song', 'Shield', 'Daughter', 'Light']) + ' of ' + cityName(S, t);
+export const planetName = (S) => pick(S, ['Or', 'Ve', 'Tal', 'Ny', 'Cas', 'Ira', 'Mel', 'Pho', 'Rhe', 'Sol', 'Umb', 'Zeph', 'Kor', 'Eri', 'Hal', 'Lys', 'Quen', 'Dra']) + pick(S, ['a', 'o', 'e', 'i', 'an', 'or', 'es', 'un']) + pick(S, ['ra', 'this', 'mos', 'dra', 'lon', 'na', 'via', 'ris', 'dus', 'phe', 'tor', '']);
+export const faithName = (S) => pick(S, ['Order', 'Way', 'Faith', 'Children', 'Temple', 'Path', 'Hymn', 'Covenant', 'Keepers']) + ' of the ' + pick(S, ['Open Hand', 'Burning Eye', 'Quiet Sky', 'Turning Wheel', 'First Light', 'Deep Water', 'Falling Star', 'Unseen Hand', 'Two Moons', 'Iron Sun', 'Green Flame', 'Long Night']);
+export const workName = (S) => pick(S, ['A History of', 'Songs of', 'On the Nature of', 'The Fall of', 'Letters from', 'Against', 'A Map of', 'The Book of', 'Questions about']) + ' ' + pick(S, ['Rivers', 'Kings', 'the Sky', 'Salt', 'the Moon', 'War', 'Bread', 'Silence', 'the Old Gods', 'Ships', 'Winter', 'Fire', 'Our Neighbors', 'Everything']);
