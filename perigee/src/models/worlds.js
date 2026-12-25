@@ -5,7 +5,7 @@ import { C, dec } from '../structure.js';
 import { PROP, lump, noise3, sheet, two } from '../props.js';
 const PI = Math.PI;
 // A torn sector of a blunt cone. off moves it along its normal, so one shape gives the tiles, the shell, and the liner.
-function sector(r0, r1, a, off, seed, n = 22, tilt = .36, cut = 1) {
+function sector(r0, r1, a, off, seed, n = 14, tilt = .36, cut = 1) {
   const p = [], ix = [], uv = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const u = i / n, f = j / n, jag = cut * (noise3(f * 9 + seed, 3, 1) - .5) * .16, r = r0 + (r1 - r0 + jag * (1 - f * .2)) * u, t = (f - .5) * a * (1 + cut * (noise3(u * 7 + seed, 8, 2) - .5) * .16), z = -r * tilt; p.push(Math.cos(t) * r - (r0 + r1) / 2 - off * tilt, Math.sin(t) * r, z + (r0 + r1) / 2 * tilt - off); uv.push(u, f); }
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const k = i * (n + 1) + j; ix.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
