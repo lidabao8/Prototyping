@@ -99,7 +99,8 @@
     if (known === st.length) { if (ok >= g.need) { g.done = g.known = true; g.doneT = w.t; } else g.failKnown = 'Only ' + ok + ' of 5 stones arrived.'; }
   };
   LL.GOALS.assign = function (w, g) { // each stone has an interceptor
-    const have = new Set(); for (const p of w.probes) for (const o of p.prog) if (o.op === 'ram') have.add(o.id);
+    const have = new Set(), last = {}; for (const s of w.sent) last[s.id] = s.prog; // the station counts the orders that it sent
+    for (const k in last) for (const o of last[k]) if (o.op === 'ram') have.add(o.id);
     g.have = have.size;
     if (g.have >= g.need) { g.done = true; g.known = true; g.doneT = w.t; }
     else if (w.t > g.by) g.failKnown = 'A stone had no interceptor at ' + LL.clock(g.by) + '.';
@@ -202,7 +203,7 @@
         'Then send Kestrel 7 to catch the drifting ice core and bring it to Achilles.'
       ],
       map: { station: TITAN, bodies: [SUN, body('mars', 'Mars', 'mars', 12.7, 250), body('jup', 'Jupiter', 'jupiter', 43.3, 118), body('saturn', 'Titan', 'saturn', 79.7, 0), body('ach', 'Achilles', 'rock', 43.3, 188)], shadows: [{ x: 0, y: 0, r: 4.5 }],
-        probes: [{ id: 'h1', name: 'Heron 1', cls: 'heron', x: 66, y: 12 }, K('k7', 7, -36, 3)],
+        probes: [{ id: 'h1', name: 'Heron 1', cls: 'heron', x: 68, y: -2 }, K('k7', 7, -36, 3)],
         things: [{ id: 'core', name: 'Ice core', icon: 'pod', x: -30, y: -5, vx: -0.012, vy: 0.004 }] },
       goals: [{ id: 'h', kind: 'contact', by: 'k7', text: 'Get a signal from Kestrel 7' }, { id: 'a', kind: 'grab', at: 'core', text: 'Catch the ice core' }, { id: 'b', kind: 'bring', what: 'core', at: 'ach', text: 'Bring the ice core to Achilles' }],
       start(w) { const p = w.ent('k7'); p.known = { tr: -240, live: false }; const c = w.ent('core'); c.known = { tr: -260, live: false }; },

@@ -15,7 +15,7 @@
   // Where is a thing at time t, if it goes on as the station last saw it?
   LL.thingAt = function (w, e, t) {
     const s = w.seen(e); if (!s) return null;
-    if (e.plan !== 'brake' || e.carrier) return { x: s.x + s.vx * (t - s.t), y: s.y + s.vy * (t - s.t) };
+    if (e.plan !== 'brake') return { x: s.x + s.vx * (t - s.t), y: s.y + s.vy * (t - s.t) };
     let x = s.x, y = s.y, t0 = s.t; if (t0 < 0) { const d = Math.min(0, t) - t0; x += s.vx * d; y += s.vy * d; t0 = Math.min(0, t); }
     const v = Math.hypot(s.vx, s.vy); if (t <= t0 || v < 1e-4) return { x, y };
     const g = 1 / Math.sqrt(1 - v * v), u0 = v * g, u1 = Math.max(0, u0 - e.a * (t - t0)), d = (g - Math.sqrt(1 + u1 * u1)) / e.a;
@@ -89,7 +89,7 @@
       for (let i = a; i <= n; i += st) i > a ? g.lineTo(cam.X(h.x[i]), cam.Y(h.y[i])) : g.moveTo(cam.X(h.x[i]), cam.Y(h.y[i])); g.lineTo(cam.X(h.x[n]), cam.Y(h.y[n])); g.stroke(); g.restore();
     },
     track(g, cam, w, e, W, H, quiet) { // predicted track of a thing, with clock marks
-      const s = w.seen(e); if (!s || s.dead || e.carrier) return; const v = Math.hypot(s.vx, s.vy); if (v < 0.004) return;
+      const s = w.seen(e); if (!s || s.dead || w.held(e)) return; const v = Math.hypot(s.vx, s.vy); if (v < 0.004) return;
       const step = LL.niceStep(58 / (cam.k * v), [10, 20, 30, 60, 120, 180, 240, 480, 960]), end = w.t + 40 * step;
       g.save(); g.fillStyle = 'rgba(233,241,244,0.75)';
       const sub = step / 6; for (let t = Math.ceil(s.t / sub) * sub; t < end; t += sub) { const p = LL.thingAt(w, e, t), x = cam.X(p.x), y = cam.Y(p.y); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue; g.beginPath(); g.arc(x, y, 1.1, 0, TAU); g.fill(); }

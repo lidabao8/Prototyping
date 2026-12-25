@@ -418,6 +418,10 @@
       if (key) { if (this.flags[key]) return; this.flags[key] = 1; }
       this.radio.push({ t: this.t, who, text }); this.news.push({ t: this.t, tr: this.t, type: 'radio', who, text });
     }
+    // What the station knows of a probe's program and cargo.
+    snapOf(p) { let s = p.snaps[0]; const i = p.known.tr / DT; for (const q of p.snaps) if (q.i <= i + 1e-6) s = q; else break; return s; }
+    // Does the station know that a probe holds this thing? The true carrier must not show before its light arrives.
+    held(e) { return !!e.hidden || this.probes.some(p => p.known.tr > -1e8 && this.snapOf(p).cargo === e.id); }
     // Known state of a thing or probe, as the station sees it now.
     seen(e) { if (e.known.tr < -1e8) return null; const s = e.hist.at(e.known.tr, {}); s.t = e.known.tr; s.live = e.known.live; s.dead = e.known.dead; return s; }
   }
@@ -438,6 +442,7 @@
     bring(w, g) { const e = w.ent(g.what), b = w.ent(g.at); if (e.carrier && near(e, b, 0.3) && slow(e)) w.goalDone(g, e.carrier); },
     data(w, g) { // minutes of observation at a place
       const b = w.ent(g.at);
+      (g.log = g.log || [])[w.i] = g.have;
       for (const p of w.probes) if (!p.dead && !p.shield && near(p, b, g.r || 0.5)) { g.have += LL.DT; if (g.have >= g.need) { w.goalDone(g, p); return; } break; }
     },
     find(w, g) { const e = w.ent(g.at); for (const p of w.probes) if (!p.dead && Math.hypot(p.x - e.x, p.y - e.y) <= p.sensor) { w.goalDone(g, p); return; } },

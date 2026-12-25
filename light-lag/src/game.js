@@ -109,13 +109,13 @@
     find(px, py) { // what is under the pointer
       const cam = this.cam, w = this.w; let best = null, bd = 18; const near = (o, x, y, bias) => { const d = Math.hypot(cam.X(x) - px, cam.Y(y) - py) - (bias || 0); if (d < bd) { bd = d; best = o; } };
       for (const b of w.bodies) if (b.kind !== 'sun' && !(w.station.body === b.id && !this.isGoal(b.id))) near({ body: b }, b.x, b.y);
-      for (const e of w.things) { const s = w.seen(e); if (s && !s.dead && !e.carrier) { near({ thing: e }, s.x, s.y, 4); const q = this.belief && this.belief.now[e.id]; if (q) near({ thing: e }, q.x, q.y, 2); } }
+      for (const e of w.things) { const s = w.seen(e); if (s && !s.dead && !w.held(e)) { near({ thing: e }, s.x, s.y, 4); const q = this.belief && this.belief.now[e.id]; if (q) near({ thing: e }, q.x, q.y, 2); } }
       const sel = this.probe(); for (const p of w.probes) { if (p === sel) continue; const s = w.seen(p); if (s && !s.dead) near({ probe: p }, s.x, s.y, sel ? -9 : 3); } // with a probe selected, places win over other probes
       return best;
     },
     isGoal(id) { return this.w.goals.some(g => g.at === id); },
     snapTrack(x, y) { // nearest point on a predicted track
-      let best = null, bd = 10 / this.cam.k; for (const e of this.w.things) { const s = this.w.seen(e); if (!s || s.dead || e.carrier) continue; const v = s.vx * s.vx + s.vy * s.vy; if (v < 1e-5) continue; let t = s.t + ((x - s.x) * s.vx + (y - s.y) * s.vy) / v; if (e.plan) { let bt = t, b2 = 1e9; for (let q = this.w.t; q < this.w.t + 2400; q += 10) { const p = LL.thingAt(this.w, e, q), d = Math.hypot(p.x - x, p.y - y); if (d < b2) { b2 = d; bt = q; } } t = bt; } if (t < s.t) continue; const p = LL.thingAt(this.w, e, t), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { x: p.x, y: p.y, t, e }; } } return best;
+      let best = null, bd = 10 / this.cam.k; for (const e of this.w.things) { const s = this.w.seen(e); if (!s || s.dead || this.w.held(e)) continue; const v = s.vx * s.vx + s.vy * s.vy; if (v < 1e-5) continue; let t = s.t + ((x - s.x) * s.vx + (y - s.y) * s.vy) / v; if (e.plan) { let bt = t, b2 = 1e9; for (let q = this.w.t; q < this.w.t + 2400; q += 10) { const p = LL.thingAt(this.w, e, q), d = Math.hypot(p.x - x, p.y - y); if (d < b2) { b2 = d; bt = q; } } t = bt; } if (t < s.t) continue; const p = LL.thingAt(this.w, e, t), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { x: p.x, y: p.y, t, e }; } } return best;
     },
     opAt(h, x, y, snap) {
       const t = this.tool, w = this.w, p = this.probe(); if (!p || p.fixed || (this.draft.length && this.draft[this.draft.length - 1].op === 'ram')) return null; const cr = this.cruise || 0.3;
@@ -148,7 +148,7 @@
       if (this.curves) for (const [A, B, d] of this.curves.list) M.hyperbola(g, cam, A, B, d, 'rgba(255,255,255,0.75)');
       M.flares(g, cam, w, t, true, W, H);
       M.bodies(g, cam, w, ui.s, this.hover && this.hover.body && this.hover.body.id);
-      for (const e of w.things) { if (e.carrier || e.hidden) continue; const s = w.seen(e); if (!s) continue; M.trail(g, cam, e.hist, s.t); M.track(g, cam, w, e, W, H); if (e.plume && s.live) this.plume(g, e, s); }
+      for (const e of w.things) { if (w.held(e)) continue; const s = w.seen(e); if (!s) continue; M.trail(g, cam, e.hist, s.t); M.track(g, cam, w, e, W, H); if (e.plume && s.live) this.plume(g, e, s); }
       if (b) {
         M.signals(g, cam, b.signals.filter(s => s.id !== 9e5), t);
         for (const p of b.probes) { const on = p.id === this.sel; if (!on && !gh) continue; M.future(g, cam, p.hist, t, on ? 'rgba(255,255,255,0.95)' : 'rgba(169,200,224,0.55)', on ? 1.8 : 1.2); }
@@ -157,12 +157,12 @@
       for (const p of w.probes) { const s = w.seen(p); if (s) M.trail(g, cam, p.hist, s.t); }
       // ghosts
       if (b && gh) for (const e of w.things.concat(w.probes)) {
-        const s = w.seen(e), q = b.now[e.id]; if (!s || !q || s.dead || e.carrier) continue; const x = cam.X(q.x), y = cam.Y(q.y), X = cam.X(s.x), Y = cam.Y(s.y); if (Math.hypot(x - X, y - Y) < 9 && s.live) continue;
+        const s = w.seen(e), q = b.now[e.id]; if (!s || !q || s.dead || w.held(e)) continue; const x = cam.X(q.x), y = cam.Y(q.y), X = cam.X(s.x), Y = cam.Y(s.y); if (Math.hypot(x - X, y - Y) < 9 && s.live) continue;
         g.strokeStyle = 'rgba(169,200,224,0.5)'; g.lineWidth = 1; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(X, Y); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
         LL.icon(g, e.icon || e.cls, x, y, e.icon === 'visitor' ? 13 : 9, Math.hypot(q.vx, q.vy) > 0.003 ? Math.atan2(-q.vy, q.vx) : 0, { ghost: true, color: C.ghost });
       }
       // what is seen
-      for (const e of w.things) { if (e.carrier && w.seen(e).t >= e.carrier.known.tr - 1) continue; const s = w.seen(e); if (!s) continue; this.sprite(g, e, s, e.icon, e.icon === 'visitor' ? 14 : 9); }
+      for (const e of w.things) { if (w.held(e)) continue; const s = w.seen(e); if (!s) continue; this.sprite(g, e, s, e.icon, e.icon === 'visitor' ? 14 : 9); }
       for (const p of w.probes) { const s = w.seen(p); if (s) this.sprite(g, p, s, p.cls, 11); }
       this.labels(g, W, H); this.effects(g, dt);
     },
@@ -174,13 +174,13 @@
       g.save(); if (!s.live) g.globalAlpha = 0.5; LL.icon(g, icon, x, y, r, v > 0.003 ? Math.atan2(-s.vy, s.vx) : (e.ang || 0), { burn: s.f & F.BURN && s.live, shield: s.f & F.SHIELD, time: LL.settings.motion ? ui.time : 0 }); g.restore();
       if (e.cargo && e.known.tr >= 0 && this.known(e).cargo) { g.strokeStyle = C.line; g.lineWidth = 1.2; g.strokeRect(x + 7, y + 7, 7, 7); }
     },
-    known(p) { let s = p.snaps[0]; const i = p.known.tr / DT; for (const q of p.snaps) if (q.i <= i + 1e-6) s = q; else break; return s; },
+    known(p) { return this.w.snapOf(p); },
     labels(g, W, H) {
       const w = this.w, cam = this.cam, b = this.belief; const place = (x, y, lines, col) => M.place(g, x, y, lines, col, 'rlab');
-      for (const e of w.probes.concat(w.things)) { const s = w.seen(e); if (s && !e.carrier) M.boxes.push([cam.X(s.x) - 9, cam.Y(s.y) - 9, 18, 18]); }
+      for (const e of w.probes.concat(w.things)) { const s = w.seen(e); if (s && !w.held(e)) M.boxes.push([cam.X(s.x) - 9, cam.Y(s.y) - 9, 18, 18]); }
       if (b && this.beliefDraft) { const p = b.probes.find(q => q.id === this.sel); if (p) this.finishes().forEach((t, i) => { if (t !== null) { const q = p.hist.at(t); M.boxes.push([cam.X(q.x) - 9, cam.Y(q.y) - 9, 18, 18]); } }); }
       for (const p of w.probes) { const s = w.seen(p); if (!s) continue; const age = w.t - s.t, x = cam.X(s.x), y = cam.Y(s.y); place(x + 4, y, s.dead ? [p.name, 'lost'] : p.id === this.sel || (this.hover && this.hover.probe === p) || (w.probes.length <= 3 && !this.beliefDraft) ? [p.name, s.live ? 'seen ' + LL.dur(age) + ' late' : 'no signal'] : [p.name]); }
-      for (const e of w.things) { const s = w.seen(e); if (!s || (e.carrier && s.t >= e.carrier.known.tr - 1) || s.dead) continue; const v = Math.hypot(s.vx, s.vy); place(cam.X(s.x) + 4, cam.Y(s.y), [e.name, (s.live ? 'seen ' + LL.dur(w.t - s.t) + ' late' : 'last seen ' + LL.dur(w.t - s.t) + ' ago') + (v > 0.003 ? ', ' + v.toFixed(2) + ' c' : '')]); }
+      for (const e of w.things) { const s = w.seen(e); if (!s || w.held(e) || s.dead) continue; const v = Math.hypot(s.vx, s.vy); place(cam.X(s.x) + 4, cam.Y(s.y), [e.name, (s.live ? 'seen ' + LL.dur(w.t - s.t) + ' late' : 'last seen ' + LL.dur(w.t - s.t) + ' ago') + (v > 0.003 ? ', ' + v.toFixed(2) + ' c' : '')]); }
       // step numbers and arrival times on the draft path
       if (b && this.beliefDraft) {
         const p = b.probes.find(q => q.id === this.sel), F = this.finishes(); let n = 0; const seen = {};
@@ -228,7 +228,7 @@
     },
     goalText(q) { if (q.kind === 'data' && !q.plain) { const w = this.w, b = w.ent(q.at); return q.text + (q.known ? '' : ' (' + Math.floor(this.dataKnown(q) / 60) + ' of ' + q.need / 60 + ' h)'); } if ((q.kind === 'scan' || q.kind === 'stones' || q.kind === 'assign') && !q.known) return q.text + ' (' + (q.kind === 'scan' ? this.w.news.filter(n => n.type === 'scan').length : q.have) + ' of ' + (q.kind === 'stones' ? 5 : q.need) + ')'; return q.text; },
     dataKnown(q) { // minutes of data whose light has arrived; follows the light delay
-      const b = this.w.ent(q.at), d = LL.dist(b, this.w.station); q.log = q.log || []; q.log.push([this.w.t, q.have]); while (q.log.length > 2 && q.log[1][0] <= this.w.t - d) q.log.shift(); return this.w.t < d ? 0 : q.log[0][0] <= this.w.t - d ? q.log[0][1] : 0;
+      const i = Math.floor((this.w.t - LL.dist(this.w.ent(q.at), this.w.station)) / DT); return (q.log && q.log[i]) || 0;
     },
     state(p) {
       const w = this.w, k = p.known, s = this.known(p), age = LL.dur(w.t - k.tr); if (k.dead) return { text: 'Lost', bad: true }; if (!k.live) return { text: 'No signal for ' + age, bad: true };
