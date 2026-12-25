@@ -141,7 +141,7 @@ export const DEPART = { burns: 3, kg: 120, sec: 48, alt: 600, water: 50, meals: 
 // The ice moon goes around that giant just outside the rings. orbit: its distance in radii of the giant. low: the perigee at the giant, inside the rings. tilt: angle between the way down and the rings, in degrees.
 export const BODY = {
   earth: { mu: 398600.4418, R: 6371, apo: 2.1 }, giant: { mu: 2.4e6, R: 24000, apo: 2.02 }, mars: { mu: 42828, R: 3389.5, apo: 2.3, kg: 80, th: 4.31 },
-  ice: { mu: 1650, R: 1350, parent: 'giant', orbit: 2.8, low: 1.15, tilt: 8, water: 60, meals: 14 },
+  ice: { mu: 1650, R: 1350, parent: 'giant', orbit: 2.8, low: 1.15, tilt: 8, water: 55, meals: 14 },
 };
 // Difficulty: how often things go wrong, and how fast supplies run down.
 export const MODES = {
@@ -253,8 +253,8 @@ export const WORLDS = {
     sun: 1, light: 1, cold: 1, drag: 1.25, air: 75, pull: 'Drag', drift: { ice: .8, scrap: 1.23 }, own: [], sites: { module: 4, sat: 3, rock: 4 }, storm: { ev: 1, dose: 1, drag: 1 }, aurora: 'earth', tether: { gen: 1, down: 1, up: 1 }, start: [],
     fall: 'The station fell into the atmosphere', sky: { sun: [1, .36, .18], alt: .105, spin: .064, at: 1.9, ph: -1.12, warm: [.45, .78], glow: 1 } },
   mars: { n: 'Mars', the: 'Mars', d: 'Old orbiters and heat shields above red deserts.', common: 'Metal, heat shields', rare: 'Ice, sunlight', hard: 'Solar wings give 43% of their power. Dust storms warm the air below, and then it pulls three times harder.', level: 3,
-    sun: .43, light: .80, cold: 1.2, drag: .75, air: 62, pull: 'Drag', drift: { ice: .42, scrap: 1.2, wire: 1.1, can: .9 }, own: [[9, 'shell'], [4, 'probe']], sites: { module: 3, sat: 5, rock: 3 }, storm: { ev: 1, dose: 1.25, drag: 1 }, aurora: 0, tether: { no: 'Mars has no magnetic field for it' }, start: [['solar', 0, 0, 2, 1], ['battery', 0, 0, 0, 4, 2]],
-    stone: 0x8f6f5c, rock: ['iron', 'iron', 'iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'silica', 'ice', 'core', 'core', 'core'],
+    sun: .43, light: .80, cold: 1.2, drag: .68, air: 72, pull: 'Drag', drift: { ice: .72, scrap: 1.2, wire: 1.1, can: .9 }, own: [[9, 'shell'], [4, 'probe']], sites: { module: 3, sat: 5, rock: 3 }, storm: { ev: 1, dose: 1.25, drag: 1 }, aurora: 0, tether: { no: 'Mars has no magnetic field for it' }, start: [['solar', 0, 0, 2, 1], ['battery', 0, 0, 0, 4, 2]],
+    stone: 0x8f6f5c, rock: ['iron', 'iron', 'iron', 'iron', 'iron', 'silica', 'silica', 'silica', 'ice', 'ice', 'ice', 'core', 'core', 'core'],
     hello: ['Sunlight is weak at Mars', 'Two solar wings here give less than one wing at Earth. Build more wings and batteries before large machines.'],
     fall: 'The station fell into the air of Mars', high: 'Above 600 km even a dust storm can not pull the station down.', sky: { sun: [1, .30, .24], alt: .135, spin: .0805, at: 1.35, ph: -1.0, warm: [.30, .42], glow: .8, phobos: 1 } },
   ice: { n: 'Ice moon', the: 'the ice moon', d: 'A small white moon beside the giant. Its geysers reach higher than the station.', common: 'Ice', rare: 'Metal, sunlight, heat', hard: 'Solar wings give 28% of their power, and the hull loses heat fast. The giant hides the Sun for six minutes in each round. The way out is long.', level: 4,
