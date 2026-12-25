@@ -21,7 +21,7 @@ export const speedAt = (o, r) => Math.sqrt(Math.max(o.mu * (2 / r - 1 / o.a), 0)
 export function planOf(world, alt, n = DEPART.burns) {
   const B = BODY[world] || BODY.earth; if (B.parent) return moonPlan(B, alt, n); const { mu, R } = B, rp = R + alt, vc = Math.sqrt(mu / rp), ra = B.apo * R, v1 = Math.sqrt(2 * mu * ra / (rp * (rp + ra)));
   const dv = Math.max(v1 - vc, vc * .43 / n), legs = [orbitOf(mu, rp, vc)]; for (let i = 1; i <= n; i++) legs.push(orbitOf(mu, rp, vc + dv * i));
-  return { mu, R, rp, alt, vc, dv, legs, k: legs[0].T / ORBIT, th: Math.PI, at: x => orbitOf(mu, rp, vc + dv * x), stage: () => 0, Rof: () => R }; // k: real seconds in one second of play. th: angle of the perigee in the orbit plane of the station
+  return { mu, R, rp, alt, vc, dv, legs, k: legs[0].T / ORBIT, th: B.th ?? Math.PI, at: x => orbitOf(mu, rp, vc + dv * x), stage: () => 0, Rof: () => R }; // k: real seconds in one second of play. th: angle of the perigee in the orbit plane of the station
 }
 // From a moon. Burn 1 leaves the moon against its motion, so the station falls to the perigee of the planet, inside the rings. Burns 2 and 3 are there.
 // Directions are among the stars: y is the pole of the planet and of the moon's orbit. The station's orbit plane holds x and is tilted by INC.

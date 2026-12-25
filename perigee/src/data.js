@@ -136,11 +136,11 @@ export const PROJECTS = {
 export const LAB = { t: { recorder: 20, core: 8 }, study: 4, first: 10, extra: .6, dark: 6, sun: 2, more: .5, low: .3, sight: 15, hold: 2.5 };
 // The escape. Three burns at perigee, where the station is fastest and each kilogram of propellant adds the most energy.
 export const DEPART = { burns: 3, kg: 120, sec: 48, alt: 600, water: 50, meals: 10, sights: 3, push: .9, heat: 6, dose: .9 }; // push: m/s2 toward the back. heat: kW into the cabin. dose: radiation at the tug, per second
-// The planets in real units: gravity mu in km3/s2, radius R in km, apo: the first apogee of the escape, in planet radii. kg: propellant for one burn. water, meals: what the trip needs.
+// The planets in real units: gravity mu in km3/s2, radius R in km, apo: the first apogee of the escape, in planet radii. kg: propellant for one burn. th: place of the burns on the orbit, in radians; at Mars the Sun rises in the middle of each burn. water, meals: what the trip needs.
 // The giant has the density of Saturn and 0.4 of its radius. Its first apogee lies in the gap of its rings, and so the station crosses them there without a hit.
 // The ice moon goes around that giant just outside the rings. orbit: its distance in radii of the giant. low: the perigee at the giant, inside the rings. tilt: angle between the way down and the rings, in degrees.
 export const BODY = {
-  earth: { mu: 398600.4418, R: 6371, apo: 2.1 }, giant: { mu: 2.4e6, R: 24000, apo: 2.02 }, mars: { mu: 42828, R: 3389.5, apo: 2.3, kg: 80 },
+  earth: { mu: 398600.4418, R: 6371, apo: 2.1 }, giant: { mu: 2.4e6, R: 24000, apo: 2.02 }, mars: { mu: 42828, R: 3389.5, apo: 2.3, kg: 80, th: 4.31 },
   ice: { mu: 1650, R: 1350, parent: 'giant', orbit: 2.8, low: 1.15, tilt: 8, water: 60, meals: 14 },
 };
 // Difficulty: how often things go wrong, and how fast supplies run down.
