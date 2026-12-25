@@ -111,6 +111,12 @@ export class Air {
     for (const c of body) next[c] = 0;
     this.prevBody = body;
   }
+  /** Give the cells just inside the body the speed of the air beside them, so that smoke drawn close to the wall runs smoothly. */
+  skin() {
+    const { nx, ux, uy } = this, n = this.links, L = this.Lc, D = this.Ld, m = this._m || (this._m = new Map()); m.clear();
+    for (let k = 0; k < n; k++) { const c = L[k], i = D[k], s = c + CX[i] + CY[i] * nx, o = m.get(s); if (o) { o[0] += ux[c]; o[1] += uy[c]; o[2]++; } else m.set(s, [ux[c], uy[c], 1]); }
+    for (const [s, o] of m) { ux[s] = o[0] / o[2]; uy[s] = o[1] / o[2]; }
+  }
   removeBody() { this.setBody([]); this.prevBody = []; }
   step(k) { this.w.step(k); }
   /** Mean force since the last call, as coefficients on the chord. */

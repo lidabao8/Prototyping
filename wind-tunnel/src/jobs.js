@@ -74,7 +74,7 @@ export const JOBS = [
     start: { x: -40, z: 34, v: 62, thr: 1 }, gates: [[700, 34, 13], [1420, 66, 13], [2060, 30, 12], [2920, 82, 12], [3500, 34, 12], [4060, 40, 12]], goal: { reach: 4060, gates: 6 },
     legs: [[700, 34], [1420, 66], [2060, 30], [2920, 82], [3500, 34], [4060, 40]].map(([x, z]) => ({ do: 'go', x, z, v: 200, look: 170 })),
     marks: [line('p', 'All six gates', r => r.reached && r.gates >= 6), line('t', 'Under 52 seconds', r => r.reached && r.gates >= 6 && r.t < 52), line('u', 'Under 49.5 seconds', r => r.reached && r.gates >= 6 && r.t < 49.5)], end: { x: 4100 } },
-  { id: 'freight', group: 'work', kind: 'fly', kit: 'auk', name: 'Two tonnes of cable', from: 'even', sky: 'dusk', needs: { spar: [.2, .4, .13] },
+  { id: 'freight', group: 'work', kind: 'fly', kit: 'auk', name: 'Cable freight', from: 'even', sky: 'dusk', needs: { spar: [.2, .4, .13] },
     brief: 'The Auk is loaded to the doors. Climb out over the harbor cranes, cross the bay, and put it down gently at the far quay.',
     lesson: 'A heavy plane works its wing near the top of the curve all day. You need lift in hand, and low drag at that same high number.',
     world: { land: [[-900, 5], [560, 5], [640, -8], [2100, -10], [2220, 5], [4200, 5]], water: 0, bump: 0, strips: [[-40, 540], [2240, 2850]], things: [{ t: 'mast', x: 1010, h: 58, w: 10 }, { t: 'mast', x: 1080, h: 63, w: 10 }, { t: 'ship', x: 1500, h: 28, w: 70 }, ...row('tree', 2960, 3200, 24, 10, 6)] },

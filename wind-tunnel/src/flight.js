@@ -34,6 +34,15 @@ export class Polar {
     const d = a / rad; if (d >= -34 && d <= 34) { const o = this.al.indexOf(-34), i = Math.min(Math.floor(d + 34), 67); return [o + i, d + 34 - i]; }
     let i = 0; while (i < this.al.length - 2 && this.al[i + 1] < d) i++; return [i, (d - this.al[i]) / (this.al[i + 1] - this.al[i])];
   }
+  /** How freely the air slides along each outline point in the live view: 1 before it lets go, 0 after. */
+  slip(a, re) {
+    const n = this.sec.N - 1, o = new Float32Array(n), nose = this.sec.N >> 1, w = this.get(a, re, {}).w, up = a > this.zero, d = Math.abs(a - this.zero) / rad;
+    const main = d > 34 ? 0 : clamp((w - .3) / .66, 0, 1) ** .8, [i] = this.idx(a), sp = this.sep[Math.min(1, this.sep.length - 1)][i] || [1, 1], oth = up ? sp[1] ?? 1 : sp[0] ?? 1;
+    for (let k = 0; k < n; k++) { const x = this.sec.p[k][0], top = k < nose, lim = top === up ? main >= .99 ? 1.1 : main : Math.max(oth >= .99 ? 1.1 : oth, .0); const t = clamp((lim + .04 - x) / .1, 0, 1); o[k] = t * t * (3 - 2 * t); }
+    return o;
+  }
+  /** outline for the live view, without the doubled tail point */
+  get line() { return this._line ||= this.sec.p.slice(0, -1); }
   pick(T) { return a => { const [i, f] = this.idx(clamp(a, -PI, PI)); return T[i].map((v, q) => lerp(v, T[i + 1][q], f)); }; }
   finish() {
     const T = this.t[this.t.length >> 1]; let k = this.al.indexOf(0);
