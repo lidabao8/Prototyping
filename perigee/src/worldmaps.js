@@ -57,7 +57,7 @@ void main(){
     float mz=smoothstep(12.,5.,length((q-vec2(-102.,-7.))*vec2(1.,1.3))), cr=min(abs(n3(vec3(q*.42,1.))-.5),abs(n3(vec3(q*.55+9.,4.))-.5)); dep=max(dep,mz*smoothstep(.055,.02,cr)*.55); }
   h-=dep*.0128*(1.-.20*fbm(p*70.,4)-.12*smoothstep(.45,.6,n3(p*31.)));
   // polar caps: layered ice, cut by spiral valleys
-  float cl=1.5707963-abs(lat), sp=sin(lon*sign(lat)*-1.+log(max(cl,.004))*5.2+w.x*3.), e=cl+(fbm(p*13.,5)-.48)*.13+w.y*.05; float cap=lat>0.?smoothstep(.205,.180,e):smoothstep(.150,.125,length(p-ll(-86.5,-40.))+(e-cl));
+  float cl=1.5707963-abs(lat), sp=sin(lon*sign(lat)*-1.+log(max(cl,.004))*5.2+w.x*3.), e=cl+(fbm(p*13.,5)-.48)*.13+w.y*.05; float cap=lat>0.?smoothstep(.425,.385,e):smoothstep(.150,.125,length(p-ll(-86.5,-40.))+(e-cl));
   h+=cap*(.0042-.0016*smoothstep(.55,.95,sp)*smoothstep(.02,.07,cl));
   o=vec4(h,dep,0.,1.); }`;
 const marsC = head + slope + /* glsl */`uniform float uPart;
@@ -73,8 +73,8 @@ void main(){
   { vec4 V[5]=vec4[5](vec4(ll(18.5,-134.),.128),vec4(ll(-9.,-121.),.088),vec4(ll(1.,-112.),.076),vec4(ll(11.5,-104.),.082),vec4(ll(25.,147.),.078)); for(int i=0;i<5;i++){ vec3 d=p-V[i].xyz; float x=length(d)/V[i].w; if(x<1.5){ vec3 t=normalize(d+1e-5); float ray=n3(t*24.+V[i].xyz*5.)*.6+n3(t*61.)*.4; c=mix(c,vec3(.34,.165,.085)*(.72+.6*ray),smoothstep(1.25,.75,x)*.62); c*=1.-.35*smoothstep(.24,.15,x); } } }   // lava flows
   float ca=texelFetch(tH,ivec2(uv*vec2(S)),0).y, wl=smoothstep(.10,.45,ca)*smoothstep(1.,.62,ca), la=.5+.5*sin(ca*34.+n3(p*60.)*2.); c=mix(c,mix(vec3(.225,.098,.050),vec3(.135,.075,.052),smoothstep(.45,.62,fbm(p*22.,4))),smoothstep(.55,.95,ca)*.80); c=mix(c,mix(vec3(.30,.135,.065),vec3(.50,.27,.14),la),wl*.75);   // the canyon: a dark floor, and walls of many layers
   vec3 bas=vec3(length(p-ll(-42.,70.))); c=mix(c,vec3(.60,.40,.23),smoothstep(.30,.12,bas.x)*.6);
-  float sp=sin(lon*sign(lat)*-1.+log(max(cl,.004))*5.2+w.x*3.), e=cl+(fbm(p*13.,5)-.48)*.13+w.y*.05; float cap=lat>0.?smoothstep(.205,.186,e):smoothstep(.150,.131,length(p-ll(-86.5,-40.))+(e-cl));
-  if(lat>0.) c=mix(c,vec3(.105,.062,.045),smoothstep(.30,.22,e)*smoothstep(.17,.23,e)*.8*(.5+.8*streak)); // dunes around the northern cap
+  float sp=sin(lon*sign(lat)*-1.+log(max(cl,.004))*5.2+w.x*3.), e=cl+(fbm(p*13.,5)-.48)*.13+w.y*.05; float cap=lat>0.?smoothstep(.425,.395,e):smoothstep(.150,.131,length(p-ll(-86.5,-40.))+(e-cl));
+  if(lat>0.) c=mix(c,vec3(.105,.062,.045),smoothstep(.54,.44,e)*smoothstep(.38,.45,e)*.8*(.5+.8*streak)); // dunes around the northern cap
   float tr=smoothstep(.45,.95,sp)*smoothstep(.02,.07,cl); c=mix(c,mix(vec3(.80,.78,.74),vec3(.46,.31,.21),tr*.75+.25*fbm(p*60.,4)*step(.0,1.)),cap);
   float fr=smoothstep(.62,.30,cl+(fbm(p*9.,5)-.5)*.35)*step(lat,0.); c=mix(c,vec3(.66,.62,.58),fr*.42*(1.-cap)); // winter frost in the south
   if(uPart<.5){ o=vec4(sqrt(clamp(c,0.,1.)),clamp(h*22.+.5,0.,1.)); return; }

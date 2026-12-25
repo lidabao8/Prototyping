@@ -213,7 +213,7 @@ vec4 nd(vec3 x){ vec3 i=floor(x),f=fract(x),u=f*f*(3.-2.*f),du=6.*f*(1.-f);
 vec4 pits(vec3 p,float f,float dens,float deep){ // slope (xyz) and height
   vec3 q=p*f, b=floor(q-.5); vec4 r=vec4(0.);
   for(int i=0;i<8;i++){ vec3 c=b+vec3(float(i&1),float((i>>1)&1),float((i>>2)&1)), k=h33(c+3.); if(k.z>dens) continue; vec3 v=c+.5+(k.yzx-.5)*.6; float R=mix(.10,.34,k.x*k.x), dn=abs(length(v)-f); if(dn>=R*.96) continue; R*=sqrt(1.-dn*dn/(R*R)); v=normalize(v)*f;
-    vec3 d=q-v; float L=length(d), x=L/R; if(x>1.9) continue; float z=deep*mix(.4,1.,k.y), e=x-1., s=x<1.?60.:9., rim=.42*exp(-e*e*s), dh=(x<.60?0.:x<1.?2.1*x:0.)-2.*e*s*rim; r.xyz+=d/max(L,1e-4)*dh*z; r.w+=(x<1.?-min(1.05*(1.-x*x),.67):0.)+rim; }
+    vec3 d=q-v; float L=length(d), x=L/R; if(x>1.9) continue; float z=deep*mix(.4,1.,k.y), e=x-1., s=x<1.?34.:7., rim=.30*exp(-e*e*s), fl=k.y>.55?.60:.12, dh=(x<fl?0.:x<1.?2.1*x*smoothstep(1.02,.86,x):0.)-2.*e*s*rim; r.xyz+=d/max(L,1e-4)*dh*z; r.w+=(x<1.?-min(1.05*(1.-x*x),fl<.3?1.:.67):0.)+rim; }
   return r; }
 void mapAt(vec3 e,out vec2 uv,out vec2 dx,out vec2 dy){ uv=uvOf(e); dx=gN>0?gDx:dFdx(uv); dy=gN>0?gDy:dFdy(uv); if(abs(dx.x)>.5) dx.x-=sign(dx.x); if(abs(dy.x)>.5) dy.x-=sign(dy.x); gDx=dx; gDy=dy; }
 vec3 east(vec3 e){ return normalize(vec3(e.z,0.,-e.x)+vec3(1e-6,0.,0.)); }
