@@ -147,7 +147,7 @@ export class Game {
       const L = (w.ships.find(s => s.hull === q.hull)?.spec.len || 1.1) * zoom, T_ = 300 + (q.T + 500) * Math.exp(-q.t / 24), h = heatOf(T_);
       m.g.visible = true; m.g.position.set(q.x, q.y, -0.05); m.g.scale.setScalar(L); m.g.rotation.set(q.t * 0.13, q.t * 0.07, q.a); m.uH.value.set([h * 0.5, h * 0.3, h * 1.3, h * 0.3, h * 0.2, h * 0.8]); m.uDamage.value = 1; m.plume.visible = false;
       if (q.P > 0.02) v.light(q.x, q.y, 0.4, Math.min(3, q.P * 0.8));
-      if (sdt > 0 && Math.random() < sdt * 22 * Math.exp(-q.t / 14)) fx.gas(q.x, q.y, q.vx, q.vy, 1, 0.12, 3.2, 0.5 * Math.exp(-q.t / 18) + 0.05, 0.22);
+      if (sdt > 0 && Math.random() < sdt * 22 * Math.exp(-q.t / 14)) fx.gas(q.x, q.y, q.vx, q.vy, 1, 0.15, 3, 0.16 * Math.exp(-q.t / 18) + 0.02, 0.16);
     }
     for (const b of w.blocks) {
       const h = 2.2 * b.P / (0.25 + b.P * 0.4), x = b.x + b.vx * ex, y = b.y + b.vy * ex; v.dot(x, y, 0, 0.13 * zoom, h + 0.2, 0.7, 2); v.dot(x, y, 0, 0.42 * zoom, h * 0.18, 2.2); v.light(x, y, 0.4, Math.min(1.6, b.P * 1.6));

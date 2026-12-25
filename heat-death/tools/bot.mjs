@@ -7,7 +7,7 @@ export function attachBot(run) {
   p.ai.script = (world, s, dt) => {
     const c = s.ctl, ai = s.ai; c.rad[0] = c.rad[1] = false; s.think = 0;
     const o = run.objectives.find(o => o.state === 'open' && !o.opt && o.goal);
-    if (run.choice && run.choice.pick == null) run.choice.pick = run.opts.pick || 'light';
+    if (run.choice && run.choice.pick == null && run.opts.pick !== null) run.choice.pick = run.opts.pick || 'light';
     if (!o) return false;
     ai.quarry = o.ship || null;
     // Hurt or hot: break off, turn one panel away from them and wait. A careful player does the same.

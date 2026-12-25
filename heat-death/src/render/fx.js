@@ -18,11 +18,11 @@ export class Fx {
       if (s === me) this.shake = Math.max(this.shake, 0.25);
     } else if (e.type === 'dart') this.gas(e.x, e.y, s.vx, s.vy, 4, 0.2, 0.8, 0.12, 0.07);
     else if (e.type === 'hit') {
-      this.flash(e.x, e.y, e.vx, e.vy, 0.3, 0.75, 3.4, 2.2); this.sparks(e.x, e.y, e.vx, e.vy, 42, 1.5, 1.1, 2.0); this.gas(e.x, e.y, e.vx, e.vy, 9, 0.35, 1.7, 0.7, 0.14);
+      this.flash(e.x, e.y, e.vx, e.vy, 0.3, 0.75, 3.4, 2.2); this.sparks(e.x, e.y, e.vx, e.vy, 42, 1.5, 1.1, 2.0); this.gas(e.x, e.y, e.vx, e.vy, 7, 0.4, 1.4, 0.35, 0.12);
       if (s === me) { this.shake = 1; this.hit = 1; }
     } else if (e.type === 'boom') {
       const z = e.size;
-      this.flash(e.x, e.y, e.vx, e.vy, 0.25 + z * 0.14, 0.7 * z + 0.2, 3 + z, 2 * z * z); this.sparks(e.x, e.y, e.vx, e.vy, Math.round(20 + 50 * z), 0.7 + 0.7 * z, 0.8 + z * 0.9, 2.2); this.gas(e.x, e.y, e.vx, e.vy, Math.round(6 + 14 * z), 0.25 + 0.3 * z, 1.4 + z * 1.6, 0.9, 0.12 + 0.12 * z);
+      this.flash(e.x, e.y, e.vx, e.vy, 0.25 + z * 0.14, 0.6 * z + 0.2, 2.6 + z * 0.4, 2 * z * z); this.sparks(e.x, e.y, e.vx, e.vy, Math.round(20 + 50 * z), 0.7 + 0.7 * z, 0.8 + z * 0.9, 2.2); this.gas(e.x, e.y, e.vx, e.vy, Math.round(8 + 12 * z), 0.35 + 0.4 * z, 1.2 + z * 1.3, 0.3, 0.1 + 0.09 * z);
       if (e.src === 'ship') { this.rings.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: 0, T: 2.2, z }); if (me) { const d = Math.hypot(e.x - me.x, e.y - me.y); this.shake = Math.max(this.shake, Math.min(1, 6 / (d + 2))); } }
     } else if (e.type === 'cast') { const b = e.block; this.sparks(b.x, b.y, b.vx, b.vy, 26, 0.5, 1.4, 1.4); this.flash(b.x, b.y, b.vx, b.vy, 0.3, 0.5, 2, 1); if (s === me) this.shake = Math.max(this.shake, 0.3); }
     else if (e.type === 'radhit') { this.sparks(s.x, s.y, s.vx, s.vy, 14, 0.8, 1.2, 1.2); }
@@ -42,7 +42,7 @@ export class Fx {
     this.p.length = j;
     for (const f of this.flashes) { f.t -= dt; f.x += f.vx * dt; f.y += f.vy * dt; const k = Math.max(0, f.t / f.T); v.dot(f.x, f.y, 0.1, f.w * (1.25 - k * 0.25), f.h * k * k, 2.4); v.light(f.x, f.y, 0.5, f.light * k); }
     this.flashes = this.flashes.filter(f => f.t > 0);
-    for (const r of this.rings) { r.t += dt; r.x += r.vx * dt; r.y += r.vy * dt; const k = r.t / r.T, rad = r.z * 2.4 * Math.pow(k, 0.55), h = 0.9 * (1 - k) ** 2; const n = 40; for (let i = 0; i < n; i++) { const a = i / n * 6.283, b = (i + 1) / n * 6.283; v.streak(r.x + Math.cos(a) * rad, r.y + Math.sin(a) * rad, 0, r.x + Math.cos(b) * rad, r.y + Math.sin(b) * rad, 0, 0.05 + 0.12 * k, h * (0.6 + 0.4 * Math.sin(i * 7.7)), 1.4); } }
+    for (const r of this.rings) { r.t += dt; r.x += r.vx * dt; r.y += r.vy * dt; const k = r.t / r.T, rad = r.z * 2.4 * Math.pow(k, 0.55), h = 0.7 * (1 - k) ** 2; const n = 72, W = 0.03 + 0.09 * k, g = Math.min(0.49, W / (rad * 6.283 / n + 1e-4) * 0.55); for (let i = 0; i < n; i++) { const a = (i + g) / n * 6.283, b = (i + 1 - g) / n * 6.283; v.streak(r.x + Math.cos(a) * rad, r.y + Math.sin(a) * rad, 0, r.x + Math.cos(b) * rad, r.y + Math.sin(b) * rad, 0, W, h * (0.62 + 0.2 * Math.sin(i * 0.61) + 0.12 * Math.sin(i * 1.93)), 1.2); } }
     this.rings = this.rings.filter(r => r.t < r.T);
   }
   // Cold specks give a sense of speed, because there are no stars to do it.

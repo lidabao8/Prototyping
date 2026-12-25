@@ -138,7 +138,7 @@ const TIPS = [
   ['face', (p, r) => r.seenNow > 0.5 && [0, 1].some(i => p.radOpen[i] > 0.6 && [...p.tracks.values()].some(k => { const n = p.radNormal(i), dx = k.x - p.x, dy = k.y - p.y; return k.q > 0.6 && (n[0] * dx + n[1] * dy) / Math.hypot(dx, dy) > 0.6; })), 'Your open radiator shines at them. Fold it, or turn until it faces away.'],
   ['dart', (p, r) => r.world.dartList.some(d => d.team !== 0 && d.awake && d.target === p), 'A dart follows your heat. Cast a block to one side with {cast}, fold the radiators and stop the engine.'],
   ['lance', (p) => p.lastHit && p.lastHit.kind === 'beam', 'A lance is on you, and it warms your hull. Put a rock between you, or get close.'],
-  ['slow', (p, r) => r.world.t > 25 && !r.mission.tutorial && ![...p.tracks.values()].length && p.thr === 0 && Math.hypot(p.vx, p.vy) > 0.15, 'Nothing is near. {slow} makes you think slowly, and time runs three times faster.'],
+  ['slow', (p, r) => r.world.t > 25 && !r.mission.tutorial && ![...p.tracks.values()].length && p.thr === 0 && Math.hypot(p.vx, p.vy) > 0.15 && r.world.wrecks.every(w => w.t > 12), 'Nothing is near. {slow} makes you think slowly, and time runs three times faster.'],
   ['gentle', (p, r) => r.world.t > 40 && !r.mission.tutorial && r.seenNow > 0.5 && p.noz > 0.9, 'A full burn is easy to see. {gentle} switches to a quarter burn, which shines twelve times less.'],
   ['repair', (p, r) => p.hp < p.hpMax * 0.4 && r.seenNow < 0.2, 'Your hull repairs itself while you are below 800 K and nobody hits you. Hide for a while.'],
 ];

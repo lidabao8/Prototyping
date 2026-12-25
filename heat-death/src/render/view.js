@@ -91,23 +91,23 @@ void main(){ float x = vU.x, y = abs(vU.y - .5) * 2.;
   float w = mix(.24, .95, pow(x, .7)); float core = exp(-y * y / (w * w) * 5.) ; float fl = .75 + .5 * vnoise(vec2(x * 9. - uTime * 26., uSeed + uTime * 2.));
   float dia = 1. + .7 * pow(.5 + .5 * cos(x * 46.), 6.) * exp(-x * 5.);
   float a = core * pow(1. - x, 1.7) * fl * dia * uThr; float hot = a * (1.1 + 2.4 * exp(-x * 9.));
-  if (uVis < .001) { gl_FragColor = vec4(hot, 0., 0., 0.); return; }
-  gl_FragColor = vec4(mix(vec3(hot, 0., 0.), hot * vec3(.45, .62, 1.2), uVis), 0.); }`;
+  if (uVis < .001) { gl_FragColor = vec4(hot, 0., 0., 1.); return; }
+  gl_FragColor = vec4(mix(vec3(hot, 0., 0.), hot * vec3(.45, .62, 1.2), uVis), 1.); }`;
 const ASH_F = `
 precision highp float; varying vec2 vU; uniform float uTime, uSeed, uVis;
 ${NOISE}
 void main(){ vec2 p = vU * 2. - 1.; float r = length(p); if (r > 1.) discard;
   vec2 q = p * 2.2 + uSeed; float a = fbm(q + vec2(uTime * .012, 0.) + fbm(q * 1.7 - uTime * .015) * 1.3); float d = smoothstep(1., .25, r + (a - .5) * .7);
   float h = d * (.04 + .17 * a * a);
-  gl_FragColor = vec4(mix(vec3(h, 0., 0.), h * vec3(.9, .55, .4), uVis), 0.); }`;
+  gl_FragColor = vec4(mix(vec3(h, 0., 0.), h * vec3(.9, .55, .4), uVis), 1.); }`;
 const STREAK_V = `
 attribute vec3 iA, iB; attribute vec4 iP; varying vec2 vQ; varying float vH, vS; varying float vR; uniform float uPx;
 void main(){ vec4 a = viewMatrix * vec4(iA, 1.), b = viewMatrix * vec4(iB, 1.); vec2 d = b.xy - a.xy; float l = length(d); vec2 u = l > 1e-5 ? d / l : vec2(1., 0.), s = vec2(-u.y, u.x);
   float w = max(iP.x, uPx * -a.z * iP.w); vec3 c = mix(a.xyz, b.xyz, position.x * .5 + .5); c.xy += u * position.x * w + s * position.y * w; vR = l / max(w, 1e-5) * .5; vQ = position.xy; vH = iP.y * min(1., iP.x / max(w, 1e-6) + .25 * step(.5, iP.w)); vS = iP.z; gl_Position = projectionMatrix * vec4(c, 1.); }`;
 const STREAK_F = `
 precision highp float; varying vec2 vQ; varying float vH, vS, vR; uniform float uVis;
-void main(){ float x = max(0., abs(vQ.x) * (1. + vR) - vR), r = length(vec2(x, vQ.y)); if (r > 1.) discard; float a = pow(1. - r, vS) * vH; if (vR > 2.) a *= mix(1., .15 + .85 * (vQ.x * .5 + .5), .8);
-  gl_FragColor = vec4(mix(vec3(a, 0., 0.), a * mix(vec3(1.3, .5, .15), vec3(1.2, 1.1, 1.), clamp(vH * .4, 0., 1.)), uVis), 0.); }`;
+void main(){ float x = max(0., abs(vQ.x) * (1. + vR) - vR), r = length(vec2(x, vQ.y)); if (r > 1.) discard; float a = pow(1. - r, vS) * vH; if (vR > 2.) a *= mix(1., .15 + .85 * (vQ.x * .5 + .5), .8 * step(4., vR));
+  gl_FragColor = vec4(mix(vec3(a, 0., 0.), a * mix(vec3(1.3, .5, .15), vec3(1.2, 1.1, 1.), clamp(vH * .4, 0., 1.)), uVis), 1.); }`;
 const SKY_F = `
 precision highp float; varying vec2 vU; uniform vec2 uCam; uniform float uAsp, uTime, uVis, uGlare, uGlareN, uZoom; uniform vec3 uSunC;
 ${NOISE}
