@@ -159,7 +159,7 @@ export class Ship {
     }
     if (this.cool[this.weapon] > 0) return;
     if (w.kind === 'dart') {
-      if (this.darts <= 0) { world.emit('empty', { ship: this }); this.cool[this.weapon] = 0.5; return; }
+      if (this.darts <= 0) { world.emit('empty', { ship: this, what: 'dart' }); this.cool[this.weapon] = 0.5; return; }
       this.darts--;
     }
     this.cool[this.weapon] = w.cool;
@@ -171,7 +171,7 @@ export class Ship {
 
   // Cast a block: put up to 24% of the sink's heat in a lump of metal and throw it away.
   cast(world, dx, dy) {
-    if (this.blocks <= 0 || this.castCool > 0) { world.emit('empty', { ship: this }); return false; }
+    if (this.blocks <= 0 || this.castCool > 0) { world.emit('empty', { ship: this, what: this.blocks > 0 ? 'wait' : 'block' }); return false; }
     if (this.T < MIN_BLOCK_T) { world.emit('coldblock', { ship: this }); return false; }
     this.blocks--; this.castCool = 1.5; this.stats.cast++;
     const dT = Math.min((this.T - 330) * 0.42, 330), heat = dT * this.spec.C;

@@ -21,7 +21,7 @@ export class Audio {
     this.hum = this.osc('sine', 54, 0); this.hum2 = this.osc('triangle', 81, 0); this.lance = this.osc('sawtooth', 212, 0, 700); this.thinkO = this.osc('sine', 660, 0);
     this.apply(); this.next = c.currentTime + 0.1; this.bar = 0; this.music(); this.timer = setInterval(() => this.music(), 200);
   }
-  apply() { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.set; this.out.gain.setTargetAtTime(s.master, t, 0.05); this.sfx.gain.setTargetAtTime(s.sfx, t, 0.05); this.mus.gain.setTargetAtTime(s.music * 0.55, t, 0.05); }
+  apply() { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.set; this.out.gain.setTargetAtTime(s.master, t, 0.05); this.sfx.gain.setTargetAtTime(s.sfx, t, 0.05); this.mus.gain.setTargetAtTime(s.music * 0.85, t, 0.05); }
   loop(buf, type, f, q) { const c = this.ctx, s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.sfx); s.start(0, R()); return { g: g.gain, f: fl.frequency }; }
   osc(type, f, v, lp) { const c = this.ctx, o = c.createOscillator(); o.type = type; o.frequency.value = f; const g = c.createGain(); g.gain.value = v; if (lp) { const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; o.connect(fl); fl.connect(g); } else o.connect(g); g.connect(this.sfx); o.start(); return { g: g.gain, f: o.frequency }; }
   to(p, v, k = 0.06) { p.setTargetAtTime(v, this.ctx.currentTime, k); }

@@ -115,7 +115,7 @@ void main(){ vec2 p = (vU - .5) * vec2(uAsp, 1.); vec2 q = p * 2.2 + uCam * .004
   // nothing is left out here but a little cold dust
   float d = fbm(q * 1.3 + 11.); float e = fbm(q * 2.7 + d * 2. + 3.); float h = .004 + .013 * pow(d * e * 2.1, 2.4);
   float gy = (uCam.y + p.y * uZoom); h += uGlare * exp(-max(0., gy + 44.) / 13.) * (.8 + .4 * e); h += uGlareN * exp(-max(0., 52. - gy) / 12.) * (.8 + .4 * e);
-  vec3 col = mix(vec3(.008, .011, .02), vec3(.05, .035, .04), pow(d * e * 2., 2.)) + uSunC * .02 * pow(e, 3.);
+  vec3 col = mix(vec3(.004, .005, .011), vec3(.026, .018, .022), pow(d * e * 2., 2.)) + uSunC * .02 * pow(e, 3.);
   gl_FragColor = vec4(mix(vec3(h, 0., 0.), col, uVis), 1.); }`;
 const QUAD_V = `varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, .9999, 1.); }`;
 const PLANE_V = `varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;

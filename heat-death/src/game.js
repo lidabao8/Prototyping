@@ -56,7 +56,11 @@ export class Game {
     else {
       c.turn = (i.held('left') ? 1 : 0) - (i.held('right') ? 1 : 0);
       if (i.held('thrust')) c.thr = this.gentle ? 0.25 : 1;
-      if (i.held('brake') || i.held('back')) fly(p, 0, 0, this.gentle ? 0.25 : 1, 0.02);
+      if (i.held('brake') || i.held('back')) {
+        const q = w.wells[0]; let vx = 0, vy = 0;
+        if (q) { const dx = p.x - q.x, dy = p.y - q.y, r = hyp(dx, dy) || 1, v = Math.sqrt(q.gm / r) * (Math.sign(dx * p.vy - dy * p.vx) || 1); vx = -dy / r * v; vy = dx / r * v; } // near the black hole, a stop is a fall: go for a round orbit
+        const pull = p.pull; if (q) p.pull = [0, 0]; fly(p, vx, vy, this.gentle ? 0.25 : 1, 0.02); p.pull = pull;
+      }
       if (i.held('match')) { const k = this.target(); if (k) fly(p, k.vx, k.vy, this.gentle ? 0.25 : 1, 0.02); }
     }
     if (i.mr) c.aimA = Math.atan2(c.ay, c.ax);

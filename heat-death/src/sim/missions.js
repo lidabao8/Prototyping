@@ -238,9 +238,9 @@ export const MISSIONS = [
       'The Quiet put three gun platforms in orbit around it. An orbit costs no fuel, so it makes no heat. That is their whole way of life in one picture.',
       'Do the same. Pick an orbit, stop burning, and let it carry you to them. Slugs bend too. Stay at least two kilometers from the center, because the tide there tears hulls apart.',
     ],
-    start: { x: -26, y: 0, a: -1.57, vy: -0.55, T: 340 },
+    start: { x: -26, y: 0, a: -1.57, vy: -0.44, T: 340 },
     setup(r, w) {
-      const gm = 8; w.wells.push({ x: 0, y: 0, gm, name: 'The grain' });
+      const gm = 5; w.wells.push({ x: 0, y: 0, gm, name: 'The grain' });
       for (const [rad, ph, s] of [[8, 0.4, 0.7], [13, 2.2, 1.1], [17.5, 4.1, 1.3], [17.5, 1.0, 0.9], [22, 5.4, 1.4], [30, 2.9, 1.8]]) w.addRock(0, 0, s, { orbit: { x: 0, y: 0, r: rad, p: ph, n: Math.sqrt(gm / rad ** 3) } });
       const orb = (h, rad, ph) => { const v = Math.sqrt(gm / rad); return r.enemy(h, Math.cos(ph) * rad, Math.sin(ph) * rad, { orbit: { x: 0, y: 0, gm, r: rad } }, { vx: -Math.sin(ph) * v, vy: Math.cos(ph) * v }); };
       r.c = [[11, 0.8], [15, 3.4], [20, 5.6]].map(([rad, ph]) => { const s = orb('cairn', rad, ph); s.spec.fixed = false; s.spec.weapons = ['pop']; s.spec.sens = 1.1; s.ai.gun = true; s.ai.leash = 0; s.spec.range = 12; s.freefall = true; return s; });
@@ -249,7 +249,7 @@ export const MISSIONS = [
     *script(r, w) {
       yield r.wait(1.5);
       r.c.forEach((c, i) => { r.objective('c' + i, 'Destroy the orbiting Cairn', { ship: c, area: 5, goal: 'kill' }); r.go((function* () { yield () => !c.alive; r.done('c' + i); })()); });
-      yield* r.speak(T, 'You are falling. It is all right, you are falling around it and not into it. The curved line shows where you go if you do nothing.');
+      yield* r.speak(T, 'You are falling. It is all right, you are falling around it and not into it. The curved line shows where you go if you do nothing. Hold {brake} here, and the ship finds a round orbit.');
       yield () => r.c.filter(alive).length <= 1;
       if (r.p.alive) yield* r.speak(T, 'Their Pall has left its orbit. It pays heat for each turn it makes here. You do not have to.');
       yield allDead(r.c); yield r.wait(1.5);
@@ -318,7 +318,7 @@ export const MISSIONS = [
     },
   },
   {
-    id: 'vault', name: 'The Vault', where: 'Four kelvin', par: 480, reward: 5, radius: 44, seed: 104,
+    id: 'vault', name: 'The Vault', where: 'Four kelvin', par: 480, reward: 5, radius: 44, seed: 104, recommend: 'kiln',
     brief: [
       'The Vault is a sphere of ice twenty kilometers wide, with forty million slow minds in it. The Quiet are not an army. They are the people in there, and a few ships that stay awake for them.',
       'Hearth still needs the way past it for the last push. A Sexton, two platforms and a Shade guard the pass. Remove the guards.',
@@ -329,7 +329,7 @@ export const MISSIONS = [
       r.vault = w.addRock(6, 12, 7.5, { vault: true, hits: 0 });
       belt(w, 10, -28, -26, 30, 4, 0.9, 2.4, [[-36, -10, 6], [-6, -2, 4], [20, 2, 4], [6, -8, 5]]);
       r.g = [r.enemy('cairn', -6, -2), r.enemy('cairn', 20, 2)];
-      r.x = r.enemy('sexton', 10, -9, { path: [[10, -9], [18, -12], [2, -18]], speed: 0.2 }, { hpScale: 0.85 });
+      r.x = r.enemy('sexton', 14, -12, { path: [[14, -12], [20, -14], [6, -20]], speed: 0.2 }, { hpScale: 0.7 });
       r.s = r.enemy('shade', 30, -4, { path: [[30, -4], [24, 14], [30, 24]], speed: 0.3 });
     },
     *script(r, w) {
@@ -458,12 +458,12 @@ const NIGHT = [['mote', 'mote'], ['shade'], ['mote', 'mote', 'mote'], ['pall', '
 export function skirmish(field, foe, seed) {
   return {
     id: 'skirmish', name: foe === 'night' ? 'The long night' : 'Skirmish', where: FIELDS[field].name, radius: 40, seed, skirmish: true, foe, field, backdrop: field === 'fire' ? 'hob' : null,
-    brief: [], start: field === 'grain' ? { x: -26, y: 0, a: -1.57, vy: -0.55, T: 340 } : { x: -26, y: 0, a: 0, T: 340 },
+    brief: [], start: field === 'grain' ? { x: -26, y: 0, a: -1.57, vy: -0.44, T: 340 } : { x: -26, y: 0, a: 0, T: 340 },
     setup(r, w) {
       if (field === 'rocks') belt(w, 18, -26, -26, 30, 26, 0.8, 3, [[-26, 0, 6], [24, 0, 5]]);
       if (field === 'ash') { w.ash.push({ x: -6, y: 9, r: 8 }, { x: 8, y: -8, r: 8 }, { x: 18, y: 12, r: 6 }); belt(w, 6, -20, -22, 24, 22, 0.8, 2, [[-26, 0, 6]]); }
       if (field === 'fire') { w.glare = { a: -Math.PI / 2, width: 0.75, k: 8 }; belt(w, 7, -24, -20, 26, 24, 0.9, 2.2, [[-26, 0, 6]]); }
-      if (field === 'grain') { const gm = 8; w.wells.push({ x: 0, y: 0, gm }); for (const [rad, ph, s] of [[9, 0.4, 0.8], [14, 2.2, 1.2], [19, 4.1, 1.3], [24, 5.9, 1.5]]) w.addRock(0, 0, s, { orbit: { x: 0, y: 0, r: rad, p: ph, n: Math.sqrt(gm / rad ** 3) } }); }
+      if (field === 'grain') { const gm = 5; w.wells.push({ x: 0, y: 0, gm }); for (const [rad, ph, s] of [[9, 0.4, 0.8], [14, 2.2, 1.2], [19, 4.1, 1.3], [24, 5.9, 1.5]]) w.addRock(0, 0, s, { orbit: { x: 0, y: 0, r: rad, p: ph, n: Math.sqrt(gm / rad ** 3) } }); }
     },
     *script(r, w) {
       const put = list => list.map((h, i) => { const a = foe === 'night' ? w.rng.range(-3.14, 3.14) : (i - (list.length - 1) / 2) * 0.35, d = 30; const x = Math.cos(a) * d, y = Math.sin(a) * d;

@@ -1,6 +1,6 @@
 // Saves live in the browser. Three slots, one set of settings.
 const KEY = 'heat-death-v1';
-export const DEFAULTS = { difficulty: 'cold', palette: 'iron', master: 0.8, music: 0.7, sfx: 0.9, grain: 1, shake: 1, flash: 1, warnSeen: true, lead: true, signature: true, scale: 1, text: 1, keys: {} };
+export const DEFAULTS = { difficulty: 'cold', palette: 'iron', master: 0.8, music: 0.7, sfx: 0.9, grain: 1, shake: 1, flash: 1, warnSeen: true, lead: true, signature: true, scale: 0, text: 1, keys: {} };
 const fresh = () => ({ done: {}, parts: 0, owned: [], fit: {}, hull: 'wick', played: 0, ending: null, taperLost: false });
 let data;
 try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }

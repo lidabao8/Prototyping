@@ -68,7 +68,7 @@ export const HULLS = {
     name: 'Cairn', role: 'Sentry', team: 1, fixed: true,
     text: 'A gun platform on a cold rock. It has good sensors and no engine.',
     accel: 0, turn: 0.8, hp: 90, C: 0.2, Tmax: 1500, rad: 30000, leak: 1.0e-5,
-    engHeat: 0, plume: 0, gas: 0, blocks: 0, idle: 0.05, r: 0.5, sens: 1.35,
+    engHeat: 0, plume: 0, gas: 0, blocks: 0, idle: 0.05, r: 0.5, sens: 1.15,
     weapons: ['coil'], darts: 0, len: 1.2, range: 16,
   },
   urn: {

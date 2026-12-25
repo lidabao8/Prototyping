@@ -17,7 +17,8 @@ try { view = new View(document.getElementById('view')); } catch (e) { ui.innerHT
 const input = new Input(document.getElementById('view'), S), audio = new Audio(S), game = new Game(view, input, S, audio), hud = new Hud(ui, document.getElementById('over'), game, S);
 let mode = 'menu', screen = null, title = null, hero = null, current = null, after = 0, back = null;
 
-function apply() { view.setPalette(S.palette); if (view.scale !== S.scale) { view.scale = S.scale; view.resize(); } document.documentElement.style.setProperty('--k', S.text); audio.apply(); }
+let auto = 1, slowT = 0;
+function apply() { view.setPalette(S.palette); const want = S.scale || auto; if (view.scale !== want) { view.scale = want; view.resize(); } document.documentElement.style.setProperty('--k', S.text); audio.apply(); }
 apply();
 addEventListener('resize', () => { view.resize(); hud.resize(); });
 document.body.classList.add('mouse'); addEventListener('mousemove', () => document.body.classList.add('mouse')); addEventListener('keydown', e => { if (/^(Tab|Arrow)/.test(e.key)) document.body.classList.remove('mouse'); });
@@ -42,7 +43,7 @@ function menuTitle() {
     const top = $('div'), c = $('canvas'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Heat Death'); top.append(c, $('p', 'tag', 'The last star is out. Only heat shows a ship now, and everything you do makes heat.')); title = new Title(c);
     const m = $('nav', 'menu'), s = slot(), n = s ? MISSIONS.filter(q => s.done[q.id]).length : 0;
     if (s && s.played) { const b = btn(n >= MISSIONS.length ? 'Campaign' : 'Continue', campaign); b.append($('small', '', n >= MISSIONS.length ? 'finished' : `mission ${n + 1} of ${MISSIONS.length}`)); b.dataset.focus = 1; m.append(b); }
-    else { const b = btn('Start', () => { openSlot(save.slot); campaign(); }); b.dataset.focus = 1; m.append(b); }
+    else { const b = btn('Start', () => { openSlot(save.slot); briefing(MISSIONS[0]); }); b.dataset.focus = 1; m.append(b); }
     m.append(btn('Saves', slots), btn('Skirmish', skirmishMenu), btn('How heat works', () => manual(menuTitle)), btn('Settings', () => options(menuTitle)));
     p.append(top, m, $('footer', '', storageOk ? 'Mouse and keyboard. Progress stays in this browser.' : 'This browser blocks storage, so your progress will be lost when you close the page.'));
   });
@@ -84,7 +85,7 @@ function loadout(s, m, all) {
 }
 const hullP = sp => { let T = 300; for (let i = 0; i < 40; i++) T = Math.pow(sp.leak * (700 - T) / 3.4e-13, 0.25) * 0.5 + T * 0.5; return 3.4e-13 * T ** 4; };
 function briefing(m) {
-  const s = slot(); if (m.recommend && hasHull(s, m.recommend) && !s.done[m.id]) s.hull = m.recommend;
+  const s = slot(); if (m.recommend && hasHull(s, m.recommend) && !s.done[m.id]) { if (s.hull !== m.recommend) { s.prev = s.hull; s.hull = m.recommend; } } else if (s.prev && !m.recommend) { s.hull = s.prev; s.prev = null; }
   open('shade', p => {
     head(p, m.name, m.where, campaign); const g = $('div', 'brief'), t = $('div', 'text'); m.brief.forEach(q => t.append($('p', '', q)));
     const d = $('div', 'row'), go = btn('Fly', () => fly(m), 'act'); go.dataset.focus = 1; d.append(go); const sel = $('select'); for (const [k, v] of Object.entries(DIFFICULTY)) { const o = $('option', '', v.name); o.value = k; o.selected = S.difficulty === k; sel.append(o); } sel.setAttribute('aria-label', 'Difficulty'); sel.style.cssText = 'background:#0c141b;border:1px solid #38505d;padding:12px 10px'; const dt = $('p', 'where', DIFFICULTY[S.difficulty].text); sel.onchange = () => { S.difficulty = sel.value; dt.textContent = DIFFICULTY[S.difficulty].text; store(); }; d.append(sel); t.append(d, dt); g.append(t, loadout(s, m)); p.append(g);
@@ -107,7 +108,7 @@ function options(ret) {
     const choose = (to, k, n, list) => { const l = $('label', '', `<span>${n}</span>`), i = $('select'); for (const [v, t] of list) { const q = $('option', '', t); q.value = v; q.selected = String(S[k]) === String(v); i.append(q); } i.onchange = () => { S[k] = isNaN(+i.value) ? i.value : +i.value; apply(); store(); }; l.append(i); to.append(l); };
     a.append($('h2', '', 'Play')); choose(a, 'difficulty', 'Difficulty', Object.entries(DIFFICULTY).map(([k, v]) => [k, v.name])); check(a, 'warnSeen', 'Tell me when I am seen', 'Not available on Absolute zero.'); check(a, 'lead', 'Show where to aim'); check(a, 'signature', 'Show my signature line', 'How far away a cold sensor can see you.');
     a.append($('h2', '', 'Sound')); range(a, 'master', 'All sound', 0, 1, 0.05); range(a, 'music', 'Music', 0, 1, 0.05); range(a, 'sfx', 'Ship', 0, 1, 0.05);
-    b.append($('h2', '', 'Picture')); choose(b, 'palette', 'Heat colors', Object.entries(PALETTES).map(([k, v]) => [k, v.name])); choose(b, 'scale', 'Resolution', [[1, 'Full'], [0.75, 'Three quarters'], [0.5, 'Half, fastest']]); range(b, 'grain', 'Sensor grain', 0, 1.5, 0.1); range(b, 'shake', 'Camera shake', 0, 1, 0.1); range(b, 'flash', 'Picture tear when hit', 0, 1, 0.1); choose(b, 'text', 'Text size', [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']]);
+    b.append($('h2', '', 'Picture')); choose(b, 'palette', 'Heat colors', Object.entries(PALETTES).map(([k, v]) => [k, v.name])); choose(b, 'scale', 'Resolution', [[0, 'Automatic'], [1, 'Full'], [0.75, 'Three quarters'], [0.5, 'Half, fastest']]); range(b, 'grain', 'Sensor grain', 0, 1.5, 0.1); range(b, 'shake', 'Camera shake', 0, 1, 0.1); range(b, 'flash', 'Picture tear when hit', 0, 1, 0.1); choose(b, 'text', 'Text size', [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']]);
     c.append($('h2', '', 'Keys')); const keys = () => { [...c.querySelectorAll('.kv,.back')].forEach(e => e.remove()); for (const [k, v] of Object.entries(KEYS)) { const r = $('div', 'kv', `<span>${v[1]}</span>`), x = btn(keyName(input.code(k)), q => { q.textContent = 'Press a key'; q.classList.add('wait'); input.capture = code => { if (code !== 'Escape') { const old = input.code(k), other = Object.keys(KEYS).find(z => z !== k && input.code(z) === code); if (other) S.keys[other] = old; S.keys[k] = code; store(); } keys(); }; }); r.append(x); c.append(r); } c.append(btn('Set all keys back', () => { S.keys = {}; store(); keys(); }, 'back')); }; keys(); p.append(o);
   }, () => { store(); ret(); });
 }
@@ -130,6 +131,19 @@ function manual(ret) {
 <section><h2>Keys</h2><ul>${Object.entries(KEYS).map(([k, v]) => `<li>${K(k)} ${v[1]}</li>`).join('')}<li><kbd>Left mouse</kbd> Fire</li><li><kbd>Right mouse</kbd> Turn to the cursor</li><li><kbd>Wheel</kbd> Zoom</li><li><kbd>Esc</kbd> Pause</li></ul></section>`));
   }, ret);
 }
+
+// Short tips, each shown once for each save, at the moment when it helps.
+const TIPS = [
+  ['hot', (p) => p.T > p.spec.Tmax * 0.74 && p.radOpen[0] + p.radOpen[1] < 0.5, 'You are getting hot. {port} or {star} opens a radiator, and {cast} throws heat away.'],
+  ['face', (p, r) => r.seenNow > 0.5 && [0, 1].some(i => p.radOpen[i] > 0.6 && [...p.tracks.values()].some(k => { const n = p.radNormal(i), dx = k.x - p.x, dy = k.y - p.y; return k.q > 0.6 && (n[0] * dx + n[1] * dy) / Math.hypot(dx, dy) > 0.6; })), 'Your open radiator shines at them. Fold it, or turn until it faces away.'],
+  ['dart', (p, r) => r.world.dartList.some(d => d.team !== 0 && d.awake && d.target === p), 'A dart follows your heat. Cast a block to one side with {cast}, fold the radiators and stop the engine.'],
+  ['lance', (p) => p.lastHit && p.lastHit.kind === 'beam', 'A lance is on you, and it warms your hull. Put a rock between you, or get close.'],
+  ['slow', (p, r) => r.world.t > 25 && !r.mission.tutorial && ![...p.tracks.values()].length && p.thr === 0 && Math.hypot(p.vx, p.vy) > 0.15, 'Nothing is near. {slow} makes you think slowly, and time runs three times faster.'],
+  ['gentle', (p, r) => r.world.t > 40 && !r.mission.tutorial && r.seenNow > 0.5 && p.noz > 0.9, 'A full burn is easy to see. {gentle} switches to a quarter burn, which shines twelve times less.'],
+  ['repair', (p, r) => p.hp < p.hpMax * 0.4 && r.seenNow < 0.2, 'Your hull repairs itself while you are below 800 K and nobody hits you. Hide for a while.'],
+];
+let tipT = 0;
+function tips(dt) { const r = game.run, s = current.s; if (!r || r.state !== 'play' || r.mission.id === 'pilot') return; s.tips ||= {}; tipT -= dt; if (tipT > 0) return; for (const [id, when, text] of TIPS) if (!s.tips[id] && when(r.player, r)) { s.tips[id] = 1; store(); hud.note(hud.fill(text), 7); tipT = 9; return; } }
 
 // --- flight ---
 function fly(m, s = slot()) {
@@ -190,19 +204,22 @@ function menuFrame(dt, now) {
   if (title) title.frame(dt, input.mx, input.my, view.palette);
 }
 
-let last = performance.now(), slow = 0;
+let last = performance.now();
 function frame(t) {
   const dt = Math.min(0.1, Math.max(0.0001, (t - last) / 1000)); last = t; window.__frames = (window.__frames || 0) + 1;
   if (mode === 'menu') menuFrame(dt, t / 1000 % 3600); else {
     if (game.finale) { game.finale.frame(dt, t / 1000 % 3600, S.grain); if (game.end) { game.end.wait -= dt; if (game.end.wait <= 0) game.end.next(); } } else game.frame(dt); const run = game.run; if (run) {
-      if (game.finale) hud.x.clearRect(0, 0, hud.c.width, hud.c.height); else if (!game.paused) hud.frame(dt);
+      if (game.finale) hud.x.clearRect(0, 0, hud.c.width, hud.c.height); else if (!game.paused) { hud.frame(dt); tips(dt); }
       if (run.choice && run.choice.pick == null && !screen) choice(run.choice);
       if (run.state !== 'play' && !screen && !game.end && !game.finale) { after += dt; const kind = run.flags.ending; if (kind && after > 0.2) ending(kind); else if (!kind && after > (run.state === 'win' ? 2.2 : 2.6)) result(); }
 
     }
   }
+  // If the picture is slow for some seconds, draw it with fewer pixels.
+  if (!S.scale && !window.__test && document.visibilityState === 'visible') { slowT = dt > 1 / 42 ? slowT + dt : Math.max(0, slowT - dt * 0.5); if (slowT > 4 && auto > 0.5) { auto -= 0.25; slowT = 0; apply(); } }
   audio.frame(mode === 'play' ? game : null, dt);
   requestAnimationFrame(frame);
 }
 menuTitle(); requestAnimationFrame(frame);
+game.onSim = e => { if (e.ship !== game.run.player) return; if (e.type === 'coldblock') hud.note('The sink is too cold to fill a block.'); if (e.type === 'empty') hud.note({ dart: 'No darts left.', block: 'No blocks left.', wait: 'The next block is not ready.' }[e.what]); };
 window.__hd = { game, view, input, hud, audio, save, fly, MISSIONS, skirmish, slot, openSlot, campaign, briefing, menuTitle, skirmishMenu, options, manual, result, ending };

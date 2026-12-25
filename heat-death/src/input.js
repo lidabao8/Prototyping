@@ -1,6 +1,6 @@
 export const KEYS = {
   thrust: ['KeyW', 'Burn the engine'], back: ['KeyS', 'Brake (or gas backward)'], left: ['KeyA', 'Turn left'], right: ['KeyD', 'Turn right'],
-  gas: ['ShiftLeft', 'Hold for cold gas: then W A S D push you'], gentle: ['KeyC', 'Quarter burn on or off'], brake: ['KeyX', 'Brake to a stop'], match: ['KeyV', 'Match speed with a contact'],
+  gas: ['ShiftLeft', 'Hold for cold gas: then W A S D push you'], gentle: ['KeyC', 'Quarter burn on or off'], brake: ['KeyX', 'Brake to a stop, or to a round orbit'], match: ['KeyV', 'Match speed with a contact'],
   port: ['KeyQ', 'Port radiator'], star: ['KeyE', 'Starboard radiator'], cast: ['KeyF', 'Cast a hot block at the cursor'],
   think: ['Space', 'Think fast (hold)'], slow: ['KeyT', 'Think slowly: time runs faster'], w1: ['Digit1', 'First weapon'], w2: ['Digit2', 'Second weapon'], w3: ['Digit3', 'Third weapon'],
   zoom: ['KeyZ', 'Near or far view'], signature: ['KeyH', 'Show or hide the signature line'],
