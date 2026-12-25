@@ -6,6 +6,7 @@ const start = require('./headless/start.cjs'), { paint, sheets } = require('./he
 (async () => {
   const arg = process.argv.slice(2), opt = Object.fromEntries(arg.filter(a => a.startsWith('--')).map(a => a.slice(2).split('='))), want = arg.filter(a => !a.startsWith('--')), [width, height] = (opt.size || '1280x720').split('x').map(Number), out = opt.out || path.join(os.tmpdir(), 'perigee');
   fs.mkdirSync(out, { recursive: true });
+  const perf = opt.perf && require('./perf.cjs'); perf && perf.watch(); // tools/perf.cjs measures the scenes in place of drawing them
   const g = await start({ width, height, gfx: +(opt.gfx ?? 1) }), { game, put, look } = g, draw = game.draw.bind(game);
   game.ui.t.remove(); game.ui.t = null; await game.begin(null, 'giant');
   g.go = (n, dt = 1 / 30) => { game.draw = () => { }; for (let i = 0; i < n; i++) game.frame(dt); game.draw = draw; game.black = 0; }; // runs n frames without drawing
@@ -49,6 +50,7 @@ const start = require('./headless/start.cjs'), { paint, sheets } = require('./he
     const t = Date.now(); if (game.world_ !== 'giant') await game.setWorld('giant');
     g.after?.(); g.after = g.late = null; game.nolock = true; game.ui.close(false); game.ui.t?.remove(); game.ui.t = null; g.$('#dead')?.remove(); g.$$('#notes>*').forEach(e => e.remove()); game.reset('giant', null); Object.assign(game, { time: 60, playing: true, lampOn: null, exp: 1, black: 0 }); game.hands.select(0);
     await S[n](g, game); game.draw = draw; await g.sleep(700); for (let i = 0; i < 2; i++) { game.black = 0; game.frame(1 / 60); }
+    if (perf) { const o = { name: n, ...await perf.view(g, game, +opt.by), gpu: +opt.gpu ? perf.gpu(g, game) : undefined }; console.log('PERF ' + JSON.stringify(o)); continue; }
     g.late?.(); g.shot(path.join(out, n + '.jpg'));
     fs.writeFileSync(path.join(out, n + '.html'), `<!doctype html><meta charset="utf-8"><title>${n}</title><style>${css}\n*{animation:none!important;transition:none!important}</style><img src="data:image/jpeg;base64,${fs.readFileSync(path.join(out, n + '.jpg')).toString('base64')}" style="position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover"><div id="ui">${g.ui()}</div>`);
     const pic = await paint(document.getElementById('ui'), { width, height, css: sheets(), background: opt.raw ? '#59636a' : await cv.loadImage(path.join(out, n + '.jpg')), hover: opt.hover && g.$(opt.hover) }); fs.writeFileSync(path.join(out, n + '.ui.png'), pic.toBuffer('image/png')); if (pic.unknown.length) console.log('  CSS that the painter does not know:', pic.unknown.join(', ')); for (const l of pic.over) console.log('  ' + l);
