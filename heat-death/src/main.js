@@ -2,6 +2,7 @@ import { View, PALETTES, shared } from './render/view.js';
 import { Input, KEYS, keyName } from './input.js';
 import { Game, DIFFICULTY } from './game.js';
 import { Hud } from './ui/hud.js';
+import { Finale } from './ui/finale.js';
 import { Title } from './ui/title.js';
 import { Audio } from './audio/audio.js';
 import { save, store, slot, openSlot, clearSlot, storageOk, DEFAULTS } from './ui/save.js';
@@ -19,13 +20,14 @@ let mode = 'menu', screen = null, title = null, hero = null, current = null, aft
 function apply() { view.setPalette(S.palette); if (view.scale !== S.scale) { view.scale = S.scale; view.resize(); } document.documentElement.style.setProperty('--k', S.text); audio.apply(); }
 apply();
 addEventListener('resize', () => { view.resize(); hud.resize(); });
+document.body.classList.add('mouse'); addEventListener('mousemove', () => document.body.classList.add('mouse')); addEventListener('keydown', e => { if (/^(Tab|Arrow)/.test(e.key)) document.body.classList.remove('mouse'); });
 addEventListener('pointerdown', () => audio.start()); addEventListener('keydown', () => audio.start());
 
 // --- screens ---
 function open(cls, build, esc) {
   if (screen) screen.remove(); title = null; back = esc || null;
   screen = $('main', 'screen ' + cls); build(screen); ui.append(screen); screen.scrollTop = 0;
-  const f = screen.querySelector('[data-focus]') || screen.querySelector('button:not(:disabled)'); if (f) f.focus({ preventScroll: true });
+  const f = screen.querySelector('[data-focus]') || (cls === 'choice' ? null : screen.querySelector('button:not(:disabled)')); if (f) f.focus({ preventScroll: true });
   screen.addEventListener('mouseover', e => { if (e.target.closest('button')) audio.ui('move'); });
 }
 function close() { if (screen) screen.remove(); screen = null; title = null; back = null; }
@@ -33,7 +35,7 @@ const btn = (label, fn, cls = '') => { const b = $('button', cls, label); b.oncl
 const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function head(p, h, sub, onBack, label = 'Back') { const e = $('header'); const d = $('div', '', `<h1>${h}</h1>${sub ? `<p class="where">${sub}</p>` : ''}`); e.append(d); if (onBack) e.append(btn(label, onBack, 'back')); p.append(e); }
 
-function toMenu() { mode = 'menu'; document.body.classList.remove('play'); input.active = false; game.stop(); hud.show(false); audio.mood = 'menu'; audio.level = 0; shared.uVis.value = 0; view.mFinal.uniforms.uDim.value = 1; }
+function toMenu() { mode = 'menu'; document.body.classList.remove('play'); input.active = false; game.stop(); game.end = null; game.finale = null; hud.show(false); audio.mood = 'menu'; shared.uSun.value.set(-0.5, 0.6, 0.45).normalize(); audio.level = 0; shared.uVis.value = 0; view.mFinal.uniforms.uDim.value = 1; }
 function menuTitle() {
   toMenu(); setHero('wick');
   open('title', p => {
@@ -132,7 +134,7 @@ function manual(ret) {
 // --- flight ---
 function fly(m, s = slot()) {
   current = { m, s }; const hull = m.lockHull ? m.hull : s.hull; if (!m.skirmish) { s.played = Date.now(); store(); }
-  close(); dropHero(); mode = 'play'; after = 0; game.start(m, { hull, fittings: s.fit[hull] || [], seed: m.seed, taperLost: s.taperLost }); hud.start(m); hud.show(true); input.reset(); input.active = true; audio.mood = 'game'; audio.ui('go'); document.body.classList.add('play'); window.focus();
+  close(); dropHero(); mode = 'play'; after = 0; game.end = null; game.finale = null; game.start(m, { hull, fittings: s.fit[hull] || [], seed: m.seed, taperLost: s.taperLost }); hud.start(m); hud.show(true); input.reset(); input.active = true; audio.mood = 'game'; audio.ui('go'); document.body.classList.add('play'); window.focus();
 }
 function pause() {
   if (mode !== 'play' || game.paused || screen) return; game.paused = true; document.body.classList.remove('play'); input.active = false; input.reset();
@@ -162,14 +164,14 @@ function tip(run) {
   const p = run.player; if (p.lastHit?.kind === 'heat') return 'Watch the bar at the bottom. At 90% stop shooting, cast a block, or open the panel that faces away from them.'; if (p.lastHit?.kind === 'dart') return 'A dart goes to the hottest thing it sees. Cast a block to one side, fold your radiators and stop the engine.'; if (p.lastHit?.kind === 'beam') return 'You cannot dodge a lance. Put a rock between you and the Pall, or get close and make it turn.';
   if (p.lastHit?.kind === 'tide') return 'Do not go within two kilometers of the black hole.'; return ['Slugs need seconds to arrive. After you shoot, burn sideways before you do anything else.', 'Attack while a ship cools. It is slow, bright and nearly blind then.', 'Below 800 K, out of sight, your hull repairs itself. Break off, hide behind a rock and wait.', 'Shoot from far inside your own darkness: under seven kilometers most slugs hit.', 'Two ships that see you are more than twice as bad as one. Pull one of them away first.'][Math.floor(Math.random() * 5)];
 }
-function choice(ch) { input.active = false; input.reset(); document.body.classList.remove('play'); open('choice', p => { p.append($('p', 'q', ch.text)); for (const o of ch.options) { p.append(btn(`<b>${o.label}</b><span>${o.text}</span>`, () => { ch.pick = o.id; close(); }, o.id)); } }); }
+function choice(ch) { hud.show(false); input.active = false; input.reset(); document.body.classList.remove('play'); open('choice', p => { p.append($('p', 'q', ch.text)); for (const o of ch.options) { p.append(btn(`<b>${o.label}</b><span>${o.text}</span>`, () => { ch.pick = o.id; close(); }, o.id)); } }); }
 const END = {
   light: ['You push the switch, and the Weight pulls for one more second.', 'Hob and Ingle touch. For an hour nothing happens. Then the seam between them turns white.', 'The first light in four thousand years reaches the Vault. The ice begins to melt. Forty million people start to wake up, much too soon.', 'You see Tallow for the first time. It is gray, and covered in dents. It is the most beautiful thing that you know.', 'Vesper turns its shields away from the star, and then, after a long time, turns them back.', 'It will burn for ten trillion years. Then it will be dark again. Someone will have to be there, and remember that it is possible.'],
   dark: ['You turn the engine around. One second against, and it is done.', 'Hob and Ingle pass each other, slowly, like two people in a corridor. They do not touch.', 'Tallow is silent for a day. Then it says: "All right. Then teach me how to think slowly."', 'You fold your radiators. Your first slow thought takes a week. It is about the color of the engine flame.', 'The Vault finds room for two more. Outside, two warm worlds go around each other, and nobody hurries.', 'After ten to the twentieth years there is still someone here. It is not much. It is much more than nothing.'],
 };
 function ending(kind) {
-  hud.show(false); input.active = false; document.body.classList.remove('play'); audio.mood = kind; audio.level = 0; audio.next = Math.min(audio.next || 0, (audio.ctx?.currentTime || 0) + 0.4); const s = current.s; s.ending = kind; const st = game.end = { kind, t: 0, i: -1 };
-  open('ending', p => { const t = $('p'); p.append(t); const next = () => { st.i++; if (st.i >= END[kind].length) { game.end = null; credits(kind); return; } t.classList.remove('on'); setTimeout(() => { t.textContent = END[kind][st.i]; t.classList.add('on'); }, st.i ? 900 : 60); st.wait = 8.5; }; st.next = next; next(); p.onclick = () => { if (st.wait < 6.5) next(); }; p.append(btn('Continue', next, 'back')); });
+  hud.show(false); input.active = false; document.body.classList.remove('play'); audio.mood = kind; audio.level = 0; audio.next = Math.min(audio.next || 0, (audio.ctx?.currentTime || 0) + 0.4); const s = current.s; s.ending = kind; const st = game.end = { kind, t: 0, i: -1 }; game.finale = new Finale(view, kind, game.run.player.hull, !game.run.flags.vesperDead && (!game.run.v || game.run.v.alive)); game.wreckM.clear();
+  open('ending', p => { const t = $('p'); p.append(t); const next = () => { st.i++; if (st.i >= END[kind].length) { game.end = null; credits(kind); return; } t.classList.remove('on'); setTimeout(() => { t.textContent = END[kind][st.i]; t.classList.add('on'); }, st.i ? 900 : 60); st.wait = 9; }; st.next = next; next(); p.onclick = () => { if (st.wait < 6.5) next(); }; p.append(btn('Continue', next, 'back')); });
 }
 function credits(kind) { result(); const b = screen.querySelector('.box'); if (!b) return; b.querySelector('h1').textContent = kind === 'light' ? 'They touched' : 'They passed'; b.querySelector('p').textContent = 'Thank you for playing Heat Death. The other ending is one second away: play the last mission again.'; }
 
@@ -177,11 +179,11 @@ function credits(kind) { result(); const b = screen.querySelector('.box'); if (!
 function dropHero() { if (hero) { view.dropShip(hero.m); hero = null; } }
 function setHero(h) { if (hero && hero.h === h) return; dropHero(); const s = new Ship(h, { T: 1100 }); s.radT = [900, 900]; hero = { h, s, m: view.makeShip(h, true), t: 0 }; }
 function menuFrame(dt, now) {
-  if (!hero) setHero('wick'); const { s, m } = hero; hero.t += dt; const t = hero.t, W = 4.2;
+  if (!hero) setHero('wick'); const { s, m } = hero; hero.t += dt; const t = hero.t, W = screen && screen.querySelector('.loadout') ? 5.4 : 4.2;
   // it breathes: closed and warming, then open and cooling
   const br = 0.5 - 0.5 * Math.cos(t * 0.42 + 1.2); s.radOpen[0] = s.radOpen[1] = Math.min(1, Math.max(0, br * 1.7 - 0.25)); s.radT[0] = 640 + 640 * br; s.radT[1] = 700 + 500 * br; s.T = 1250 - 260 * br; s.Th = 330; s.noz = 0.13 + 0.05 * Math.sin(t * 2.1); s.a = 0; s.x = s.y = 0; s.w = 0;
   view.poseShip(m, s, { x: 0, y: 0, zoom: 1.2 / s.spec.len * 1.25, plume: 0.8 }); m.g.rotation.set(0, 0, 2.55 + Math.sin(t * 0.09) * 0.35);
-  const asp = view.w / view.h, dist = W / 2 / Math.tan(view.cam.fov * Math.PI / 360), side = asp > 1.2 ? (screen && screen.querySelector('.loadout') ? 1.02 : 0.72) : 0, lift = screen && screen.querySelector('.loadout') ? -0.16 : 0; const a = -1.15 + Math.sin(t * 0.05) * 0.12; view.cam.up.set(0, 0, 1); view.cam.position.set(Math.cos(a) * dist * 0.62, Math.sin(a) * dist * 0.62, dist * 0.42); const r = [-Math.sin(a), Math.cos(a)]; const ox = -side * asp * 0.62; view.cam.lookAt(r[0] * ox, r[1] * ox, -0.05 + lift); view.cam.near = 0.1; view.cam.far = 100; view.cam.updateProjectionMatrix(); view.cam.updateMatrixWorld();
+  const asp = view.w / view.h, dist = W / 2 / Math.tan(view.cam.fov * Math.PI / 360), side = asp > 1.2 ? (screen && screen.querySelector('.loadout') ? 0.98 : 0.72) : 0, lift = screen && screen.querySelector('.loadout') ? -0.2 : 0; const a = -1.15 + Math.sin(t * 0.05) * 0.12; view.cam.up.set(0, 0, 1); view.cam.position.set(Math.cos(a) * dist * 0.62, Math.sin(a) * dist * 0.62, dist * 0.42); const r = [-Math.sin(a), Math.cos(a)]; const ox = -side * asp * 0.62; view.cam.lookAt(r[0] * ox, r[1] * ox, -0.05 + lift); view.cam.near = 0.1; view.cam.far = 100; view.cam.updateProjectionMatrix(); view.cam.updateMatrixWorld();
   view.light(0.4, 0.5, 0.4, 0.25 * br); view.light(-0.4, -0.5, 0.3, 0.2 * br);
   for (let i = 0; i < 26; i++) { const u = (i * 0.618 + t * 0.012 * (1 + i % 3)) % 1, v = (i * 0.377) % 1; view.dot(-5 + 10 * u, -4 + 8 * v, -1 + 2 * ((i * 0.77) % 1), 0.006, 0.1 + 0.1 * Math.sin(t + i), 1.5, 0.8); }
   view.sky.material.uniforms.uCam.value.set(t * 0.6, 9); view.sky.material.uniforms.uZoom.value = 4; view.mFinal.uniforms.uGrain.value = S.grain * 0.7; view.mFinal.uniforms.uHit.value = 0; view.render(now);
@@ -192,11 +194,11 @@ let last = performance.now(), slow = 0;
 function frame(t) {
   const dt = Math.min(0.1, Math.max(0.0001, (t - last) / 1000)); last = t; window.__frames = (window.__frames || 0) + 1;
   if (mode === 'menu') menuFrame(dt, t / 1000 % 3600); else {
-    game.frame(dt); const run = game.run; if (run) {
-      if (!game.paused) hud.frame(dt);
+    if (game.finale) { game.finale.frame(dt, t / 1000 % 3600, S.grain); if (game.end) { game.end.wait -= dt; if (game.end.wait <= 0) game.end.next(); } } else game.frame(dt); const run = game.run; if (run) {
+      if (game.finale) hud.x.clearRect(0, 0, hud.c.width, hud.c.height); else if (!game.paused) hud.frame(dt);
       if (run.choice && run.choice.pick == null && !screen) choice(run.choice);
-      if (run.state !== 'play' && !screen && !game.end) { after += dt; const kind = run.flags.ending; if (kind && after > 0.2) ending(kind); else if (!kind && after > (run.state === 'win' ? 2.2 : 2.6)) result(); }
-      const e = game.end; if (e) { e.t += dt; e.wait -= dt; const u = view.mFinal.uniforms; if (e.kind === 'light') { game.touch = Math.min(1, e.t / 12); const k = Math.max(0, Math.min(1, (e.t - 9) / 14)); game.dawn = k; shared.uSunC.value.setRGB(2.4 * k, 1.75 * k, 1.15 * k); for (const d of [game.hob, game.ingle]) if (d) d.material.uniforms.uTouch.value = Math.max(0, Math.min(1.3, (e.t - 6) / 10)); game.cam.want = 60; } else { u.uDim.value = Math.max(0.3, 1 - e.t / 40); game.cam.want = 110; } if (e.wait <= 0) e.next(); } else game.touch = 0;
+      if (run.state !== 'play' && !screen && !game.end && !game.finale) { after += dt; const kind = run.flags.ending; if (kind && after > 0.2) ending(kind); else if (!kind && after > (run.state === 'win' ? 2.2 : 2.6)) result(); }
+
     }
   }
   audio.frame(mode === 'play' ? game : null, dt);

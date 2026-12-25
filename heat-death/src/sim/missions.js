@@ -443,12 +443,12 @@ export const FIELDS = {
   open: { name: 'Open sky', text: 'There is nothing here. Good luck.' },
 };
 export const FOES = {
-  one: { name: 'One Shade', list: ['shade'] },
-  two: { name: 'Two Shades', list: ['shade', 'shade'] },
-  lancer: { name: 'Pall and pickets', list: ['pall', 'mote', 'mote'] },
-  cruiser: { name: 'Sexton', list: ['sexton'] },
-  pack: { name: 'A hunting pack', list: ['shade', 'pall', 'mote', 'mote'] },
-  vesper: { name: 'Vesper', list: ['vesper'] },
+  one: { name: 'One Shade', list: ['shade'], text: 'An even fight.' },
+  two: { name: 'Two Shades', list: ['shade', 'shade'], text: 'Keep them apart.' },
+  lancer: { name: 'Pall and pickets', list: ['pall', 'mote', 'mote'], text: 'You cannot dodge a lance.' },
+  cruiser: { name: 'Sexton', list: ['sexton'], text: 'Strong, slow, and hot for a long time.' },
+  pack: { name: 'A hunting pack', list: ['shade', 'pall', 'mote', 'mote'], text: 'Put out their eyes first.' },
+  vesper: { name: 'Vesper', list: ['vesper'], text: 'What you see is probably a block.' },
   night: { name: 'The long night', list: null, text: 'Waves without end. Each wave you survive gives you a block, two darts and some hull.' },
 };
 const NIGHT = [['mote', 'mote'], ['shade'], ['mote', 'mote', 'mote'], ['pall', 'mote'], ['shade', 'shade'], ['sexton'], ['pall', 'shade', 'mote'], ['pall', 'pall'], ['shade', 'shade', 'shade'], ['vesper'], ['sexton', 'shade'], ['sexton', 'pall', 'mote', 'mote']];

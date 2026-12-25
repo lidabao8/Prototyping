@@ -15,6 +15,8 @@ kbd { font: inherit; font-weight: 650; color: #fff; border-bottom: 1.5px solid c
 h1, h2, h3 { font-weight: 700; line-height: 1.1; text-wrap: balance; }
 p { max-width: 62ch; }
 
+.mouse :focus-visible { outline: none; } .mouse .menu button:focus-visible:not(:hover) { text-decoration: none; }
+
 /* screens */
 .screen { position: absolute; inset: 0; overflow: auto; padding: clamp(24px, 5vh, 64px) clamp(24px, 5vw, 88px); animation: rise .28s ease-out; scrollbar-color: #3b4f5b transparent; }
 .screen.shade { background: linear-gradient(90deg, rgba(5, 6, 13, .94) 0, rgba(5, 6, 13, .82) 46%, rgba(5, 6, 13, 0) 82%); }
@@ -58,7 +60,7 @@ p { max-width: 62ch; }
 .sub { font-size: 18px; font-weight: 650; margin-top: 18px; display: flex; justify-content: space-between; } .sub span { font-weight: 400; color: var(--dim); font-size: 15px; }
 
 /* options and manual */
-.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px 64px; max-width: 1080px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 64px; max-width: 1320px; }
 .opts h2, .man h2 { font-size: 22px; margin: 18px 0 8px; } .opts label, .opts .kv { display: grid; grid-template-columns: 1fr minmax(130px, 190px); gap: 16px; align-items: center; padding: 6px 0; } .opts label small { display: block; color: var(--dim); font-size: 14px; line-height: 1.3; }
 .opts select { background: #0c141b; border: 1px solid #38505d; padding: 6px 8px; } .opts input[type=range] { width: 100%; accent-color: var(--hot); } .opts input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--hot); justify-self: start; }
 .kv button { border: 1px solid #38505d; padding: 3px 10px; min-width: 76px; text-align: center; justify-self: start; } .kv button.wait { border-color: var(--hot); color: #fff; }
@@ -68,7 +70,7 @@ p { max-width: 62ch; }
 /* pause, result, choice */
 .mid { display: grid; align-content: center; justify-items: start; } .mid .box { max-width: 640px; } .mid h1 { margin-bottom: 10px; }
 .tally { list-style: none; margin: 22px 0; min-width: min(480px, 80vw); } .tally li { display: flex; justify-content: space-between; gap: 30px; padding: 6px 0; border-bottom: 1px solid #1c2a33; font-variant-numeric: tabular-nums; } .tally span { color: var(--dim); }
-.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 0; max-width: none; padding: 0; } .choice p.q { position: absolute; top: 12vh; left: 0; right: 0; margin: auto; text-align: center; font-size: 22px; color: #fff; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 0; max-width: none; padding: 0; } .choice { background: rgba(5, 6, 13, .55); } .choice p.q { position: absolute; top: 12vh; left: 0; right: 0; margin: auto; text-align: center; font-size: 22px; color: #fff; }
 .choice button { padding: 0 9vw; display: grid; align-content: center; gap: 12px; transition: background .5s; } .choice button b { font-size: clamp(28px, 3.4vw, 50px); font-stretch: 115%; line-height: 1.05; font-weight: 800; color: #fff; } .choice button span { font-size: 18px; max-width: 34ch; } .choice .light:hover, .choice .light:focus-visible { background: linear-gradient(90deg, rgba(250, 143, 30, .5), rgba(5, 6, 13, 0)); } .choice .dark:hover, .choice .dark:focus-visible { background: linear-gradient(270deg, rgba(2, 3, 6, .96), rgba(5, 6, 13, .2)); }
 .ending { display: grid; align-content: end; background: none; transition: background 3s; } .ending p { font-size: clamp(20px, 2.1vw, 30px); line-height: 1.4; max-width: 36ch; color: #fff; text-shadow: 0 1px 14px rgba(0, 0, 0, .8); opacity: 0; transition: opacity 1.6s; min-height: 4.4em; } .ending p.on { opacity: 1; }
 

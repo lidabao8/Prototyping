@@ -108,7 +108,7 @@ export class Game {
     v.cam.position.set(cx, cy - dist * 0.2, dist * 0.98); v.cam.up.set(0, 1, 0); v.cam.lookAt(cx, cy, 0); v.cam.near = dist * 0.1; v.cam.far = dist * 4 + 400; v.cam.updateProjectionMatrix(); v.cam.updateMatrixWorld();
     v.sky.material.uniforms.uCam.value.set(cx, cy); v.sky.material.uniforms.uZoom.value = C.W / v.cam.aspect;
     const zoom = this.zoomK = Math.max(1.25, C.W / 26 * 0.95);
-    if (this.hob) { this.hob.position.x = -18 + cx * 0.4; if (this.touch) { const g = clamp(this.touch, 0, 1); this.hob.position.y = -136 + 60 * g; this.ingle.position.y = 132 - 52 * g; } }
+    if (this.hob) { this.hob.position.x = -18 + cx * 0.4; }
     // rocks
     for (const r of w.rocks) { let m = v.rocks.get(r.id); if (!m) { m = v.makeRock(r); v.rocks.set(r.id, m); } m.position.x = r.x + r.vx * ex; m.position.y = r.y + r.vy * ex; if (r.vault) m.rotation.z += dt * 0.004; }
     // ships
@@ -167,7 +167,7 @@ export class Game {
     fx.specks(cx, cy, C.W, p.vx, p.vy, dt);
     fx.update(sdt, C);
     const u = v.mFinal.uniforms; u.uGrain.value = (this.set.grain ?? 1) * (0.6 + 0.4 * p.noise); u.uHit.value = fx.hit * fx.hit * 0.5 * (this.set.flash ?? 1);
-    shared.uVis.value = this.dawn; u.uGrain.value *= 1 - this.dawn;
+    shared.uVis.value = 0;
     v.render(this.time);
   }
   shipLight(s, x, y, zoom, sdt, fade, m) {
