@@ -7,7 +7,7 @@ import { Hull, DIRS, faceN, faceX, faceY, pressurized, key } from './station.js'
 import { buildEquip } from './equip.js';
 import { SYS } from './machines.js';
 import { room } from './cells.js';
-const R = Math.random, cl = THREE.MathUtils.clamp;
+const R = () => Math.random(), cl = THREE.MathUtils.clamp;
 export class World {
   constructor(game) { this.g = game; this.items = []; this.site = null; this.nextSite = 250; this.spawnT = 0; this.leakT = 420; this.showerT = 900; this.shower = null; this.quiet = false; this.contacts = []; this.contactT = 0; this.pool = {}; this.seedN = R() * 1000; for (let i = 0; i < 34; i++) this.spawn(-80 + i * 4.2); }
   extent() { let x = 4, y = 4; for (const c of this.g.st.cells.values()) { x = Math.max(x, c.x * CELL + 2.2); y = Math.max(y, Math.abs(c.y) * CELL + 2.2); } for (const e of this.g.st.eqs) if (e.kind === 'ext' && DIRS[e.dir][0] > 0) x = Math.max(x, e.cell.x * CELL + 2.2 + BUILDS[e.type].reach * CELL); return { x, y }; }
@@ -17,7 +17,7 @@ export class World {
     this.items.push({ k, m, p: m.position, v: V3((R() - .5) * .16, (R() - .5) * .16, 2.1 + R() * 1.1), b: 2.1 + R() * 1.1, ax: V3(R() - .5, R() - .5, R() - .5).normalize(), w: .15 + R() * .7, r: .42 }); }
   drop(it) { this.g.scene.remove(it.m); it.m.traverse(o => o.geometry?.dispose()); const i = this.items.indexOf(it); if (i >= 0) this.items.splice(i, 1); it.gone = 1; }
   name(k) { return World.names[k] || ITEMS[k].n; }
-  loot(it) { return it.k === 'can' ? pick(CAN_LOOT)[1] : World.loot[it.k]?.() || { [it.k]: 1 }; }
+  loot(it) { return it.loot ? { ...it.loot } : it.k === 'can' ? pick(CAN_LOOT)[1] : World.loot[it.k]?.() || { [it.k]: 1 }; }
   update(dt, t) {
     const G = this.g, S = G.st, P = G.pl; this.spawnT -= dt; if (this.spawnT <= 0 && this.items.length < 58 && !this.quiet) { this.spawnT = 1.15 + R() * .9; this.spawn(); }
     const nets = S.eqs.filter(e => e.type === 'net' && e.hp > 0 && e.dep > .6);
@@ -63,7 +63,7 @@ export class World {
     if ((this.contactT -= dt) < 0) this.refresh();
     if ((this.leakT -= dt * G.M.ev) < 0) { this.leakT = 260 + R() * 260; this.impact(false); }
     this.showerT -= dt * (this.showerT > 120 ? G.M.ev : 1); const lead = S.has('dish') ? 110 : 60; if (!this.shower && this.showerT < lead) { this.shower = { warned: 1, t: 0, n: Math.min(2 + S.n * .4 | 0, 7), next: 1 }; G.note('Debris shower in ' + lead + ' seconds', 'Get inside. Keep hull patches ready.', 'bad'); G.snd.play('alarm'); }
-    if (this.shower && this.showerT < 0) { const h = this.shower; h.t += dt; G.shake = Math.max(G.shake, .05); for (let i = 0; i < 2; i++) if (R() < .5) { const p = V3((R() - .5) * 70, (R() - .5) * 50, -160); G.fx.add(p, V3((R() - .5) * 6, (R() - .5) * 6, 260 + R() * 160), [5, 4.4, 3.6], 0, .035, 1.1, .035); } if ((h.next -= dt) < 0) { h.next = 15 / h.n * (.5 + R()); this.impact(true); } const amb = S.ambient(G.pl.p); if (amb < .1 && R() < dt * .13) { G.hurt(24, 'Hit by debris'); G.fx.sparks(G.pl.eye().addScaledVector(G.pl.dir(), .8), 14, V3(0, 0, 1)); } if (h.t > 18) { this.shower = null; G.stats.showers = (G.stats.showers || 0) + 1; this.showerT = 520 + R() * 300; G.note('Shower passed', 'Check the hull and the equipment for damage.', 'info'); } }
+    if (this.shower && this.showerT < 0) { const h = this.shower; h.t += dt; G.shake = Math.max(G.shake, .05); for (let i = 0; i < 4; i++) if (R() < .5) { const p = V3((R() - .5) * 70, (R() - .5) * 50, -160); G.fx.add(p, V3((R() - .5) * 6, (R() - .5) * 6, 260 + R() * 160), [7, 6.2, 5], 0, .07 + R() * .08, 1.1, .035); } if ((h.next -= dt) < 0) { h.next = 15 / h.n * (.5 + R()); this.impact(true); } const amb = S.ambient(G.pl.p); if (amb < .1 && R() < dt * .13) { G.hurt(24, 'Hit by debris'); G.fx.sparks(G.pl.eye().addScaledVector(G.pl.dir(), .8), 14, V3(0, 0, 1)); } if (h.t > 18) { this.shower = null; G.stats.showers = (G.stats.showers || 0) + 1; this.showerT = 520 + R() * 300; G.note('Shower passed', 'Check the hull and the equipment for damage.', 'info'); } }
   }
   impact(big) {
     const G = this.g, S = G.st, fs = []; for (const c of S.cells.values()) for (let d = 0; d < 6; d++) { if (S.nb(c, d) || (c.type === 'airlock')) continue; const e = S.extAt(c, d), w = d === 5 ? 5 : d === 4 ? .5 : 1.4; if (e) fs.push([w, c, d, e]); else if (pressurized(c)) fs.push([w * room(c).hit, c, d, null]); } if (!fs.length) return; const [, c, d, e] = pick(fs), u = (R() - .5) * 2.6, v = (R() - .5) * 2.6, p = S.center(c).addScaledVector(faceN[d], e ? 3 : 2.25).addScaledVector(faceX(d), u).addScaledVector(faceY(d), v);
