@@ -171,7 +171,7 @@ const USE = {
 };
 const T = { a: V3(), b: V3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() }; let hold = null, play = null;
 function fill(o, t) { // finds on the shelf, made to one size
-  if (t - (o.ft ?? -9) < 1) return; o.ft = t; const L = PL.findModel && PL.foundIds?.(G) || [], k = L.join(); if (k === o.fk) return; o.fk = k; o.p.items.clear(); o.p.keep.visible = !L.length; L.slice(0, 10).forEach((id, i) => { const m = PL.findModel(G.mats.int, id); if (!m) return; const b = new THREE.Box3().setFromObject(m), s = b.getSize(V3()), c = b.getCenter(V3()), f = .155 / Math.max(s.x, s.y, s.z, .01), h = new THREE.Group(); m.position.sub(c).multiplyScalar(f); m.scale.multiplyScalar(f); h.add(m); const row = i / 5 | 0; h.position.set(-.38 + (i % 5) * .19, row ? .105 : -.10, .12); o.p.items.add(h); }); }
+  if (t - (o.ft ?? -9) < 1) return; o.ft = t; const L = PL.findModel && PL.foundIds?.(G) || [], k = L.join(); if (k === o.fk) return; o.fk = k; o.p.items.clear(); o.p.keep.visible = !L.length; const w = L.length > 10 ? 6 : 5, q = w > 5 ? .162 : .19; L.slice(0, 12).forEach((id, i) => { const m = PL.findModel(G.mats.int, id); if (!m) return; const b = new THREE.Box3().setFromObject(m), s = b.getSize(V3()), c = b.getCenter(V3()), f = (w > 5 ? .138 : .155) / Math.max(s.x, s.y, s.z, .01), h = new THREE.Group(); m.position.sub(c).multiplyScalar(f); m.scale.multiplyScalar(f); h.add(m); const row = i / w | 0; h.position.set((i % w - (w - 1) / 2) * q, row ? .105 : -.10, .12); o.p.items.add(h); }); }
 
 // --- plucked strings: noise in a short loop that loses its high tones (Karplus and Strong)
 const tones = {};
