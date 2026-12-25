@@ -17,6 +17,7 @@ module.exports = {
   ev_crank: (g, game) => { base(g, game); game.time = 100; g.go(5); const e = eq(g, 'solar', 1); F(g, 'drive', { e }); outside(g, e, [.7, -1.9, 1.5], [0, -.7, .3]); g.go(20); outside(g, e, [.7, -1.9, 1.5], [0, -.7, .3]); g.go(2); },
   ev_dust: (g, game) => { base(g, game); game.time = 100; const e = eq(g, 'solar', 1), f = eq(g, 'solar', 2); e.st.dust = .8; outside(g, e, [4.2, 1.4, 5.5], [0, 0, 3.6]); g.go(30); outside(g, e, [3.4, 3.4, 5.5], [0, 0, 3.6]); g.go(2); },
   ev_cell: (g, game) => { base(g, game); const e = eq(g, 'battery'); F(g, 'cell', { e }); game.ev.cur.i = 1; game.ev.cur.T = .72; outside(g, e, [.35, .15, 1.6], [0, .1, .3]); g.go(50); },
+  ev_cell2: (g, game) => { base(g, game); const e = eq(g, 'battery'); F(g, 'cell', { e }); game.ev.cur.i = 4; game.ev.cur.T = .93; outside(g, e, [.7, .5, 1.5], [0, -.2, .3]); g.go(60); },
   ev_held: (g, game) => { base(g, game); const e = eq(g, 'battery'); F(g, 'cell', { e }); game.ev.cur.i = 1; game.ev.cur.T = .5; Object.assign(game.ev.cur, { out: 1, held: 1 }); g.at([0, 0, .2], [0, .1, 1.9]); g.go(30); },
   ev_lost: (g, game) => { base(g, game); const e = eq(g, 'battery'); e.st.lost = [0, 4]; e.st.dead = [4]; outside(g, e, [.2, .1, 1.5], [0, 0, .3]); g.go(20); },
   ev_far: (g, game) => { base(g, game); game.time = 100; F(g, 'pass'); game.ev.cur.T = 14; game.ev.cur.bx = 30; game.ev.cur.by = 24; g.at([6.4, 2, -8], [12, 8, -60]); g.go(30); },
