@@ -3,7 +3,7 @@
 //
 // Shapes are [[x,y],...] from the trailing edge, over the top to the nose, and back below. Chord 1.
 // What each part is worth, and how it compares with tests, is in NOTES.md.
-export const T = { H: 2.87, tail: .084, E: .0403, G: 1.39, x0: .31, P: 1.5, q: .19, f0: .71, f1: .88, c0: 5.7, c1: 5.08 }; // boundary layer constants, set against wing section tests
+export const T = { H: 2.89, tail: .113, E: .0432, G: 1.268, x0: .454, P: 1.434, q: .427, f0: .86, f1: .96, c0: 4.5, c1: 4.68 }; // boundary layer constants, set against wing section tests
 const PI = Math.PI, rad = PI / 180, clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -162,29 +162,34 @@ export class Section {
     if (far) { const b = this.bluff(re), S = this.separated(al, re, b.c0); return { ...S, w: 0, fu: 0, fl: 0, sepU: 0, sepL: 0, tr: [0, 0], ideal: id.cl, stalled: true, cdf: 0 }; }
     // Find the angle whose ideal lift equals the real lift. Its pressures drive the boundary layer.
     const cl0 = this.zero(), sgn = al >= cl0 ? 1 : -1;
-    const eval1 = ae => { const L = this.layers(ae, re); return { L, ...this.weight(L, ae, re, sgn) }; };
+    const eval1 = ae => { const L = this.layers(ae, re); return { L, ...this.weight(L, al, re, sgn) }; };
     let lo = cl0, hi = al, r = eval1(al), ae = al;
     const ideal = id.cl;
     if (r.w < .985) for (let i = 0; i < 9; i++) { ae = (lo + hi) / 2; r = eval1(ae); if (Math.abs(this.ideal(ae).cl) > r.w * Math.abs(ideal) + (1 - r.w) * .5 * Math.abs(ideal)) hi = ae; else lo = ae; }
     const { L, w } = r;
-    const visc = clamp(.955 - 2.6 * (L.up.dstar + L.lo.dstar), .7, 1), wide = r.wide;
+    const visc = clamp(.996 - 2 * (L.up.dstar + L.lo.dstar), .7, 1), wide = r.wide;
     const cdf = L.up.cd + L.lo.cd;
     const b = this.bluff(re), ca = lerp(Math.min(b.c0, cdf + this.base * .25), b.c0, wide);
     const S = this.separated(al, re, ca);
-    const att = { cl: ideal * visc, cd: cdf + this.base * .13, cm: id.cm * visc };
+    const parts = { S, att: null }; const att = parts.att = { cl: ideal * visc, cd: cdf + this.base * .13, cm: id.cm * visc };
     const cl = lerp(S.cl, att.cl, w), cd = Math.max(.003, lerp(S.cd, att.cd, w)), cm = lerp(S.cm, att.cm, w);
-    return { cl, cd, cm, w, fu: L.up.sep, fl: L.lo.sep, sepU: L.up.sepX, sepL: L.lo.sepX, sepIU: L.up.sepI, sepIL: L.lo.sepI, tr: [L.up.trX, L.lo.trX], bubble: [L.up.bubble, L.lo.bubble], ideal, stalled: w < .72, cdf, wide, ae };
+    return { cl, cd, cm, w, parts, fu: L.up.sep, fl: L.lo.sep, sepU: L.up.sepX, sepL: L.lo.sepX, sepIU: L.up.sepI, sepIL: L.lo.sepI, tr: [L.up.trX, L.lo.trX], bubble: [L.up.bubble, L.lo.bubble], ideal, stalled: w < .72, cdf, wide, ae };
   }
   /** share of the attached flow, 1 = all attached */
-  weight(L, ae, re, sgn) {
+  weight(L, al, re, sgn) {
     const main = sgn > 0 ? L.up : L.lo, other = sgn > 0 ? L.lo : L.up;
-    let f = main.sep;
+    let f = clamp(main.sep, 0, 1);
     // nose stall: the suction peak is more than the air at the nose can climb out of
     const crit = leadCrit(re); f *= 1 - smooth(crit * .97, crit * 1.13, main.peak);
     // both sides let go far ahead of the tail: there is no tail edge left to set the lift
     const xb = Math.max(L.up.sepX, L.lo.sepX), [u, l] = this.span(clamp(xb, .02, .98)), h = xb < .97 ? u - l : 0;
     const wide = smooth(.04, .3, h);
-    return { w: f ** T.P * lerp(T.q, 1, smooth(T.f0, T.f1, f)) * (1 - wide), f, wide };
+    let w = f ** T.P * lerp(T.q, 1, smooth(T.f0, T.f1, f));
+    // slow, small-scale air: the layer lets go while still smooth. Thin plates keep part of their lift from the trapped bubble.
+    // Set against full viscous runs of the live air at Re 6,000.
+    if (main.burst > 0) w = lerp(w, .5 * Math.exp(-((this.thick / .12) ** 2)), main.burst);
+    w *= 1 - smooth(lerp(19, 13, main.burst), lerp(30, 24, main.burst), Math.abs(al - this.zero()) / rad);
+    return { w: w * (1 - wide), f, wide };
   }
   /** How freely the air slides along each part of the outline in the live view: 1 before it lets go, 0 after. */
   slip(al, re) {
@@ -257,7 +262,7 @@ function march(s, u0, id, p, re, corners, spanAt) {
   const uT = Math.max(u[Math.min(sepI, n - 1)], .2), sS = s[sepI];
   // Squire and Young at the tail, or at the point where the air lets go
   cd = (tr >= n - 1 || burst > .98 ? 2.45 : 1.85) * th * Math.min(uT, 1.6) ** ((Math.min(H, 2.5) + 5) / 2);
-  return { sep: burst > 0 ? lerp(sep ? clamp(x(sepI), 0, 1) : 1, x(burstX), burst) : sep ? clamp(x(sepI), 0, 1) : 1, sepX: burst > 0 ? lerp(sep ? x(sepI) : 1, x(burstX), burst) : sep ? x(sepI) : 1, sepI: sep ? id[sepI] : -1, trX: x(tr), cd, dstar: Math.min(.05, sep ? .03 : H * th), th, H, peak, bubble, s: sS / end };
+  return { sep: burst > 0 ? lerp(sep ? clamp(x(sepI), 0, 1) : 1, x(burstX), burst) : sep ? clamp(x(sepI), 0, 1) : 1, sepX: burst > 0 ? lerp(sep ? x(sepI) : 1, x(burstX), burst) : sep ? x(sepI) : 1, sepI: sep ? id[sepI] : -1, trX: x(tr), cd, burst, dstar: Math.min(.05, sep ? .03 : H * th), th, H, peak, bubble, s: sS / end };
 }
 
 // ---- blunt bodies ---------------------------------------------------------------------------
