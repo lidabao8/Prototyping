@@ -227,8 +227,11 @@ vec3 rockMoon(vec3 s,vec3 rd,inout float sv){
   vec3 D=vec3(0.,1.+uAlt,0.)+uG; float bs=dot(D,uSun), lit=bs<0.?smoothstep(.99,1.01,sqrt(max(dot(D,D)-bs*bs,0.))):1.; // in the shadow of the planet
   vec3 k=vec3(.165,.138,.116)*(.75+.5*w.x)*(1.-gr*.15); vec3 col=k*(m*lit*1.25+vec3(.10,.055,.03)*max(dot(n,M*vec3(0.,-1.,0.)),0.)*.35+.004); sv*=1.-cov; return mix(s,col,cov); }
 // Dust clouds. x: cover, yzw: slope for the light
-vec4 dustAt(vec3 e,float fp){ vec3 q=e*3.1+vec3(uT*.0011,0.,uT*.0007); vec4 a=nd(q+vec3(4.,0.,9.)), b=nd(q*2.3+a.yzw*.25), c=nd(q*6.1+b.yzw*.42+uT*.004); vec4 d=nd(q*15.+c.yzw*.55), f=6e1*fp<1.?nd(q*39.+d.yzw*.6):vec4(.5,0.,0.,0.);
-  float k=a.x*.46+b.x*.26+c.x*.16+d.x*.08+f.x*.04; return vec4(smoothstep(1.02-uDust*.98,1.20-uDust*.98,k+.32),a.yzw*.16+b.yzw*.24+c.yzw*.36+d.yzw*.40+f.yzw*.34)+vec4(0.,vec3(0.)); }
+float dustK=.5; // how high a place on the dust is
+vec4 puffs(vec3 q){ vec3 b=floor(q-.5), g=vec3(0.); float s=1e-5; for(int i=0;i<8;i++){ vec3 c=b+vec3(float(i&1),float((i>>1)&1),float((i>>2)&1)), k=h33(c+.5), d=q-c-.5-(k-.5)*.64; float w=exp(-10.*dot(d,d))*(.35+k.z); s+=w; g+=w*d; } return vec4(clamp(1.+log(s)*.32,0.,1.),-g/s*2.); } // round tops with narrow gaps between them, and their slope
+vec4 dustAt(vec3 e,float fp){ vec3 q=e*3.1+vec3(uT*.0011,0.,uT*.0007); vec4 a=nd(q+vec3(4.,0.,9.)), b=nd(q*2.3+a.yzw*.25), c=nd(q*6.1+b.yzw*.42+uT*.004); vec3 w=q+b.yzw*.05+c.yzw*.030; vec4 d=nd(w*15.+uT*.006), P=puffs(w*14.+d.yzw*.10), F=130.*fp<.7?puffs(w.yzx*42.+d.yzw*.30):vec4(.5,0.,0.,0.), H=nd(w*118.+d.yzw*.8);
+  float up=smoothstep(.40,.62,b.x*.55+c.x*.45), k=a.x*.46+b.x*.26+c.x*.16+d.x*.12; dustK=mix(.52,P.x*.50+F.x*.38+H.x*.12,up*.85+.15); // the columns stand where the dust is thick. Between them it lies flat
+  return vec4(smoothstep(1.02-uDust*.98,1.20-uDust*.98,k+.32),a.yzw*.16+b.yzw*.24+c.yzw*.30+d.yzw*.24+(P.yzw*.52+F.wyz*.50)*up+H.yzw*(.10+.16*up)); }
 vec3 shade(vec3 rd){
   float D=1.+uAlt; vec3 ro=vec3(0,D,0); float b=dot(ro,rd), pd=D*length(rd.xz), disc=1.-pd*pd, sv=1.; vec3 col=vec3(0.), sc=vec3(1.,.95,.88); bool hit=disc>0.&&b<0.; float cosS=dot(rd,uSun);
   if(hit){
@@ -246,7 +249,7 @@ vec3 shade(vec3 rd){
     float day=smoothstep(-.10,.12,mu), dir=max(ml,0.)*smoothstep(-.03,.05,mu)*sh; vec3 warm=mix(vec3(.95,.52,.34),vec3(1.,.96,.90),smoothstep(-.02,.30,mu));
     vec3 q=alb*(warm*dir*1.18+day*vec3(.060,.043,.034)*(1.+.6*max(mu,0.)));
     float ci=N.a*N.a*1.3; ci=clamp(ci*(1.-uDust),0.,.92); q=mix(q,mix(vec3(.75,.50,.42),vec3(.86,.89,.95),smoothstep(.0,.3,mu))*(max(mu,0.)*.86+day*.05),ci*.80);                                     // thin ice cloud
-    if(cov>0.){ vec3 gd=du.yzw-e*dot(e,du.yzw), nc=normalize(e-gd*1.7); float mc=max(dot(nc,sb),0.)*smoothstep(-.04,.10,mu); float th=n3(e*7.+vec3(uT*.002,0.,0.))*.5+n3(e*23.+gd*2.)*.32+n3(e*71.+gd*3.)*.18; vec3 dc=mix(vec3(.36,.175,.078),vec3(.68,.42,.23),smoothstep(.30,.68,th)); q=mix(q,dc*(warm*mc*1.10+day*.075),cov*.985); }
+    if(cov>0.){ vec3 gd=du.yzw-e*dot(e,du.yzw), nc=normalize(e-gd*1.7); float mc=max(dot(nc,sb),0.)*smoothstep(-.04,.10,mu); float th=n3(e*7.+vec3(uT*.002,0.,0.))*.5+n3(e*23.+gd*2.)*.32+n3(e*71.+gd*3.)*.18; vec3 dc=mix(vec3(.36,.175,.078),vec3(.68,.42,.23),smoothstep(.30,.68,th))*mix(.62,1.22,smoothstep(.25,.80,dustK)); q=mix(q,dc*(warm*mc*1.10+day*.075),cov*.985); }
     q+=(alb*vec3(.0032,.0026,.0024)+vec3(.00045,.00032,.00026)*(1.+3.*cov))*(1.-day);                       // starlight on the night side
     float path=1./(cosv+.055), hz=1.-exp(-path*(.030+.085*uDust)); float fw=pow(max(cosS,0.),10.);
     vec3 hc=mix(vec3(.30,.27,.33),vec3(.70,.46,.30),smoothstep(-.02,.30,mu))*smoothstep(-.16,.24,mu); hc+=vec3(.20,.38,.78)*fw*smoothstep(-.12,.02,mu)*smoothstep(.35,.05,mu)*.9;
