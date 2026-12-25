@@ -8,7 +8,8 @@
 
 /* the place in a menu, for the arrow keys and the gamepad */
 .nav .foc { outline: 3px solid var(--blue); outline-offset: 2px; position: relative; z-index: 4; }
-.nav .rec > .foc, .nav .parts > .foc, .nav .sw > .foc, .nav .cat .f .foc, .nav .wor > .foc { outline-offset: -3px; background: var(--leaf); }
+.nav .rec > .foc, .nav .parts > .foc, .nav .sw > .foc, .nav .cat .f .foc, .nav .wor > .foc, .nav .idx > .foc { outline-offset: -3px; background: var(--leaf); }
+.nav .idx > .on.foc { background: var(--ink); outline-color: var(--yel); }
 .nav .title .foc, .nav #dead .foc { outline: none; } .nav #dead .foc { box-shadow: 0 0 0 3px #000, 0 0 0 6px #fff; }
 .title .menu .foc { transform: translateX(26px); } .title .menu .foc::before { transform: none; }
 .nav .tabs .foc { outline-color: var(--ink); outline-offset: -5px; }
