@@ -31,6 +31,9 @@ export const ITEMS = {
   composite:{ n: 'Composite panel', d: 'Glass fiber in polymer. Light and stiff.' },
   fuelrod:  { n: 'Fuel element', d: 'Fresh uranium in graphite. It is safe to hold until a reactor runs it.' },
   firex:    { n: 'Fire bottle', d: 'Puts out one fire. Aim at the flame and hold.' },
+  tile:     { n: 'Heat tile', d: 'Silica fiber from a spaceplane. It holds back heat better than any metal.' },
+  wheel:    { n: 'Reaction wheel', d: 'It turned a satellite without propellant. It still spins freely.' },
+  thermo:   { n: 'Thermoelectric module', d: 'It makes power from a difference in temperature. It has no moving parts.' },
   n2:       { n: 'Gas bottle', d: 'Nitrogen and oxygen. Vent it to raise cabin pressure.', use: 'vent' },
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
@@ -52,6 +55,11 @@ export const CRAFTS = [
   { id: 'grap2', up: 'grap2', n: 'Long-line grapple', d: 'More range and a faster winch.', icon: 'grapple', cost: { steel: 2, wire: 5, alloy: 2 }, need: ['steel'], t: 3 },
   { id: 'jet2', up: 'jet2', n: 'High-thrust jets', d: 'Your suit moves faster and uses less gas.', icon: 'titanium', cost: { titanium: 3, chip: 1, alloy: 2 }, need: ['titanium', 'chip'], t: 3 },
   { id: 'cut2', up: 'cut2', n: 'Focused cutter tip', d: 'Cuts twice as fast.', icon: 'cutter', cost: { titanium: 2, glass: 1, lithium: 1 }, need: ['titanium', 'glass'], t: 3 },
+  // These need parts from the places in SITES.
+  { id: 'gyro', up: 'gyro', n: 'Suit stabilizer', d: 'A small wheel holds your suit steady. You stop faster and use less gas.', icon: 'wheel', cost: { wheel: 1, chip: 1, lithium: 1 }, need: ['chip', 'lithium'], t: 3 },
+  { id: 'lining', up: 'lining', n: 'Furnace lining', d: 'Heat tiles for every furnace. They work 50% faster and heat the cabin half as much.', icon: 'tile', cost: { tile: 4, alloy: 1 }, need: ['alloy'], t: 3 },
+  { id: 'recover', up: 'recover', n: 'Furnace heat recovery', d: 'Each furnace gives back 0.8 kW while it runs.', icon: 'thermo', cost: { thermo: 2, wire: 2, alloy: 1 }, need: ['alloy'], t: 3 },
+  { id: 'rtg2', up: 'rtg2', n: 'Generator refit', d: 'New converters. Each isotope generator gives 2.6 kW.', icon: 'rtg', cost: { thermo: 2, titanium: 1, wire: 2 }, need: ['steel', 'titanium', 'chip', 'lithium'], t: 3 },
 ];
 
 // kind: cell (a grid volume), face (changes a cell wall), rack (mounts inside), ext (mounts outside)
@@ -64,6 +72,7 @@ export const BUILDS = {
 
   solar:    { kind: 'ext', g: 'Power', n: 'Solar wing', d: 'Up to 3 kW in sunlight. It turns on one axis, so mount it across the path of the Sun.', cost: { foil: 4, wire: 4, scrap: 4 }, reach: 2, max: 3 },
   battery:  { kind: 'rack', g: 'Power', n: 'Battery', d: 'Stores 1.5 kWh for the dark side.', cost: { lithium: 2, wire: 3, scrap: 2 }, need: ['lithium'] },
+  flywheel: { kind: 'rack', g: 'Power', n: 'Flywheel', d: 'Stores 2.1 kWh in a heavy wheel. The wheels come from satellites that spin.', cost: { wheel: 2, steel: 2, wire: 3 }, need: ['steel'] },
   rtg:      { kind: 'ext', g: 'Power', n: 'Isotope generator', d: '1.8 kW, day and night. It warms the cabin when you mount it on a module wall.', cost: { steel: 5, titanium: 4, chip: 2, lithium: 2 }, need: ['steel', 'titanium', 'chip', 'lithium'], reach: 1 },
 
   water:    { kind: 'rack', g: 'Water and air', n: 'Water processor', d: 'Melts ice into drinking water.', cost: { scrap: 4, polymer: 4, wire: 2 }, load: .7 },
@@ -177,6 +186,7 @@ export const PROC = {
     { in: { silica: 2 }, out: { glass: 1 }, t: 18 },
     { in: { polymer: 2, glass: 1 }, out: { composite: 1 }, t: 24, proj: 'composite' },
     { in: { titanium: 1, steel: 1 }, out: { super: 1 }, t: 26, proj: 'super' },
+    { in: { tile: 2, polymer: 1 }, out: { composite: 1 }, t: 16, proj: 'composite' }, // new rows go at the end: a furnace saves the number of its row
   ],
   galley: [
     { in: { potato: 2 }, out: { meal: 1 }, t: 14, liters: .3 },
@@ -205,8 +215,34 @@ export const SITES = {
   module: { n: 'Dead module', d: 'Crates, titanium, avionics', r: 5 },
   sat: { n: 'Relay satellite', d: 'Lithium, avionics, wire', r: 4 },
   rock: { n: 'Boulder', d: 'Nickel-iron, silicates, ice, drill cores', r: 7 },
+  // from: how many places have come past before this kind can appear. The first line of a contact comes from places.js.
+  ice: { n: 'Ring fragment', d: 'Much ice and drill cores. Sunlight makes vapor jets, so work on the dark side', r: 10, from: 3 },
+  stage: { n: 'Burst rocket stage', d: 'It is full of ice. Sunlight makes vapor jets, so work on the dark side', r: 7, from: 3 },
+  plane: { n: 'Cargo spaceplane', d: 'Cargo pallets and heat tiles. Open its bay with the hand crank', r: 8, from: 4 },
+  spin: { n: 'Spinning satellite', d: 'Reaction wheels, lithium, avionics. Stop its spin before you touch it', r: 7, from: 5 },
+  depot: { n: 'Propellant depot', d: 'Propellant for your tanks. Vent the pressure, then connect the hose', r: 7, from: 7 },
+  derelict: { n: 'Derelict station', d: 'Dark rooms behind a jammed hatch. Bring the cutter and a lithium cell', r: 16, from: 7 },
+  radar: { n: 'Radar satellite', d: 'Thermoelectric modules and avionics. Its reactor is radioactive', r: 8, from: 10 },
   tug: { n: 'Nuclear tug', d: 'Four fuel elements, titanium, avionics', r: 9, once: 1 },
 };
+
+// The places in places.js. Times are in seconds, speeds in m/s, turns in rad/s, pressure in bar.
+export const PLACES = {
+  data: { place: 5, item: 1, sight: 4, rare: 10 }, stay: 9, rare: .5, rareOld: .3,
+  spin: { w: [.8, 1.5], brake: .105, pull: 2.4, jet: .17, gas: .022, still: .03, hurt: 5 },
+  ice: { every: [9, 15], warn: 1.7, blow: 3.2, push: 12, reach: 9 },
+  radar: { dose: 1.7, far: 5.6, shut: .3, bead: 2.6, hurt: 5 },
+  plane: { turn: .8, turns: 8, pass: .6, spring: 1.7, hit: 16 },
+  depot: { p: [5, 8], safe: 1.5, vent: 1.1, boil: .02, push: 13, flow: 6, hose: 62, kg: [90, 230], hurt: 18 },
+  derelict: { cells: [5, 8], arc: 2.6, hurt: 14, reach: 1.15 },
+  smelt: 1.5, lining: 1.2, recover: .8, rtg: 1.45,
+};
+export const PALLET_LOOT = [
+  [5, { alloy: 6, steel: 4 }], [4, { meal: 4, seedp: 3, seedl: 3, pouch: 3 }], [4, { composite: 3, glass: 3 }], [3, { chip: 3, lithium: 3 }], [3, { n2: 3, patch: 4, firex: 2 }], [2, { titanium: 4, super: 1 }], [3, { polymer: 10, foil: 8, wire: 8 }],
+];
+export const STORE_LOOT = [
+  [4, { chip: 4, lithium: 2 }], [4, { super: 2, titanium: 2 }], [4, { composite: 3, glass: 2 }], [4, { recorder: 3 }], [3, { meal: 5, pouch: 3 }], [3, { wheel: 1, chip: 2 }], [2, { thermo: 1, steel: 4 }], [3, { n2: 3, patch: 4, firex: 2 }],
+];
 
 export const GOALS = [
   { id: 'catch', t: 'Catch 3 pieces of debris', h: 'Aim the grapple at debris. Click to fire, then hold to reel in. Go out through the airlock first.', n: 3 },
