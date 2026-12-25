@@ -10,7 +10,7 @@ import { servicePart } from './models/events.js';
 const cl = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, sm = THREE.MathUtils.smoothstep, R = () => Math.random();
 // t: seconds of running until it is worn out. at: place on the rack. more power at the end: duty.
 export const WEAR = {
-  duty: .5, ask: .55, lamp: .85, auto: .7, dust: .5 / 3600, rinse: .3,
+  duty: .5, ask: .55, lamp: .85, auto: .7, dust: .35 / 3600, rinse: .3,
   scrubber: { kind: 'filter', t: 3300, at: [-.13, .672, .372] }, water: { kind: 'filter', t: 1800, at: [.02, -.69, .372] }, recycler: { kind: 'filter', t: 4200, at: [0, -.69, .372] }, hydro: { kind: 'filter', t: 3600, at: [0, -.712, .512] },
   o2gen: { kind: 'union', t: 2700, at: [-.1, -.69, .372] }, sabatier: { kind: 'union', t: 3600, at: [.1, -.69, .372] }, furnace: { kind: 'slag', t: 1100, at: [-.12, -.69, .332] },
 };
