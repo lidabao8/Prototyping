@@ -48,7 +48,7 @@ class Game {
     this.pts = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffffff, 0, 8.5, 1.7); this.scene.add(l); return l; }); const h = this.head = new THREE.SpotLight(0xe8f1ff, 0, 34, .55, .7, 1.5); h.position.set(.1, .16, .05); h.target.position.set(0, -.03, -1); this.cam.add(h, h.target); this.weldL = new THREE.PointLight(0x9ac8ff, 0, 9, 1.8); this.scene.add(this.weldL);
     this.fx = new Fx(this.scene, this.mats); this.ui = new UI(this); this.photo = new Photo(this); join(this); await this.icons(); await step(.9);
     this.showStation(sv); this.applySet(); this.input(); addEventListener('resize', () => this.size()); this.size(); this.ui.orbit(); for (let i = 0; i < 3; i++) this.frame(1 / 60); await step(1); document.getElementById('load').classList.add('gone'); this.ui.title();
-    let last = performance.now(); const loop = n => { requestAnimationFrame(loop); if (this.manual || (this.set.fps && n - last < 1000 / this.set.fps - 2)) return; const dt = Math.min((n - last) / 1000, .1); this.adapt(n - last); last = n; this.frame(dt); }; requestAnimationFrame(loop);
+    let last = performance.now(), due = 0; const loop = n => { requestAnimationFrame(loop); if (this.manual) return; if (this.set.fps) { const I = 1000 / this.set.fps; if (n < due - 1.5) return; due = Math.max(due + I, n - I); } const dt = Math.min((n - last) / 1000, .1); this.adapt(n - last); last = n; this.frame(dt); }; requestAnimationFrame(loop);
     addEventListener('visibilitychange', () => { if (document.hidden) { this.saveGame(); if (this.playing && !this.ui.panel) this.ui.open('pause'); } }); addEventListener('beforeunload', () => this.saveGame());
   }
   async loadWorld(w) {

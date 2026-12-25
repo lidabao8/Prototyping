@@ -52,9 +52,9 @@ export const PAGES = {
   ]],
 };
 const row = (n, d, c, cls = '') => { const r = el('div', 'opt ' + cls, `<div><b>${n}</b>${d ? `<p>${d}</p>` : ''}</div>`); r.append(c); return r; };
-export function control(g, [k, , , kind, a], ui) {
+export function control(g, [k, name, , kind, a], ui) {
   const G = g, now = () => k in PRESET[0] ? opt(G, k) : G.set[k];
-  if (kind === 's') { const w = el('label', 'rng', `<input type="range" min="${a[0]}" max="${a[1]}" step="${a[2]}" value="${now()}" aria-label="${k}"><span>${a[3](now())}</span>`), i = w.firstChild; i.oninput = () => { G.set[k] = +i.value; w.lastChild.textContent = a[3](G.set[k]); G.applySet(); if (k === 'text') return; if (k === 'volUi' || k === 'vol') G.snd.play('ui'); if (k === 'volFx') G.snd.play('latch'); }; return w; }
+  if (kind === 's') { const w = el('label', 'rng', `<input type="range" min="${a[0]}" max="${a[1]}" step="${a[2]}" value="${now()}" aria-label="${name}"><span>${a[3](now())}</span>`), i = w.firstChild; i.oninput = () => { G.set[k] = +i.value; w.lastChild.textContent = a[3](G.set[k]); G.applySet(); if (k === 'text') return; if (k === 'volUi' || k === 'vol') G.snd.play('ui'); if (k === 'volFx') G.snd.play('latch'); }; return w; }
   if (kind === 'c') { const w = el('div', 'cho'); for (const [v, n] of a) { const b = el('button', now() === v ? 'on' : '', n); b.setAttribute('aria-pressed', now() === v); b.dataset.id = k + v; b.onclick = () => { if (k === 'gfx') for (const q in PRESET[0]) delete G.set[q]; G.set[k] = v; G.applySet(); G.snd.play('switch'); if (k === 'caps' && v) G.cap?.('Captions are on', 0); ui.draw(); }; w.append(b); } return w; }
   if (kind === 'full') { const w = el('div', 'cho'), on = !!document.fullscreenElement; for (const [v, n] of OFF) { const b = el('button', on === v ? 'on' : '', n); b.dataset.id = k + v; b.onclick = () => { if (!!document.fullscreenElement !== v) G.full(); }; w.append(b); } return w; }
   return el('div', 'marks', '<p><i class="g"></i>Good</p><p><i class="y"></i>Caution</p><p><i class="r"></i>Danger</p>'); }
@@ -73,7 +73,7 @@ const PADO = [['padSens', 'Look speed', '', 's', [.3, 2.5, .05, v => v.toFixed(2
 const IDX = [['keys', 'Keys'], ['mouse', 'Mouse and holding'], ['pad', 'Gamepad'], ['pic', 'Picture'], ['view', 'View and motion'], ['snd', 'Sound'], ['read', 'Reading']];
 UI.prototype.p_settings = function () {
   const G = this.g, k = this.sp ||= device() === 'pad' ? 'pad' : 'keys', w = el('div', 'set'), L = el('div', 'idx'), C = el('div', 'rcol'), R = el('div', 'list'); for (const [i, n] of IDX) { const b = el('button', i === k ? 'on' : '', n); b.dataset.t = i; if (i === k) b.dataset.first = ''; b.onclick = () => { if (this.sp !== i) { this.sp = i; this.fresh = 1; G.snd.play('page'); } this.draw(); }; L.append(b); }
-  const rows = Q => { for (const q of Q) R.append(q[3] === 'marks' ? control(G, q, this) : row(q[1], q[2], control(G, q, this), q[0] in PRESET[0] ? 'sub' : '')); };
-  if (k === 'mouse') rows(KEYO); else if (k === 'keys' || k === 'pad') { const [say, T, P] = keysPage(G, this, k === 'pad'); C.append(say); if (k === 'pad') rows(PADO); R.append(T, P); } else rows(PAGES[k][1]); C.append(R);
+  let T0 = null; const rows = Q => { for (const q of Q) R.append(q[3] === 'marks' ? control(G, q, this) : row(q[1], q[2], control(G, q, this), q[0] in PRESET[0] ? 'sub' : '')); };
+  if (k === 'mouse') rows(KEYO); else if (k === 'keys' || k === 'pad') { const [say, T, P] = keysPage(G, this, k === 'pad'); C.append(say); if (k === 'pad') rows(PADO); R.append(T, P); T0 = T; } else rows(PAGES[k][1]); if (k !== 'keys') { const Q = k === 'mouse' ? KEYO : k === 'pad' ? PADO : PAGES[k][1], b = btn('alt', 'Standard values for this page', () => { for (const [q] of Q) if (q in PRESET[0]) delete G.set[q]; else if (q in START) G.set[q] = START[q]; G.snd.play('switch'); G.applySet(); this.draw(); }); b.dataset.id = 'std'; const r = el('div', 'rowb'); r.append(b); if (k === 'pad') R.insertBefore(r, T0); else R.append(r); } C.append(R);
   if (k === 'pic' && Object.keys(PRESET[0]).some(q => G.set[q] != null && G.set[q] !== PRESET[G.set.gfx][q])) R.firstChild.querySelector('p').textContent = 'You changed some of the lines below. Choose a quality to set them again.';
   w.append(L, C); this.box('Settings', w).style.overflow = 'hidden'; if (this.fresh) { this.fresh = 0; R.scrollTop = 0; } };
