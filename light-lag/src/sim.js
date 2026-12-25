@@ -139,7 +139,7 @@
             // a belief may start after the ring went by
             const px = n.x - n.vx * DT, py = n.y - n.vy * DT, d0 = Math.hypot(px - em.x, py - em.y), g0 = d0 - (R - DT), g1 = d - R;
             if (g0 < -0.75 && this.belief) continue;
-            if (!this.clear(em.x, em.y, n.x, n.y)) { s.blocked = true; continue; }
+            if ((n.rx && s.kind === 'order' && d > n.rx) || !this.clear(em.x, em.y, n.x, n.y)) { s.blocked = true; continue; }
             const at = g0 > g1 && g0 > 0 ? t - DT + DT * LL.clamp(g0 / (g0 - g1), 0, 1) : t;
             s.got[n.id] = at;
             if (n.relay && (s.kind === 'order' || s.kind === 'mark') && s.to !== n.id) { s.em.push({ x: n.x, y: n.y, t: at, n: n.id, passed: {} }); far = false; }
@@ -285,8 +285,9 @@
       }
     }
     grab(p, e) {
-      if (!e || e.carrier || e.dead || p.cargo) return false;
+      if (!e || e.carrier || e.dead) return false;
       if (Math.hypot(e.x - p.x, e.y - p.y) > 0.6) return false;
+      if (p.cargo) { p.cargo.carrier = null; p.cargo = null; } // it leaves the old one here
       p.x = e.x; p.y = e.y; setU(p, e.ux, e.uy); e.carrier = p; p.cargo = e; e.burn = false;
       if (e.onGrab && !this.belief) e.onGrab(this, e, p);
       this.report(p, 'grab', p.name + ' has ' + e.name, { id: e.id }); return true;
@@ -368,17 +369,17 @@
         const T1 = r.known.tr, a = r.hist.at(T1), tr = retard(a.x, a.y, T1, e.hist);
         return need(a, e.hist.at(tr, {}), r, tr) ? tr : -1e9;
       };
-      const linkP = (a, b) => this.clear(a.x, a.y, b.x, b.y);
+      const linkP = (a, b, e) => !(e && e.rx && Math.hypot(a.x - b.x, a.y - b.y) > e.rx) && this.clear(a.x, a.y, b.x, b.y);
       const relays = this.probes.filter(p => p.relay), rest = this.probes.filter(p => !p.relay);
       const upd = (e, tr) => {
         const k = e.known; k.live = tr > -1e8;
         if (e.dead && tr >= e.tDead - 1e-3) { k.dead = true; }
         if (tr > k.tr) { k.tr = tr; }
       };
-      const direct = (e) => { const tr = retard(S.x, S.y, T, e.hist), b = e.hist.at(tr, {}); return linkP(S, b) ? tr : -1e9; };
+      const direct = (e) => { const tr = retard(S.x, S.y, T, e.hist), b = e.hist.at(tr, {}); return linkP(S, b, e) ? tr : -1e9; };
       for (const r of relays) upd(r, direct(r));
       if (relays.length > 1) for (const r of relays) { let b = r.known.live ? direct(r) : -1e9; for (const q of relays) if (q !== r) b = Math.max(b, via(q, r, linkP)); upd(r, b); }
-      for (const p of rest) { let b = direct(p); for (const r of relays) b = Math.max(b, via(r, p, linkP)); upd(p, b); }
+      for (const p of rest) { let b = direct(p); for (const r of relays) b = Math.max(b, via(r, p, (a, q) => linkP(a, q, p))); upd(p, b); }
       for (const e of this.things) {
         let b = -1e9;
         const tr = retard(S.x, S.y, T, e.hist), s = e.hist.at(tr, {});

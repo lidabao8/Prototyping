@@ -27,7 +27,7 @@
         const n = ids.filter(q => hits[q].some(t => t >= t0 - 1e-6 && t <= t0 + g.tol)).length;
         if (n > g.have) g.have = n;
       }
-      if (g.have >= g.need && (!g.before || w.t < g.before)) w.goalDone(g, w.ent(g.at));
+      if (g.have >= g.need && (!g.before || w.t < g.before)) { const e = w.ent(g.at); w.goalDone(g, e.id && e.reports ? e : w.probes[0]); }
     },
     scan(w, g) { // close passes of a fast object, by different probes
       const e = w.ent(g.at); g.by = g.by || {};
@@ -286,7 +286,7 @@
         probes: [K('k11', 11, 262, 8), K('k12', 12, 300, 60), K('k13', 13, 250, 40)],
         things: [{ id: 'vis', name: 'Visitor', icon: 'visitor', x: 1010, y: 250, vx: -0.592, vy: -0.098, ai: 'visitor', turnT: 300, turnD: 40, turnV: 0.022, a: 0.001 }] },
       goals: [{ id: 'a', kind: 'scan', at: 'vis', need: 3, r: 8, text: 'Close pictures from three Kestrels' }],
-      stars: { orders: 5, time: 1500 },
+      stars: { orders: 6, time: 1550 },
       coach: [
         { text: 'The dotted track shows when the Visitor will be at each place. The dashed outline is where it is now, by calculation.', done: c => c.sent > 0 },
         { text: 'Kestrels accelerate slowly next to this. Give each of them a place that it can reach in time.', done: c => c.w.sent.length >= 3 },
@@ -388,6 +388,7 @@
   };
   LL.starsFor = function (m, w) {
     if (!w.outcome || !w.outcome.win) return [];
+    if (m.result) return m.result(w);
     const s = m.stars || {}, out = [{ ok: true, text: 'Mission complete' }];
     if (s.stones) out.push({ ok: w.score.stones >= s.stones, text: 'All 5 stones arrived' });
     else if (s.orders) out.push({ ok: w.sent.length <= s.orders, text: 'At most ' + s.orders + (s.orders === 1 ? ' message' : ' messages') + ' (you sent ' + w.sent.length + ')' });

@@ -30,7 +30,7 @@
       if (p.known.tr < -1e8 || p.known.dead) continue;
       const i = Math.max(p.hist.i0, Math.floor(p.known.tr / DT + 1e-6)), k = Math.max(0, i - p.hist.i0), h = p.hist;
       let s = p.snaps[0]; for (const q of p.snaps) if (q.i <= i) s = q; else break;
-      const c = { id: p.id, name: p.name, kind: 'probe', cls: p.cls, a: p.a, sensor: p.sensor, relay: p.relay, fuel0: p.fuel0, x: h.x[k], y: h.y[k], fuel: h.fuel[k], tau: h.tau[k],
+      const c = { id: p.id, name: p.name, kind: 'probe', cls: p.cls, a: p.a, sensor: p.sensor, rx: p.rx, relay: p.relay, fuel0: p.fuel0, x: h.x[k], y: h.y[k], fuel: h.fuel[k], tau: h.tau[k],
         dead: false, prog: s.prog, pc: s.pc, opTau: s.opTau, opT: s.opT, reflex: s.reflex, stack: s.stack, order: s.order, armT: s.armT, heard: Object.assign({}, s.heard), track: {}, reports: [], rp: 0, snaps: [], known: {}, activeFrom: i, cargo: null, cargoId: s.cargo, shield: false, burn: false };
       LL.setV(c, h.vx[k], h.vy[k]);
       c.hist = new LL.Hist(i); c.hist.fuel = []; c.hist.tau = [];
@@ -63,7 +63,7 @@
     for (const e of b.things) if (e.activeFrom <= b.i) e.hist.push(e, 0);
     const nowI = w.i, maxI = nowI + Math.round((opts.horizon || 2400) / DT);
     const focus = w.m.focus;
-    const idle = () => b.i >= nowI + 2 && (!focus || b.signals.every(s => s.kind !== 'mark' || s.over || s.got[focus] !== undefined)) && b.signals.every(s => s.over || s.kind !== 'order' || s.got[s.to] !== undefined) && b.probes.every(p => p.dead || (!p.prog[p.pc] && !p.stack)) && b.flares.every(f => (b.t - f.t0 - f.dur) * f.beta > 400);
+    const idle = () => b.i >= nowI + 2 && (!focus || b.signals.every(s => s.kind !== 'mark' || s.over || [].concat(focus).every(f => s.got[f] !== undefined))) && b.signals.every(s => s.over || s.kind !== 'order' || s.got[s.to] !== undefined) && b.probes.every(p => p.dead || (!p.prog[p.pc] && !p.stack)) && b.flares.every(f => (b.t - f.t0 - f.dur) * f.beta > 400);
     while (b.i < maxI && !idle()) b.step();
     if (b.i < nowI) while (b.i < nowI) b.step();
     b.now = {};

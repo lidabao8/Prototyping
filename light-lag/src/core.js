@@ -35,5 +35,7 @@
     const h = Math.floor(t / 60), m = t % 60;
     return h + ' h' + (m ? ' ' + m + ' min' : '');
   };
+  // Size of one interface unit in CSS pixels.
+  LL.uiScale = (w, h) => LL.clamp(Math.min(w / 1240, h / 720), 0.62, 2.2) * ((LL.settings && LL.settings.scale) || 1);
   if (typeof module !== 'undefined') module.exports = LL;
 })(typeof window !== 'undefined' ? window : globalThis);

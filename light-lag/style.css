@@ -1,0 +1,7 @@
+@font-face { font-family: "National Park"; src: url(fonts/national-park-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "National Park"; src: url(fonts/national-park-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "National Park"; src: url(fonts/national-park-latin-800-normal.woff2) format("woff2"); font-weight: 800; font-display: swap; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0c3767; color: #e9f1f4; font-family: "National Park", "Trebuchet MS", sans-serif; }
+canvas { display: block; touch-action: none; outline: none; }
+#err { position: fixed; inset: 0; padding: 8vmin; background: #0c3767; overflow: auto; }
+#err pre { white-space: pre-wrap; opacity: .7; }
