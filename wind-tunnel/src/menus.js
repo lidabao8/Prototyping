@@ -68,7 +68,7 @@ export class Ending {
 }
 
 const TRUE = [
-  ['NACA 0012, most lift', '1.54', '1.59', 'Re 6 million'], ['NACA 2412, most lift', '1.69', '1.68', 'Re 6 million'], ['NACA 4412, most lift', '1.79', '1.67', 'Re 6 million'], ['NACA 23012, most lift', '1.57', '1.79', 'Re 6 million'], ['Square rod, drag', '2.10', '2.1', 'Re 100,000'], ['Box, depth 0.65 of width', '2.90', '2.9', 'Re 100,000'], ['Round rod, drag', '1.13', '1.2', 'Re 50,000'], ['Round rod in the window, drag', '1.42', '1.34', 'Re 200'], ['Round rod, swirl rate (St)', '0.201', '0.195', 'Re 200'], ['NACA 0012 in the window, drag', '0.122', '0.119', 'Re 1,000'],
+  ['NACA 0012, most lift', '1.64', '1.59', 'Re 6 million'], ['NACA 2412, most lift', '1.67', '1.68', 'Re 6 million'], ['NACA 4412, most lift', '1.83', '1.67', 'Re 6 million'], ['NACA 23012, most lift', '1.59', '1.79', 'Re 6 million'], ['Square rod, drag', '2.10', '2.1', 'Re 100,000'], ['Box, depth 0.65 of width', '2.90', '2.9', 'Re 100,000'], ['Round rod, drag', '1.13', '1.2', 'Re 50,000'], ['Round rod in the window, drag', '1.42', '1.34', 'Re 200'], ['Round rod, swirl rate (St)', '0.201', '0.195', 'Re 200'], ['NACA 0012 in the window, drag', '0.122', '0.119', 'Re 1,000'],
 ];
 export class Notes {
   constructor(app) { this.app = app; app.tunnel.link.power(false); }

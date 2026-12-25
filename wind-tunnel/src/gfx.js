@@ -49,7 +49,7 @@ export function gauge(x, y, r, v, lo, hi, o = {}) {
   for (const [p, q, c] of o.bands || []) { g.strokeStyle = c; g.lineWidth = r * .1; g.beginPath(); g.arc(x, y, r * .86, at(p), at(q)); g.stroke(); }
   const n = o.n || 6; for (let i = 0; i <= n * 2; i++) { const a = lerp(a0, a1, i / n / 2), k = i % 2 ? .82 : .74; g.strokeStyle = C.ink; g.lineWidth = i % 2 ? 1 : 1.8; g.beginPath(); g.moveTo(x + Math.cos(a) * r * k, y + Math.sin(a) * r * k); g.lineTo(x + Math.cos(a) * r * .92, y + Math.sin(a) * r * .92); g.stroke(); if (!(i % 2) && r > 34 && (!o.skip || i % (2 * o.skip) === 0)) text(num(lerp(lo, hi, i / n / 2), o.d || 0), x + Math.cos(a) * r * .56, y + Math.sin(a) * r * .56, r * .17, { a: 'center', b: 'middle', c: C.soft, w: 600 }); }
   const a = at(v); g.strokeStyle = o.c || C.red; g.lineWidth = Math.max(2, r * .055); g.lineCap = 'round'; g.beginPath(); g.moveTo(x - Math.cos(a) * r * .16, y - Math.sin(a) * r * .16); g.lineTo(x + Math.cos(a) * r * .7, y + Math.sin(a) * r * .7); g.stroke(); g.lineCap = 'butt'; g.fillStyle = C.ink; g.beginPath(); g.arc(x, y, r * .09, 0, 7); g.fill();
-  if (o.label) text(o.label, x, y + r * .5, r * .2, { a: 'center', w: 600, c: C.soft }); if (o.value) digits(o.value, x, y + r * .78, r * .24, { a: 'center', w: 700 });
+  if (o.label) text(o.label, x, y + r * .4, r * .19, { a: 'center', w: 600, c: C.soft }); if (o.value) digits(o.value, x, y + r * .78, r * .24, { a: 'center', w: 700 });
 }
 export function path(p, close = true) { g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (close) g.closePath(); }
 /** draw a wing section: ox, oy is the nose, c the chord in pixels, al the nose-up angle */
