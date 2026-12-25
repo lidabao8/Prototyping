@@ -1,0 +1,13 @@
+// Scribbles odd shapes with the mouse, flies them, and looks for numbers that are not numbers. node tools/fuzz.mjs [seed] [rounds]
+import { start } from './rig.mjs'; import { JOBS } from '../src/jobs.js';
+let s = +(process.argv[2] || 1); const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, N = +(process.argv[3] || 14); let bad = 0; const say = (...m) => { bad++; console.log(...m); };
+const R = start(1280, 720, { v: 1, marks: {}, shapes: {}, seen: { shop: 1 }, shelf: [], wall: [], set: { openAll: true }, tries: 9, metres: 0 }), { app, u } = R; app.tunnel.link.on = false; R.run(.2);
+for (let k = 0; k < N; k++) {
+  const free = rnd() < .35, j = JOBS[Math.floor(rnd() * JOBS.length)], name = free ? 'free' : j.id; try {
+    app.overlay = null; if (free) { app.go('title'); R.run(.1); R.click('tOpen tunnel'); } else app.open(j); R.run(.15); const S = app.screen; app.tunnel.link.on = false; if (S.help) R.click('hok');
+    if (free) { for (let i = Math.floor(rnd() * 9); i > 0; i--) R.click('kr'); R.click(['fairsea', 'fairhigh', 'fairmars'][Math.floor(rnd() * 3)]); R.run(.3); }
+    const kind = Math.floor(rnd() * 4); if (kind < 2) { R.click('tooldraw'); const L = [], n = 8 + Math.floor(rnd() * 40), a0 = rnd() * 6; for (let i = 0; i < n; i++) { const a = a0 + 6.28 * i / n, r = .5 + (rnd() - .5) * (kind ? .1 : .9); L.push(S.toView(.5 + Math.cos(a) * r, Math.sin(a) * r * (.1 + rnd() * .5))); } R.drag(L); } else for (let i = 0; i < 5; i++) { const [x, y] = S.toView(rnd(), (rnd() - .5) * .2); R.click('toolpull'); R.drag([[x, y], [x + (rnd() - .5) * 90, y + (rnd() - .5) * 90]]); }
+    R.run(.2); const c = S.now, flat = S.shape.flat(); if (flat.some(q => !Number.isFinite(q))) say(name, 'shape broke'); if (c && Object.values(c).some(q => typeof q === 'number' && !Number.isFinite(q))) say(name, 'numbers broke', JSON.stringify(c)); if (S.P && S.P.t.flat(2).some(q => !Number.isFinite(q))) say(name, 'curve broke');
+    if (!S.ready) { u.zones.length || say(name, 'no buttons'); continue; } R.click('fly'); if (app.name !== 'fly') continue; app.tunnel.link.on = false; app.screen.window = false; R.run(.4); R.key('Space'); for (let i = 0; i < 400 && app.screen.state !== 'done'; i++) { u.keys.clear(); if (rnd() < .5) u.keys.add(['KeyW', 'KeyS', 'KeyD', 'KeyA', 'Space', 'KeyF'][Math.floor(rnd() * 6)]); app.frame(1 / 30); const f = app.screen.f; if (f && !Number.isFinite(f.x + f.z + f.th)) { say(name, 'flight broke', app.screen.run?.why); break; } if (app.screen.run?.why === 'It came apart.') { say(name, 'came apart'); break; } } u.keys.clear();
+  } catch (e) { say(name, e.stack.split('\n').slice(0, 3).join(' | ')); } }
+console.log('rounds', N, 'faults', bad); process.exitCode = bad ? 1 : 0;

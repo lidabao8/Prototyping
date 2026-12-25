@@ -1,0 +1,12 @@
+// Starts the page's own boot code with a stand-in page. Finds broken wiring, not browser faults. node tools/boot-check.mjs [noworker]
+import { createRequire } from 'module'; const { createCanvas, Path2D } = createRequire(import.meta.url)(process.env.CANVAS || '/opt/node-tools/node_modules/@napi-rs/canvas'); globalThis.Path2D = Path2D;
+const on = {}, listen = (k, f) => { (on[k] ||= []).push(f); }; const fire = (k, e) => (on[k] || []).forEach(f => f({ preventDefault() {}, pointerId: 1, button: 0, ...e }));
+const cv = createCanvas(1280, 720); Object.assign(cv, { addEventListener: listen, focus() {}, setPointerCapture() {}, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }) });
+const say = { textContent: '' }; globalThis.document = { getElementById: i => i === 'c' ? cv : say, createElement: () => createCanvas(8, 8), addEventListener: listen, body: { style: {} }, hidden: false, documentElement: {}, fonts: { load: async () => [] } };
+globalThis.window = globalThis; globalThis.addEventListener = listen; Object.assign(globalThis, { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 }); const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+let posted = 0; globalThis.Worker = class { constructor() { if (process.argv[2] === 'noworker') throw new Error('no worker'); } postMessage() { posted++; } };
+let raf = null, bad = 0; globalThis.requestAnimationFrame = f => { raf = f; return 1; }; const err = console.error; console.error = (...a) => { bad++; err(...a); };
+(await import('../src/app.js')).boot(); let t = performance.now(); const go = n => { for (let i = 0; i < n; i++) { const f = raf; raf = null; t += 16.7; f(t); } }; go(30);
+const { app } = globalThis; const A = app || globalThis.windTunnel; const tap = (x, y) => { fire('pointermove', { clientX: x, clientY: y }); fire('pointerdown', { clientX: x, clientY: y }); go(2); fire('pointerup', { clientX: x, clientY: y }); go(20); };
+tap(150, 410); fire('keydown', { code: 'Tab' }); go(3); fire('keyup', { code: 'Tab' }); fire('resize', {}); go(5); globalThis.document.hidden = true; fire('visibilitychange', {}); globalThis.document.hidden = false; fire('visibilitychange', {}); go(10);
+console.log('booted', 'errors', bad, 'messages to the worker', posted, 'listening to', Object.keys(on).join(' '), '| spoken:', say.textContent); process.exit(bad ? 1 : 0);

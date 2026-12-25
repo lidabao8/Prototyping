@@ -9,15 +9,17 @@ class Link {
     this.nx = nx; this.ny = ny; this.n = nx * ny; this.steps = 0;
     if (this.inline) { this.air = new Air(nx, ny, .1); this.ux = this.air.ux; this.uy = this.air.uy; this.rho = this.air.rho; return; }
     this.ux = new Float32Array(this.n).fill(.1); this.uy = new Float32Array(this.n); this.rho = new Float32Array(this.n).fill(1); this.buf = null;
-    if (!this.w) { this.w = new Worker(new URL('./air-worker.js', import.meta.url), { type: 'module' }); this.w.onerror = e => { this.failed = e.message || 'worker'; }; this.w.onmessage = e => { const m = e.data; if (m.t !== 'air' || m.nx !== this.nx || m.ny !== this.ny) return; const n = this.n; if (this.buf) this.w.postMessage({ t: 'back', b: this.buf }, [this.buf.buffer]); this.buf = m.b; this.ux = m.b.subarray(0, n); this.uy = m.b.subarray(n, 2 * n); this.rho = m.b.subarray(2 * n); this.steps += m.steps; this.f = m.f; }; }
+    if (!this.w) { try { this.w = new Worker(new URL('./air-worker.js', import.meta.url), { type: 'module' }); } catch (e) { return this.fall(e); } this.w.onerror = e => this.fall(e); this.w.onmessage = e => { const m = e.data; if (m.t !== 'air' || m.nx !== this.nx || m.ny !== this.ny) return; const n = this.n; if (this.buf) this.w.postMessage({ t: 'back', b: this.buf }, [this.buf.buffer]); this.buf = m.b; this.ux = m.b.subarray(0, n); this.uy = m.b.subarray(n, 2 * n); this.rho = m.b.subarray(2 * n); this.steps += m.steps; this.f = m.f; }; }
     this.w.postMessage({ t: 'init', nx, ny }); this.w.postMessage({ t: 'rate', rate: this.rate });
   }
-  body(pts, slip, om, re, chord, smag) { if (this.inline) { this.air.setRe(re, chord, smag); this.air.setBody(pts, { slip, om }); } else this.w.postMessage({ t: 'body', pts: Float32Array.from(pts), slip, om, re, chord, smag }); }
+  /** no worker here: solve the air between pictures instead, more slowly */
+  fall(e) { if (this.inline) return; this.failed = e?.message || 'worker'; this.inline = true; this.w = null; this.init(this.nx, this.ny); if (this.last) this.body(...this.last); }
+  body(pts, slip, om, re, chord, smag) { this.last = [pts, slip, om, re, chord, smag]; if (this.inline) { this.air.setRe(re, chord, smag); this.air.setBody(pts, { slip, om }); } else this.w.postMessage({ t: 'body', pts: Float32Array.from(pts), slip, om, re, chord, smag }); }
   setRate(r) { if (Math.abs(r - this.rate) > 1) { this.rate = r; if (!this.inline) this.w.postMessage({ t: 'rate', rate: r }); } }
   power(on) { if (on !== this.on) { this.on = on; if (!this.inline) this.w?.postMessage({ t: 'on', on }); } }
   reset() { this.inline ? this.air.reset() : this.w.postMessage({ t: 'reset' }); this.cl = 0; }
   tick(dt) { // inline only
-    if (!this.inline || !this.on) return; const k = Math.round(dt * this.rate / 10) * 10; if (!k) return; this.air.step(k); this.air.skin(); const f = this.air.forces(); this.cl += .08 * (f.cl - this.cl); this.air.relaxEdge(this.cl, .1); this.f = { ...f, speed: this.rate }; this.steps += k; if (!this.air.ok()) this.air.reset();
+    if (!this.inline || !this.on) return; const k = Math.min(this.failed ? 10 : 1e9, Math.round(dt * this.rate / 10) * 10); if (!k) return; this.air.step(k); this.air.skin(); const f = this.air.forces(); this.cl += .08 * (f.cl - this.cl); this.air.relaxEdge(this.cl, .1); this.f = { ...f, speed: this.rate }; this.steps += k; if (!this.air.ok()) this.air.reset();
   }
   take() { const s = this.steps; this.steps = 0; return s; }
 }
