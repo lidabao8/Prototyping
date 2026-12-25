@@ -321,7 +321,7 @@ function step(dt) {
 }
 
 // Ammunition starts the guns for a short time. A plate repairs a quarter of the hull.
-const AMMO = 14, AMMO_MAX = 30, PLATE = 25, HUNT_AMMO = 4; // in the pursuit mode a load is smaller, but only firing uses it
+const AMMO = 18, AMMO_MAX = 40, PLATE = 25, HUNT_AMMO = 4; // in the pursuit mode a load is smaller, but only firing uses it
 function take(kind) {
   const r = run; link(3); r.glow = 1; fx.collect(P.p, P.v, 22, kind === 1 ? [6, 2, 0.3] : [2, 2.8, 4.4]);
   if (kind === 1) { r.ammo = r.o.hunt ? Math.min(12, r.ammo + 3 * r.up.ammo) : Math.min(AMMO_MAX, r.ammo + AMMO * r.up.ammo); gain(200 * mult()); audio.load(); ui.call(S.pdc ? 'Guns loaded' : `Guns loaded, ${input.device === 'touch' ? 'tap PDC' : 'press ' + keyName(S.keys.pdc)} to use them`); }

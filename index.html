@@ -3,37 +3,141 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nine browser games</title>
-<style>
-:root { color-scheme: dark; }
-* { box-sizing: border-box; margin: 0; }
-body { background: #20242e; color: #fff; font: 17px/1.45 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
-header { padding: clamp(24px, 5vw, 56px) clamp(16px, 4vw, 48px) 24px; }
-h1 { font-size: clamp(34px, 6vw, 68px); line-height: 1; font-weight: 700; letter-spacing: -.03em; }
-main { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-a { grid-column: span 3; position: relative; display: block; color: inherit; text-decoration: none; background: #2a303d; }
-img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
-a div { padding: 14px 18px 22px; }
-h2 { font-size: 24px; line-height: 1.2; }
-p { color: #cdd3e0; }
-a:hover { background: #3b4560; }
-a:focus-visible { outline: 4px solid #ffd257; outline-offset: -4px; }
-@media (max-width: 760px) { a, a:nth-child(n) { grid-column: 1 / -1; } }
-</style>
+<title>Prototyping: ten browser games</title>
+<meta name="description" content="Ten games that open in the browser: strategy, shooters, survival, flight, and puzzles. Nothing to install.">
+<meta property="og:title" content="Prototyping: ten browser games">
+<meta property="og:description" content="Strategy, shooters, survival, flight, and puzzles. Nothing to install.">
+<meta property="og:image" content="https://lidabao8.github.io/Prototyping/covers/roche-limit.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23182338'/%3E%3Cpath d='M11 8.5v15l13-7.5z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="home.css">
 </head>
 <body>
-<header><h1>Nine browser games</h1></header>
+<header>
+  <div class="intro">
+    <h1>Prototyping</h1>
+    <p>Ten games that open in your browser. There is nothing to install.</p>
+  </div>
+  <nav aria-label="All games">
+    <div>
+      <h2><a href="#build">Build and command</a></h2>
+      <ul>
+        <li><a href="pantheon/">Pantheon</a></li>
+        <li><a href="long-burn/">The Long Burn</a></li>
+        <li><a href="annihilator/">Annihilator</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2><a href="#fight">Fight</a></h2>
+      <ul>
+        <li><a href="fireline/">Fireline</a></li>
+        <li><a href="delta-v/">Delta-V</a></li>
+        <li><a href="hard-entry/">Hard Entry</a></li>
+        <li><a href="holdout/">Holdout</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2><a href="#alone">Fly, survive, solve</a></h2>
+      <ul>
+        <li><a href="roche-limit/">Roche Limit</a></li>
+        <li><a href="perigee/">Perigee</a></li>
+        <li><a href="perspective/">Perspective</a></li>
+      </ul>
+    </div>
+  </nav>
+</header>
+
 <main>
-<a href="annihilator/" style="grid-column:1/-1"><img src="covers/annihilator.jpg" alt="" style="aspect-ratio:5/2;object-position:50% 70%"><div><h2>Annihilator</h2><p>Tower defense where the towers are operations and the enemies are numbers and functions.</p></div></a>
-<a href="perigee/"><img src="covers/perigee.jpg" alt=""><div><h2>Perigee</h2><p>Keep a small space station alive, then turn it into a ship and leave.</p></div></a>
-<a href="perspective/"><img src="covers/perspective.jpg" alt=""><div><h2>Perspective</h2><p>Turn the view until separate towers meet, then roll a marble across.</p></div></a>
-<a href="roche-limit/"><img src="covers/roche-limit.jpg" alt=""><div><h2>Roche Limit</h2><p>Fly a salvage ship through the rubble of a broken moon.</p></div></a>
-<a href="long-burn/"><img src="covers/long-burn.jpg" alt=""><div><h2>The Long Burn</h2><p>Build industry across the solar system until you can move the Sun.</p></div></a>
-<a href="long-burn/mercury.html"><img src="covers/mercury.jpg" alt=""><div><h2>The Long Burn: Mercury test</h2><p>Take a planet apart and build a star engine from it.</p></div></a>
-<a href="delta-v/"><img src="covers/delta-v.jpg" alt=""><div><h2>Delta-V</h2><p>Squad combat in zero gravity, on six maps.</p></div></a>
-<a href="fireline/"><img src="covers/fireline.jpg" alt=""><div><h2>Fireline</h2><p>Infantry battles of 16 against 16, with destructible buildings.</p></div></a>
-<a href="hard-entry/"><img src="covers/hard-entry.jpg" alt=""><div><h2>Hard Entry</h2><p>Lead a police team through four operations, seen from above.</p></div></a>
-<a href="holdout/" style="grid-column:1/-1"><img src="covers/holdout.jpg" alt="" style="aspect-ratio:5/2;object-position:50% 22%"><div><h2>Holdout</h2><p>Hold the compound and survive the swarm.</p></div></a>
+<section id="build" aria-labelledby="h-build">
+  <h2 id="h-build">Build and command</h2>
+  <div class="lead">
+    <a class="game big" href="pantheon/">
+      <img src="covers/pantheon.jpg" width="1600" height="1000" alt="A planet with colored nations, city lights at dusk, and ships that leave for other worlds" fetchpriority="high">
+      <h3 class="t-pantheon">Pantheon</h3>
+      <p>Be the god of a solar system. Nations grow by themselves, cross the sea, reach space, and take their wars to other planets. You can help them, drop a moon on them, or make a new world.</p>
+      <small>Phone or computer</small>
+    </a>
+    <a class="game" href="long-burn/">
+      <img src="covers/long-burn.jpg" width="1280" height="800" alt="A factory of solar fields, furnaces, and conveyor belts between trees beside the sea">
+      <h3 class="t-burn">The Long Burn</h3>
+      <p>Two dead stars will merge and explode nearby. Build industry on eight worlds until you can move the Sun.</p>
+      <small>Mouse and keyboard</small>
+    </a>
+    <a class="game" href="annihilator/">
+      <img src="covers/annihilator.jpg" width="960" height="600" alt="Towers shaped as math operations fire at numbers on a track across a blackboard">
+      <h3 class="t-annihilator">Annihilator</h3>
+      <p>Tower defense with algebra. The enemies are numbers and functions, and they die only at zero.</p>
+      <small>Phone or computer</small>
+    </a>
+  </div>
+  <a class="game wide" href="long-burn/mercury.html">
+    <img src="covers/mercury.jpg" width="1920" height="823" loading="lazy" alt="Mercury cut open to its glowing core, inside a cage of orbital rings">
+    <div>
+      <h3 class="t-burn">The Long Burn: Mercury</h3>
+      <p>A shorter side project. Cut up one planet and turn it into a star engine.</p>
+      <small>Mouse</small>
+    </div>
+  </a>
+</section>
+
+<section id="fight" aria-labelledby="h-fight">
+  <h2 id="h-fight">Fight</h2>
+  <div class="pairs">
+    <a class="game" href="fireline/">
+      <img src="covers/fireline.jpg" width="1280" height="800" loading="lazy" alt="Three soldiers in green cross a snow field below pine trees">
+      <h3 class="t-fireline">Fireline</h3>
+      <p>Infantry battles of 16 against 16. You are one of the 32, and the walls do not last.</p>
+      <small>Mouse and keyboard</small>
+    </a>
+    <a class="game" href="delta-v/">
+      <img src="covers/delta-v.jpg" width="1280" height="800" loading="lazy" alt="A soldier in a white space suit floats through a huge turning drum">
+      <h3 class="t-delta">Delta-V</h3>
+      <p>Squad combat without gravity, on six maps. Drift, push off the walls, and shoot. Play against bots or friends.</p>
+      <small>Mouse and keyboard</small>
+    </a>
+    <a class="game" href="hard-entry/">
+      <img src="covers/hard-entry.jpg" width="1280" height="800" loading="lazy" alt="A police team arrests people in a warehouse office, seen from above">
+      <h3 class="t-entry">Hard Entry</h3>
+      <p>Lead a police team of five through four operations. Bring everyone out alive if you can.</p>
+      <small>Mouse and keyboard</small>
+    </a>
+    <a class="game" href="holdout/">
+      <img src="covers/holdout.jpg" width="1280" height="800" loading="lazy" alt="Beetles and acid spitters close in on a concrete compound, seen from above">
+      <h3 class="t-holdout">Holdout</h3>
+      <p>Hold one compound against more bugs in each wave. Every fifth wave brings a boss.</p>
+      <small>Mouse and keyboard</small>
+    </a>
+  </div>
+</section>
+
+<section id="alone" aria-labelledby="h-alone">
+  <h2 id="h-alone">Fly, survive, solve</h2>
+  <div class="lead flip">
+    <a class="game big" href="roche-limit/">
+      <img src="covers/roche-limit.jpg" width="1600" height="1000" loading="lazy" alt="A salvage ship on a blue drive flame flies between rocks toward a ringed planet">
+      <h3 class="t-roche">Roche Limit</h3>
+      <p>Fly a salvage ship through the rubble of a broken moon. There are six sectors on the way down to the planet, and after the last one the run does not end.</p>
+      <small>Phone, gamepad, or keyboard</small>
+    </a>
+    <a class="game" href="perigee/">
+      <img src="covers/perigee.jpg" width="960" height="600" loading="lazy" alt="A small space station with solar panels above a ringed giant planet">
+      <h3 class="t-perigee">Perigee</h3>
+      <p>Keep a small station alive with the scrap that drifts past. Then turn it into a ship and leave. One station takes about three hours.</p>
+      <small>Mouse and keyboard</small>
+    </a>
+    <a class="game" href="perspective/">
+      <img src="covers/perspective.jpg" width="960" height="600" loading="lazy" alt="White towers with blue domes above the clouds">
+      <h3 class="t-perspective">Perspective</h3>
+      <p>Turn the view until two towers seem to touch, and then roll across. 45 levels and a new puzzle each day.</p>
+      <small>Phone, gamepad, or computer</small>
+    </a>
+  </div>
+</section>
 </main>
+
+<footer>
+  <p>All pictures come from the games. Your progress stays in the browser that you play in.</p>
+  <p><a href="https://github.com/lidabao8/Prototyping">Source code on GitHub</a></p>
+</footer>
 </body>
 </html>

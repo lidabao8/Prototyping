@@ -6,6 +6,7 @@ Browser games. All of them are at https://lidabao8.github.io/Prototyping/
 | --- | --- | --- |
 | Annihilator | [annihilator/](https://lidabao8.github.io/Prototyping/annihilator/) | here, folder `annihilator` |
 | Perigee | [perigee/](https://lidabao8.github.io/Prototyping/perigee/) | here, folder `perigee` |
+| Pantheon | [pantheon/](https://lidabao8.github.io/Prototyping/pantheon/) | here, folder `pantheon` |
 | Perspective | [perspective/](https://lidabao8.github.io/Prototyping/perspective/) | branch `perspective`, folder `perspective` |
 | Roche Limit | [roche-limit/](https://lidabao8.github.io/Prototyping/roche-limit/) | branch `roche-limit` |
 | The Long Burn | [long-burn/](https://lidabao8.github.io/Prototyping/long-burn/) | branch `long-burn` |
@@ -16,8 +17,10 @@ Browser games. All of them are at https://lidabao8.github.io/Prototyping/
 
 ## How the site works
 
+The home page is `index.html` and `home.css`, with one picture for each game in `covers` and the title lettering in `fonts`.
+
 GitHub Pages serves the root of `main` (Settings > Pages > Deploy from a branch > `main`, `/ (root)`).
-The game folders here are copies, except `annihilator` and `perigee`, which have their source here. Do not edit the copies. Change a game on its own branch, push it, and then run this on `main`:
+The game folders here are copies, except `annihilator`, `perigee`, and `pantheon`, which have their source here. Do not edit the copies. Change a game on its own branch, push it, and then run this on `main`:
 
 ```bash
 ./sync.sh perspective

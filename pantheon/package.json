@@ -1,0 +1,12 @@
+{
+  "name": "pantheon",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=esm --outfile=dist/pantheon.js",
+    "icons": "node tools/icons.mjs",
+    "test": "node tools/test.mjs",
+    "soak": "node tools/soak.mjs"
+  },
+  "devDependencies": { "@fontsource/forum": "^5.0.0", "@fontsource-variable/hanken-grotesk": "^5.0.0", "@iconify-json/game-icons": "^1.2.0", "esbuild": "^0.25.0", "three": "^0.180.0" }
+}
