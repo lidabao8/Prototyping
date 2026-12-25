@@ -11,6 +11,7 @@ const start = require('./headless/start.cjs'), path = require('path'), { pathToF
   let where = 'in', busy = 0; const travel = (d = 6) => step(1 + d / 3.5), put = (v, l) => { P().p.set(v.x ?? v[0], v.y ?? v[1], v.z ?? v[2]); P().v.set(0, 0, 0); if (l) look(l); };
   const inn = () => { if (where === 'in') { put([-.3, 0, .5]); return; } step(9); put([-.3, 0, .5]); where = 'in'; step(3); }, spot = () => { const x = W().extent().x + 5; return [x, .5, -5]; }, out = () => { if (where === 'out') return; step(8); put(spot(), [spot()[0], 0, -40]); where = 'out'; step(1); };
   // --- staying alive
+  const crew = await require('./crew.cjs')(game, { step, travel, inn, out, put, log });
   const danger = () => !!W().shower || game.storm > .02 || (game.hz?.warn ?? 0) > 0;
   function care() {
     if (busy) return; busy = 1; try {
@@ -23,7 +24,7 @@ const start = require('./headless/start.cjs'), path = require('path'), { pathToF
       for (const h of s.eqs.filter(e => e.type === 'hydro')) { if (h.st.p.seed && h.st.p.t >= 1) { const c = D.CROPS[h.st.p.seed]; game.gain({ ...c.out, [h.st.p.seed]: c.seed + (Math.random() < .5 ? 1 : 0) }); h.st.p = { seed: null, t: 0 }; step(1.5); } if (!h.st.p.seed) { const k = ['seedp', 'seedl'].find(k => has(k)); if (k) { I()[k]--; h.st.p = { seed: k, t: 0 }; game.goal('hydro'); step(1.5); } } }
       const n = eq('net'); if (n && n.st.n >= 10) { for (const k in n.st.inv) game.gain({ [k]: n.st.inv[k] }); n.st.inv = {}; n.st.n = 0; n.vis?.forEach(i => W().drop(i)); n.vis = []; step(8); } for (const d of s.eqs.filter(e => e.type === 'drone')) if (Object.values(d.st.inv || {}).reduce((a, b) => a + b, 0) >= 12) { game.gain(d.st.inv); d.st.inv = {}; step(6); }
       for (const e of s.eqs) if (e.hp < .6) { travel(8); while (e.hp < 1) { e.hp = Math.min(1, e.hp + .45 / 15); step(1 / 15); } } for (const e of s.eqs) if (!e.on && e.type !== 'heater') { e.on = true; step(2); }
-      if (danger()) { inn(); const sh = s.eqs.find(e => e.type === 'shelter' || e.type === 'water'); if (sh) put(s.center(sh.cell)); while (danger()) { step(2); for (const l of [...s.leaks]) { busy = 0; care(); busy = 1; } } }
+      crew(); if (danger()) { inn(); const sh = s.eqs.find(e => e.type === 'shelter' || e.type === 'water'); if (sh) put(s.center(sh.cell)); while (danger()) { step(2); for (const l of [...s.leaks]) { busy = 0; care(); busy = 1; } } }
       if (s.alt < 380 && eq('thruster') && s.prop >= 20 && !game.burn) { game.doBurn(20, 11 * (1 + .25 * (s.has('thruster') - 1))); step(7); } packIce();
     } finally { busy = 0; }
   }

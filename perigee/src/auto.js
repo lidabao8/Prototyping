@@ -73,7 +73,7 @@ MACH.router = {
       else { const L = room(S, some(s.inv)[0], cargo); s.job = null; s.to = L ? ekey(L) : null; e.why = L ? '' : lockers(S).length ? FULL : NOLOCK; s.t = L ? 0 : AUTO.step * cargo - .5; return; } } // no room: the capsule waits in the duct and tries again
     const j = next(S, e); if (!j) { s.t = -.4; return; }
     if (j.from) { for (const k in j.items) j.from[k] -= j.items[k]; for (const k in j.from) if (!j.from[k]) delete j.from[k]; if (j.src.type === 'net') netTake(j.src, some(j.items)[0]); } else pull(S, j.items);
-    s.inv = j.items; s.to = ekey(j.to); s.job = j.job ?? null; s.t = 0; if (near(e)) G.snd.play('duct');
+    s.inv = j.items; s.to = ekey(j.to); s.job = j.job ?? null; s.t = 0; if (near(e)) G.snd.play('duct', 1, e.pos);
   },
   anim(S, e, dt, t, r) { // the capsules run around the loop while cargo moves, one place for each item
     const { caps: C, path: P } = e.p; if (!C || !P) return; const L = e.p.len ||= P.map(() => 0); if (!L.at(-1)) for (let i = 1; i < P.length; i++) L[i] = L[i - 1] + P[i].distanceTo(P[i - 1]);
@@ -118,7 +118,7 @@ export function route(a, b) {
   if (clear(a, b)) return []; const S = G.st, no = new Set(), lo = [0, 0, 0], hi = [0, 0, 0], see = (x, y, z) => { no.add(key(x, y, z)); [x, y, z].forEach((v, i) => { lo[i] = Math.min(lo[i], v - 1); hi[i] = Math.max(hi[i], v + 1); }); }, site = G.world.site;
   for (const c of S.cells.values()) see(c.x, c.y, c.z); for (const e of S.eqs) if (e.kind === 'ext') for (let i = 1, D = DIRS[e.dir]; i <= BUILDS[e.type].reach; i++) see(e.cell.x + D[0] * i, e.cell.y + D[1] * i, e.cell.z + D[2] * i);
   const N = new Map(), all = []; for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = key(x, y, z); if (no.has(k)) continue; const p = V3(x * CELL, y * CELL, z * CELL); if (site && p.distanceTo(site.g.position) < siteR(site)) continue; const n = { x, y, z, p, g: 1e9, d: p.distanceTo(a), h: p.distanceTo(b), from: null, done: 0 }; N.set(k, n); all.push(n); }
-  const open = []; all.sort((p, q) => p.d - q.d); for (const n of all) { if (open.length > 7 || n.d > 60) break; if (clear(a, n.p)) { n.g = n.d; open.push(n); } }
+  const open = []; all.sort((p, q) => p.d - q.d); for (const n of all) { if (open.length > 7 || n.d > Math.max(60, all[0].d + 40)) break; if (clear(a, n.p)) { n.g = n.d; open.push(n); } }
   while (open.length) {
     let i = 0; for (let j = 1; j < open.length; j++) if (open[j].g + open[j].h < open[i].g + open[i].h) i = j; const n = open.splice(i, 1)[0]; if (n.done) continue; n.done = 1;
     if (clear(n.p, b)) { const P = [b]; for (let q = n; q; q = q.from) P.unshift(q.p); P.unshift(a); const o = []; for (let u = 0; u < P.length - 1;) { let v = P.length - 1; while (v > u + 1 && !clear(P[u], P[v])) v--; o.push(P[v]); u = v; } o.pop(); return o; }
@@ -194,7 +194,7 @@ export class Craft {
       case 'out': this.steer(this.gate, null, 2.4, dt, 2.8); this.turn(this.hq, dt, 2); if (T.a.copy(this.p).sub(this.gate).dot(e.fwd) > -.3) this.to('go'); return;
       case 'go': {
         if (!this.ready()) { this.drop(); return this.to('home'); } if (!this.valid() && !(!this.cargo && this.t < 14 && this.seek(this.p))) { this.drop(); return this.to('home'); }
-        const t = this.tgt; if (this.t > 24 || this.stuck > 4) { if (!this.fix) t.skip = G.time + 30; this.drop(); return this.to('home'); }
+        const t = this.tgt; if (this.t > 24 || this.stuck > 4 || !this.fix && this.p.distanceTo(this.gate) > 64) { if (!this.fix) t.skip = G.time + 30; this.drop(); return this.to('home'); }
         if (this.fix) { const L = this.fly(t.o, null, dt); this.face(L < 4 ? T.b.copy(t.w).sub(this.p) : T.b.copy(this.path[0] || t.o).sub(this.p), Y, dt); if (L < .3 && this.v.length() < .5) this.to('work'); return; }
         T.b.copy(t.p).sub(this.p); const D = T.b.length(); this.goal.copy(t.p).addScaledVector(T.b, -.8 / Math.max(D, .8)); const L = this.fly(this.goal, t.v, dt, t.p); this.face(this.path.length ? T.b.copy(this.path[0]).sub(this.p) : T.b.copy(t.p).sub(this.p), Y, dt, 2.6);
         if (L < .3 && T.b.copy(t.v).sub(this.v).length() < .7) { this.to('work'); } return; }
@@ -254,13 +254,13 @@ MACH.arm = {
   init(e) { e.st = { ph: '', t: 0, k: null, inv: {}, last: null }; },
   want(S, e) { return !!e.st.ph || !!(e.next = armJob(S, e)); },
   run(S, e, dt) {
-    const s = e.st; if (!s.ph) { const j = e.next; if (!j) return; s.k = ekey(j[0]); s.t = 0; if (j[1] === 'sow') { const k = seedFor(S, s.last); if (!k || !pull(S, { [k]: 1 })) return; s.inv = { [k]: 1 }; } s.ph = j[1]; if (near(e, 5)) G.snd.play('servo'); return; }
-    s.t += dt / DUR[s.ph]; if (s.t < 1) return; s.t = 0; const q = aim(S, e), P = q?.st.p, to = p => { s.ph = p; if (near(e, 5)) G.snd.play(p === 'cut' ? 'snip' : 'servo'); };
+    const s = e.st; if (!s.ph) { const j = e.next; if (!j) return; s.k = ekey(j[0]); s.t = 0; if (j[1] === 'sow') { const k = seedFor(S, s.last); if (!k || !pull(S, { [k]: 1 })) return; s.inv = { [k]: 1 }; } s.ph = j[1]; if (near(e, 5)) G.snd.play('servo', 1, e.pos); return; }
+    s.t += dt / DUR[s.ph]; if (s.t < 1) return; s.t = 0; const q = aim(S, e), P = q?.st.p, to = p => { s.ph = p; if (near(e, 5)) G.snd.play(p === 'cut' ? 'snip' : 'servo', 1, e.pos); };
     switch (s.ph) {
       case 'go': return q && P.seed && P.t >= 1 ? to('cut') : to(tot(s.inv) ? 'stow' : '');
       case 'cut': if (q && P.seed && P.t >= 1) { const c = CROPS[P.seed]; add(s.inv, harvest(q)); add(s.inv, { [P.seed]: c.seed + (R() < .5 ? 1 : 0) }); s.last = P.seed; P.seed = null; P.t = 0; } return to(tot(s.inv) ? 'stow' : '');
       case 'stow': { const L = lockers(S); if (tot(s.inv)) { for (const k of some(s.inv)) while (s.inv[k] > 0) { const l = room(S, k); if (!l) break; l.st.inv[k] = (l.st.inv[k] || 0) + 1; s.inv[k]--; } if (tot(s.inv)) { e.why = L.length ? FULL : NOLOCK; s.t = .6; return; } } s.inv = {}; e.why = ''; const k = q && !P.seed && seedFor(S, s.last); if (k && pull(S, { [k]: 1 })) { s.inv = { [k]: 1 }; return to('sow'); } s.k = null; return to(''); }
-      case 'sow': if (q && !P.seed) { P.seed = some(s.inv)[0]; P.t = 0; s.inv = {}; s.k = null; if (near(e, 5)) G.snd.play('plop'); return to(''); } s.k = null; return to('stow'); } },
+      case 'sow': if (q && !P.seed) { P.seed = some(s.inv)[0]; P.t = 0; s.inv = {}; s.k = null; if (near(e, 5)) G.snd.play('plop', 1, e.pos); return to(''); } s.k = null; return to('stow'); } },
   anim(S, e, dt, t, r) { // the carriage runs along its rail, and the arm reaches for the rack. At angle 0 a link hangs along -Y; a negative angle swings it into the room.
     const p = e.p, s = e.st, q = (s.ph === 'go' || s.ph === 'cut' || s.ph === 'sow') && aim(S, e); if (!p.rail || !p.a1 || !p.a2) return; const a = e.a ||= { x0: p.rail.position.x, x: p.rail.position.x, y: 0, r1: p.a1.rotation.x, a1: p.a1.rotation.x, r2: p.a2.rotation.x, a2: p.a2.rotation.x, g: p.grip?.rotation.x || 0, gr: p.grip?.rotation.x || 0, o: 0, ox: Math.abs(p.f1?.position.x || 0) }; p.a1.rotation.order = 'YXZ';
     let x = a.x0, yaw = 0, a1 = a.r1, a2 = a.r2, g = a.gr, open = 0; const go = e.run || !s.ph ? 1 : 0;

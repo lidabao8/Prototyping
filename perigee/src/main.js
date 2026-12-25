@@ -27,8 +27,8 @@ import './finale.js';
 import { SITE_ICON, FINDS, findModel } from './places.js';
 import './rooms.js';
 import './events.js';
-import { worldMaps } from './wear.js';
-import './worlds.js';
+import './wear.js';
+import { worldMaps } from './worlds.js';
 import { join, parts } from './shell.js';
 import { Photo } from './photo.js';
 import { install, poll, stick, device } from './keys.js';
@@ -44,7 +44,7 @@ class Game {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false; r.setClearColor(0, 1);
     await step(.06); await Promise.all(['400 20px B612', '700 20px B612'].map(f => document.fonts.load(f)));
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(78, 1, .03, 900); this.cam.rotation.order = 'YXZ'; this.scene.add(this.cam); await step(.12);
-    this.mats = makeMats(); setMats(this.mats.ext); await step(.4); this.snd = new Sound(); this.post = new Post(r);
+    this.mats = makeMats(); setMats(this.mats.ext); await step(.4); this.snd = new Sound(this); this.post = new Post(r);
     this.maps = {}; this.sky = new Sky({}); this.scene.add(this.sky.mesh); const sv = this.hasSave(); await this.loadWorld(sv?.st.w || 'giant'); await step(.62); this.envs(); await step(.7);
     // lights: one Sun, six cabin lights that move to the nearest fixtures, one helmet lamp
     const s = this.sun = new THREE.DirectionalLight(0xffffff, 6); s.castShadow = true; Object.assign(s.shadow.camera, { left: -27, right: 27, top: 27, bottom: -27, near: 1, far: 140 }); s.shadow.normalBias = .035; s.shadow.bias = -.0003; s.shadow.radius = 1.6; this.scene.add(s, s.target);
@@ -71,7 +71,7 @@ class Game {
   done(p) { return !!this.projects?.[p]; } // is a research project finished?
   reset(w, sv) {
     if (this.st) { this.scene.remove(this.st.g, this.st.eg); this.world.items.forEach(i => this.scene.remove(i.m)); if (this.world.site) this.scene.remove(this.world.site.g); this.cam.remove(this.hands.root); this.hands.setBuild(null); this.scene.remove(this.hands.claw, this.hands.edge, this.hands.hot); }
-    this.st = sv ? Station.load(this.scene, this.mats, sv.st) : Station.start(this.scene, this.mats, w); this.st.sfx = (n, p) => { if (this.playing && p.distanceTo(this.pl.p) < 16) this.snd.play(n); }; this.st.emit = (n, e) => { if (n === 'proc' && !e.st.n && !e.st.auto) this.note(BUILDS[e.type].n + ' finished', '', 'good'); };
+    this.st = sv ? Station.load(this.scene, this.mats, sv.st) : Station.start(this.scene, this.mats, w); this.st.sfx = (n, p) => { if (this.playing && p.distanceTo(this.pl.p) < 40) this.snd.play(n, 1, p); }; this.st.emit = (n, e) => { if (n === 'proc' && !e.st.n && !e.st.auto) this.note(BUILDS[e.type].n + ' finished', '', 'good'); };
     this.pl = new Player(this); if (sv) { const { p, ...q } = sv.pl; Object.assign(this.pl, q); this.pl.p.set(...p); } this.world = new World(this); this.hands = new Hands(this, this.cam); if (sv) { this.time = sv.time; this.known = sv.known; this.goalI = sv.goalI; this.goalN = sv.goalN; this.doneG = sv.doneG; Object.assign(this.world, sv.wo); this.stats = { built: 0, ...sv.stats }; this.mode = sv.mode || 'normal'; } else { this.time = 40; this.known = {}; this.goalI = this.goalN = 0; this.doneG = {}; this.stats = { built: 0 }; this.mode = this.nextMode || 'normal'; }
     this.shake = 0; this.burn = null; this.cine = null; this.projects = {}; this.M = MODES[this.mode] || MODES.normal; this.st.use = this.M.use; for (const s of SYS) s.reset?.(this, sv?.sys?.[s.id]); if (sv?.name) this.name = sv.name;
     if (sv) for (this.goalI = 0; this.goalI < GOALS.length && (this.doneG[GOALS[this.goalI].id] || 0) >= GOALS[this.goalI].n;) this.goalI++; }
@@ -80,7 +80,7 @@ class Game {
   get paused() { return !!this.ui?.still; }
   saveGame() { if (!this.playing || this.pl.hp <= 0) return; const P = this.pl, W = this.world; const o = { v: 2, name: this.st.name || '', mode: this.mode, stats: this.stats, sys: Object.fromEntries(SYS.filter(s => s.save).map(s => [s.id, s.save(this)])), orbits: (this.time / ORBIT).toFixed(1), st: this.st.save(), time: this.time, known: this.known, goalI: this.goalI, goalN: this.goalN, doneG: this.doneG, wo: { nextSite: W.nextSite, leakT: W.leakT, showerT: Math.max(W.showerT, 70) }, pl: { p: P.p.toArray(), yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, water: P.water, warm: P.warm, o2: P.o2, jet: P.jet, inv: P.inv, tools: P.tools, ups: P.ups } }; saves.put(this, o); }
   note(...a) { if (this.playing) this.ui.note(...a); }
-  gain(o, can) { for (const s of SYS) s.gain?.(this, o, can); for (const k in o) { if (!o[k]) continue; this.pl.inv[k] = (this.pl.inv[k] || 0) + o[k]; this.stats.items = (this.stats.items || 0) + o[k]; this.ui.got(k, o[k]); } if (can) this.snd.play('loot'); this.ui.dirty = 1; this.hands.kick.y -= .008; }
+  gain(o, can) { for (const s of SYS) s.gain?.(this, o, can); for (const k in o) { if (!o[k]) continue; this.pl.inv[k] = (this.pl.inv[k] || 0) + o[k]; this.stats.items = (this.stats.items || 0) + o[k]; this.ui.got(k, o[k]); } if (can) this.snd.play('loot'); this.snd.item?.(o); this.ui.dirty = 1; this.hands.kick.y -= .008; }
   craft(c) { this.hands.pay(this.rooms.cost(c)); if (c.liters) this.st.water -= c.liters; if (c.tool) { this.pl.tools[c.tool] = 1; this.hands.select(SLOTS.indexOf(c.tool)); } if (c.up) this.pl.ups[c.up] = 1; if (c.prop) this.st.prop = Math.min(this.st.propCap, this.st.prop + c.prop); if (c.out) this.gain(c.out); this.snd.play('craft'); }
   goal(id) { this.doneG[id] = (this.doneG[id] || 0) + 1; this.adv(); }
   adv() { while (this.goalI < GOALS.length) { const g = GOALS[this.goalI]; this.goalN = Math.min(this.doneG[g.id] || 0, g.n); if (this.goalN < g.n) return; this.ui.goalDone(g.t); this.snd.play('goal'); this.goalI++; } this.ui.dirty = 1; }
@@ -113,7 +113,7 @@ class Game {
     this.edge = {}; m.click = m.r = false; C.updateMatrixWorld(true);
     S.view(dt, C, C.position, t); this.leaks(dt); this.light(dt, t); if (U.bP.value < 1) { U.bP.value = Math.min(1, U.bP.value + dt / 1.15); if (Math.random() < .8 && this.bBox) { const a = U.bAx.value, h = U.bP.value, q = V3(Math.random(), Math.random(), Math.random()); for (const c of 'xyz') if (a[c]) q[c] = a[c] > 0 ? h : 1 - h; const [x, y] = this.bBox; this.fx.sparks(V3(x.x + (y.x - x.x) * q.x, x.y + (y.y - x.y) * q.y, x.z + (y.z - x.z) * q.z), 3, V3()); } if (U.bP.value >= 1) { U.bMin.value.setScalar(9e9); U.bMax.value.setScalar(9e9); this.shake = Math.max(this.shake, .18); } }
     const ins = S.ambient(C.position); this.fx.update(paused ? 0 : dt, t, C, ins * (.35 + .65 * S.lamp), this.H || 800); this.draw(dt, t, ins); this.ui.frame(dt); if (this.ui.panel) this.ui.tick();
-    if (this.snd.ctx) this.snd.frame({ vac: this.playing ? (P.helmet ? 1 : 0) : 1, power: !S.dark, load: S.stat.used || 0, t, stress: cl(1 - P.o2 / 60, 0, 1) + (100 - P.hp) / 200, jet: active ? P.jetU : 0, hiss: S.leaks.length ? cl(1.3 - Math.min(...S.leaks.map(l => l.pos.distanceTo(P.p))) / 9, .12, 1) * (P.helmet ? .3 : 1) : 0, weld: active && this.hands.welding, reel: active && this.hands.reeling === 1 });
+    if (this.snd.ctx) this.snd.frame({ g: this, vac: this.playing ? (P.helmet ? 1 : 0) : 1, power: !S.dark, load: S.stat.used || 0, t, stress: cl(1 - P.o2 / 60, 0, 1) + (100 - P.hp) / 200, jet: active ? P.jetU : 0, hiss: S.leaks.length ? cl(1.3 - Math.min(...S.leaks.map(l => l.pos.distanceTo(P.p))) / 9, .12, 1) * (P.helmet ? .3 : 1) : 0, weld: active && this.hands.welding, reel: active && this.hands.reeling === 1 });
   }
   get motion() { return this.set.calm ? 0 : this.set.head; } // how much the view leans and drifts
   camera(dt, t) { const P = this.pl, C = this.cam; this.shake = damp(this.shake, 0, 3.2, dt); const hm = this.motion, s = this.set.calm ? 0 : this.shake * this.set.shake, n = (a, b) => Math.sin(t * a + b) * Math.sin(t * a * .63 + b * 2.1); C.position.copy(P.p).add(V3(n(43, 1), n(51, 2), n(47, 3)).multiplyScalar(s * .05)); C.position.y += Math.sin(t * .9) * .008 * hm; C.rotation.set(P.pitch + n(39, 4) * s * .035 + (Math.sin(t * .7) * .0022 - P.bump * .1) * hm, P.yaw + n(44, 5) * s * .035 + Math.sin(t * .53) * .0022 * hm, n(36, 6) * s * .05 + (P.roll + Math.sin(t * .41) * .004) * hm); const f = Math.atan(Math.tan(this.set.fov * Math.PI / 360) * Math.tan(P.fov * Math.PI / 360) / Math.tan(78 * Math.PI / 360)) * 360 / Math.PI; if (Math.abs(C.fov - f) > .02) { C.fov = f; C.updateProjectionMatrix(); } C.updateMatrixWorld(true); }

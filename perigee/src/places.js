@@ -22,8 +22,7 @@ export { FINDS, foundIds, findModel };
 const cl = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, sm = THREE.MathUtils.smoothstep, PI = Math.PI, TAU = PI * 2, R = Math.random, Y = V3(0, 1, 0), any = r => V3(R() - .5, R() - .5, R() - .5).multiplyScalar(r * 2);
 let G = null, Q = null; // the game, and the saved state: { n: places so far, bag, seen: { type: n of its last visit } }
 // New sound names, each with an older sound that plays until the sound file has it.
-const OLD = { vaporjet: 'vent', ventgas: 'vent', ratchet: 'servo', springout: 'boom', buswake: 'learn', arc: 'zap', hosefit: 'latch', hosepop: 'hit', drumclose: 'switch', gripring: 'grab', spinstop: 'seal', hatchfree: 'hatch', findtake: 'loot' };
-const say = (n, k) => { G.snd.play(n, k); if (OLD[n]) G.snd.play(OLD[n], k); };
+const say = (n, k) => G.snd.play(n, k);
 
 // ------------------------------------------------------------------ shared behavior
 const T = { q: V3(), a: V3(), n: V3() }, E_ = .012;
