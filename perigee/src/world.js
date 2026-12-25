@@ -6,7 +6,7 @@ import { prop, boulder, oreNode, wreckNode, satBody } from './props.js';
 import { Hull, DIRS, faceN, faceX, faceY, pressurized, key } from './station.js';
 import { buildEquip } from './equip.js';
 import { SYS } from './machines.js';
-const R = Math.random, cl = THREE.MathUtils.clamp;
+const R = () => Math.random(), cl = THREE.MathUtils.clamp;
 export class World {
   constructor(game) { this.g = game; this.items = []; this.site = null; this.nextSite = 250; this.spawnT = 0; this.leakT = 420; this.showerT = 900; this.shower = null; this.quiet = false; this.contacts = []; this.contactT = 0; this.pool = {}; this.seedN = R() * 1000; for (let i = 0; i < 34; i++) this.spawn(-80 + i * 4.2); }
   extent() { let x = 4, y = 4; for (const c of this.g.st.cells.values()) { x = Math.max(x, c.x * CELL + 2.2); y = Math.max(y, Math.abs(c.y) * CELL + 2.2); } for (const e of this.g.st.eqs) if (e.kind === 'ext' && DIRS[e.dir][0] > 0) x = Math.max(x, e.cell.x * CELL + 2.2 + BUILDS[e.type].reach * CELL); return { x, y }; }

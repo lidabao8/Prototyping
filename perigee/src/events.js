@@ -2,7 +2,7 @@
 // One event runs at a time (E.cur). A fault can stay after its event: a stuck wing, a closed coolant loop, a lost battery pack. Faults live in e.st, so they are saved with the machine.
 // KINDS[id]: { after: play time in seconds before the first one, w: weight, need: free seconds without another hazard,
 //   can(g): a context for start, or null. start(g, c, x): fills c, plain JSON only (keys that start with _ are not saved). Return false to refuse.
-//   update(g, c, dt, t), frame(g, c, dt, t), near(g, c), warn(g, c), mark(g, c), lights(g, c), noSleep(g, c), panel(g, c, ui), screen(g, c, d, type), stop(g, c) }
+//   update(g, c, dt, t), frame(g, c, dt, t), near(g, c), warn(g, c), mark(g, c), lights(g, c), noSleep(g, c), fear(g, c) for the music from 0 to 1, panel(g, c, ui), screen(g, c, d, type), stop(g, c) }
 // g.ev.state() describes all of it, g.ev.force(id) starts one now, g.ev.end(true or false) closes it.
 import * as THREE from 'three';
 import { BUILDS, CELL, ITEMS, WORLDS } from './data.js';
@@ -13,7 +13,7 @@ import { Hands } from './hands.js';
 import { UI, el, mmss } from './ui.js';
 import { ignite } from './hazards.js';
 import * as M3 from './models/events.js';
-const cl = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, sm = THREE.MathUtils.smoothstep, R = Math.random, PI = Math.PI;
+const cl = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, sm = THREE.MathUtils.smoothstep, R = () => Math.random(), PI = Math.PI;
 export const any = r => V3(R() - .5, R() - .5, R() - .5).multiplyScalar(r * 2), name = t => BUILDS[t]?.n || 'Station monitor', low = t => { const n = name(t); return /^CO/.test(n) ? n : n[0].toLowerCase() + n.slice(1); };
 const many = (dt, rate) => { const n = dt * rate; return (n | 0) + (R() < n % 1 ? 1 : 0); };
 
@@ -25,6 +25,9 @@ export const EV = {
   breaker: { max: 420 }, drive: { off: .7, max: 260, turn: .5, good: .88 }, coolant: { drain: 115, ice: 4 }, cell: { life: 80, way: 1.2, heat: 1.6 },
   pass: { lead: 150, late: 75, v: 125, near: 160, kg: [3, 9], laser: 3.4 }, stream: { lead: 45, len: 240, dust: .62 },
 };
+// Room types with free corners at the front (-Z), so that a fan and a breaker box fit. Only these get still air and short circuits.
+export const FITTED = new Set(['module']);
+const fits = c => FITTED.has(c.type);
 let G = null, E = null, X = {}; // the game, the saved state, and what is drawn
 const ekey = e => `${e.type}|${key(e.cell.x, e.cell.y, e.cell.z)}|${e.dir}|${e.slot}`, find = id => G.st.eqs.find(e => ekey(e) === id);
 const unit = c => c._e && G.st.eqs.includes(c._e) ? c._e : c._e = find(c.id);
@@ -95,7 +98,7 @@ const BLOW = new Set(['scrubber', 'heater', 'recycler', 'hydro', 'arm']);
 const blows = (S, c) => S.eqs.some(e => e.cell === c && e.run && e.hp > 0 && BLOW.has(e.type));
 KINDS.pocket = {
   n: 'Still air', after: 780, w: 1, need: 90, quietStart: 1,
-  can(g) { let b = null, bs = -1; for (const c of g.st.cells.values()) if (pressurized(c) && c.type !== 'airlock' && !blows(g.st, c)) { const s = (E.dwell[ck(c)] || 0) + R() * 20; if (s > bs) { bs = s; b = c; } } return b && g.st.n > 2 ? { c: b } : null; },
+  can(g) { let b = null, bs = -1; for (const c of g.st.cells.values()) if (fits(c) && !blows(g.st, c)) { const s = (E.dwell[ck(c)] || 0) + R() * 20; if (s > bs) { bs = s; b = c; } } return b && g.st.n > 2 ? { c: b } : null; },
   start(g, c, { c: q }) { Object.assign(c, { cell: ck(q), co2: .5, found: 0, fan: 0, boost: 0 }); if (g.st.cellAt(g.pl.p) === q) say('fanstop', 'switch'); },
   here: (g, c) => g.st.cellAt(g.pl.p) === cellOf(c.cell) && !g.pl.helmet,
   update(g, c, dt) {
@@ -118,7 +121,7 @@ KINDS.pocket = {
 const loads = (S, q) => S.eqs.filter(e => e.cell === q && e.kind === 'rack' && e.hp > 0 && BUILDS[e.type]?.load);
 KINDS.breaker = {
   n: 'Short circuit', after: 1080, w: 1, need: 80,
-  can(g) { let b = null, bs = 0; for (const c of g.st.cells.values()) if (pressurized(c)) { const L = loads(g.st, c).filter(e => e.on), s = Math.min(L.length, 5) + R(); if (L.length > 1 && s > bs) { bs = s; b = { c, L }; } } return b; },
+  can(g) { let b = null, bs = 0; for (const c of g.st.cells.values()) if (fits(c)) { const L = loads(g.st, c).filter(e => e.on), s = Math.min(L.length, 5) + R(); if (L.length > 1 && s > bs) { bs = s; b = { c, L }; } } return b; },
   start(g, c, { c: q, L }) { const B = L.filter(e => !['suppress', 'nav'].includes(e.type)), bad = (B.length ? B : L)[R() * (B.length || L.length) | 0]; Object.assign(c, { cell: ck(q), id: ekey(bad), off: 1, on: [], n: L.length, trips: 0 }); bad.hp = Math.min(bad.hp, .85); bad.st.char = Math.max(bad.st.char || 0, .22); bad.st.short = 1; this.trip(g, c, 1); note('A breaker tripped', 'One module has no power. Reset the breaker in its corner, then switch the machines on one at a time.', 'bad'); },
   trip(g, c, first) { const q = cellOf(c.cell), e = unit(c); c.off = 1; for (const m of loads(g.st, q)) trip(m, 'breaker'); say('trip', 'clunk'); if (e) { g.fx.sparks(at(e, V3(.1, 0, .5)), first ? 26 : 18, e.fwd); if (close(e.pos)) say('zap'); } lamps(); },
   update(g, c, dt) {
@@ -159,6 +162,7 @@ KINDS.coolant = {
 // ---------------------------------------------------------------- a battery pack that runs away
 const PK = i => V3((i % 3 - 1) * .42, i < 3 ? .3 : -.34, .34);
 KINDS.cell = {
+  fear: (g, c) => c.away ? 0 : .5 + .4 * Math.min(c.T, 1),
   n: 'Battery fire risk', after: 1700, w: 1, need: 110,
   can(g) { const L = g.st.eqs.filter(e => e.type === 'battery' && e.hp > 0 && (e.st.lost?.length || 0) < 3); return L.length ? { e: L[R() * L.length | 0] } : null; },
   start(g, c, { e }) {
@@ -192,6 +196,7 @@ KINDS.cell = {
 // ---------------------------------------------------------------- a dead satellite that passes close. (bx, by): the place where it crosses, seen from behind, in meters from the hull
 const sees = g => g.st.eqs.some(e => (e.type === 'nav' || e.type === 'dish') && e.run && e.hp > 0), missOf = c => Math.hypot(c.bx, c.by), laserOf = g => g.st.eqs.find(e => e.type === 'laser' && e.run && e.hp > 0);
 KINDS.pass = {
+  fear: (g, c) => c.T > 45 || c.T < -3 ? .45 : .9 - .4 * c.T / 45,
   n: 'Close pass', after: 1900, w: 1, need: 180,
   can: g => g.st.n > 2 ? {} : null,
   start(g, c) { const Q = EV.pass, a = .25 + R() * 2.6, r = 18 + R() * (g.mode === 'calm' ? 90 : 62); Object.assign(c, { T: sees(g) ? Q.lead : Q.late, bx: Math.cos(a) * r, by: Math.sin(a) * r, ex: (R() - .5) * 90, ey: (R() - .5) * 90, s: R() < .5 ? -1 : 1, off: 0, las: 0, done: 0, sp: R() * 6 }); c.lead = c.T;
@@ -285,7 +290,7 @@ const faultWarn = g => { const W = []; let hole = 0, shut_ = 0, jam = 0, dirt = 
 // The rows on the Station page for faults, with what can be done from inside.
 function faultPanels(g) {
   const L = [], S = g.st, num = {}; for (const e of S.eqs) { const s = e.st, i = num[e.type] = (num[e.type] || 0) + 1; if (e.type === 'radiator' && (s.hole || s.shut || s.nh3 < .97)) L.push({ h: `Radiator ${i}`, big: Math.round((s.nh3 ?? 1) * 100) + '%', p: s.hole ? s.shut ? 'The loop is closed, so it sheds no heat. Outside, put a patch on the hose and refill it with ice.' : 'Ammonia escapes. Close the valve before the loop is empty.' : s.shut ? 'The hose is sealed. Refill the loop with ice at the red valve.' : 'It has too little coolant. Refill it with ice at the red valve.', b: s.hole && !s.shut ? [['Isolate the loop', () => { s.shut = 1; say('valve', 'switch'); }, S.dark]] : [] });
-    if (s.jam) L.push({ h: `Solar wing ${i} is stuck`, big: Math.round(jamShare(S, e) * 100) + '%', p: 'It gets this much of the sunlight. Outside, turn it with the crank and put in a new gear. You can also reverse the motor: that can free it, or break it.', b: [['Reverse the motor', () => { say('groan', 'hatch'); if (R() < .4) free(g, e, 'The motor broke the ice in the gear.'); else if (R() < .35) { e.hp = 0; s.jam = null; note('The motor broke', 'Repair the solar wing with the constructor.', 'bad'); } else note('It did not move', 'You can try again, or fix it by hand.', 'info'); }, S.dark]] }); } return L; }
+    if (s.jam) L.push({ h: `Solar wing ${i} is stuck`, big: Math.round(jamShare(S, e) * 100) + '%', p: 'It gets this much of the sunlight. Outside, turn it with the crank and put in a new gear. You can also reverse the motor: that can free it, or break it.', b: [['Reverse the motor', () => { say('groan', 'hatch'); const q = R(); if (q < .4) free(g, e, 'The motor broke the ice in the gear.'); else if (q < .6) { e.hp = 0; s.jam = null; note('The motor broke', 'Repair the solar wing with the constructor.', 'bad'); } else note('It did not move', 'You can try again, or fix it by hand.', 'info'); }, S.dark]] }); } return L; }
 
 // ---------------------------------------------------------------- inner hatches. They close for a close pass or a shower, open for the player, and keep a leak in one module.
 function shut(on) { if (!!E.shut === !!on) return; E.shut = on ? 1 : 0; if (on) { if (E.cur) E.cur.closed = 1; X.known = new Set(G.st.leaks); note('The inner hatches are closed', 'Press E at a hatch to pass. A leak now stays in one module.', 'info'); } else note('The inner hatches are open', '', 'info'); say('hatches', 'hatch'); }
@@ -295,7 +300,7 @@ function hatches(g, dt) {
   if (E.shut) for (const l of S.leaks) if (!X.known?.has(l)) { X.known?.add(l); l.s *= .3; } }
 
 // ---------------------------------------------------------------- the fan, the paper strips, and the breaker lever of each module
-const ventAt = c => G.st.center(c).add(V3(-1.44, .1, -1.44)), brkAt = c => G.st.center(c).add(V3(1.44, .1, -1.44)), fits = c => pressurized(c) && c.type !== 'airlock';
+const ventAt = c => G.st.center(c).add(V3(-1.44, .1, -1.44)), brkAt = c => G.st.center(c).add(V3(1.44, .1, -1.44));
 Hull.fit = (S, c, base) => { if (S.eqs && fits(c)) { S.put('vent', base); S.put('brk', base); } };
 function modules(g, dt, t) {
   const S = g.st, C = g.cam.position, P = X.cells, cur = E.cur; for (const [k, o] of P) if (cellOf(k) !== o.c) { S.eg.remove(o.g); P.delete(k); } for (const c of S.cells.values()) { if (!fits(c)) continue; const k = ck(c), d = S.center(c, TV).distanceTo(C); let o = P.get(k); if (d > 8) { if (o) o.g.visible = false; continue; } if (!o) { o = { g: M3.cellParts(g.mats.int), c, air: 1, sp: R() * 6, seed: R() * 6, lv: 0 }; o.g.position.copy(TV); S.eg.add(o.g); P.set(k, o); } o.g.visible = true; const u = o.g.userData;
@@ -337,7 +342,7 @@ SYS.push({
     clean(); G = g; const keep = { ball: X.ball, pack: X.pack, sat: X.sat, beam: X.beam }; X = { ...keep, hatch: new Map(), cells: new Map(), lamp: 1, dim: 1 }; E = fresh(); E.play = Math.max(0, g.time - 40); E.next = Math.max(EV.first - E.play, 150); if (sv) { const q = JSON.parse(JSON.stringify(sv)); for (const k in E) if (q[k] !== undefined) E[k] = q[k]; if (E.cur && !KINDS[E.cur.k]) E.cur = null; X.known = new Set(g.st.leaks); }
     g.ev = { EV, KINDS, get cur() { return E.cur; }, get data() { return E; }, state: () => ({ play: E.play, next: E.next, quiet: E.q, cur: E.cur && plain(E.cur), count: E.count, seq: [...E.seq], calm: calm(g), room: room(g), shut: E.shut }), force: (k, x) => { if (E.cur) done(true, 1); const q = x || KINDS[k]?.can(g); return q ? begin(g, k, q) : null; }, end: (ok = true) => done(ok), shut, choose: () => choose(g)?.[1], panels: () => panels(g) }; },
   save() { const c = E.cur; if (c) KINDS[c.k].save?.(c); const o = { ...E, cur: null, try: undefined }; if (c) o.cur = plain(c); return o; },
-  update(g, dt, t) { direct(g, dt); const c = E.cur; if (c) KINDS[c.k].update(g, c, dt, t); faults(g, dt, t); hatches(g, dt); work(g, dt); },
+  update(g, dt, t) { direct(g, dt); const c = E.cur; if (c) KINDS[c.k].update(g, c, dt, t); faults(g, dt, t); hatches(g, dt); work(g, dt); const k = c && E.cur === c && KINDS[c.k].fear?.(g, c); if (k && (X.al = (X.al || 0) - dt) < 0) { X.al = 1; g.snd.alert?.(k, 2.5); } },
   frame(g, dt, t) {
     if (!E || !g.st) return; if (g.ui?.panel === 'pause') dt = 0; if (!g.playing && g.pl.hp <= 0 && E.cur) { done(false); if (E.shut) E.shut = 0; } const c = E.cur; if (c) KINDS[c.k].frame(g, c, dt, t); drawFaults(g, dt, t); modules(g, dt, t); drawLamps(g); if (!g.playing) hatches(g, dt);
     if (X.flash) { X.flash.t -= dt * 2.4; if (X.flash.t <= 0) X.flash = null; }

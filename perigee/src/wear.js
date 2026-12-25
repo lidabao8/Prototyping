@@ -7,7 +7,7 @@ import { V3 } from './geo.js';
 import { Hands } from './hands.js';
 import { say, any, name, low, take, more } from './events.js';
 import { servicePart } from './models/events.js';
-const cl = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, sm = THREE.MathUtils.smoothstep, R = Math.random;
+const cl = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, sm = THREE.MathUtils.smoothstep, R = () => Math.random();
 // t: seconds of running until it is worn out. at: place on the rack. more power at the end: duty.
 export const WEAR = {
   duty: .5, ask: .55, lamp: .85, auto: .7, dust: .5 / 3600, rinse: .3,
