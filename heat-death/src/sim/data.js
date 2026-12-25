@@ -39,8 +39,8 @@ export const HULLS = {
   mote: {
     name: 'Mote', role: 'Picket drone', team: 1,
     text: 'A cheap sensor drone. It has no radiators to open, so it always glows a little. It tells the others what it sees.',
-    accel: 0.12, turn: 2.6, hp: 26, C: 0.05, Tmax: 1300, rad: 0, leak: 2.6e-5,
-    engHeat: 0.5, plume: 0.1, gas: 0, blocks: 0, idle: 0.012, r: 0.28, sens: 1.15,
+    accel: 0.12, turn: 2.6, hp: 26, C: 0.034, Tmax: 1300, rad: 0, leak: 7e-5,
+    engHeat: 0.34, plume: 0.1, gas: 0, blocks: 0, idle: 0.012, r: 0.28, sens: 1.15,
     weapons: ['pop'], darts: 0, len: 0.6, range: 7,
   },
   shade: {
@@ -96,10 +96,10 @@ export const HULLS = {
 
 export const WEAPONS = {
   coil: { name: 'Coilgun', kind: 'slug', heat: 4.4, cool: 0.9, speed: 4.4, dmg: 17, spread: 0.007, flash: 0.35, life: 11, recoil: 0.003 },
-  twin: { name: 'Twin coilgun', kind: 'slug', heat: 7.6, cool: 1.2, speed: 4.2, dmg: 15, spread: 0.01, flash: 0.55, life: 11, recoil: 0.004, n: 2 },
-  pop: { name: 'Light coilgun', kind: 'slug', heat: 2.2, cool: 1.4, speed: 3.8, dmg: 7, spread: 0.018, flash: 0.12, life: 8, recoil: 0.004 },
+  twin: { name: 'Twin coilgun', kind: 'slug', heat: 7.6, cool: 1.25, speed: 4.2, dmg: 12, spread: 0.01, flash: 0.55, life: 11, recoil: 0.004, n: 2 },
+  pop: { name: 'Light coilgun', kind: 'slug', heat: 1.7, cool: 1.4, speed: 3.8, dmg: 7, spread: 0.018, flash: 0.12, life: 8, recoil: 0.004 },
   lance: { name: 'Lance', kind: 'beam', heat: 1.7, dps: 11, full: 7.5, max: 26, warm: 0.07, flash: 0.05 },
-  dart: { name: 'Dart', kind: 'dart', heat: 0.25, cool: 1.6, speed: 0.5, dmg: 40, seek: 2600, accel: 0.42, burn: 15, life: 90, glow: 0.05, flash: 0 },
+  dart: { name: 'Dart', kind: 'dart', heat: 0.25, cool: 1.6, speed: 0.5, dmg: 36, seek: 2600, accel: 0.42, burn: 15, life: 90, glow: 0.05, flash: 0 },
 };
 
 // Fittings change one or two numbers each. A ship has three places for them.

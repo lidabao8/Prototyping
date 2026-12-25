@@ -151,7 +151,7 @@ export const MISSIONS = [
     start: { x: -14, y: -26, a: 1.2, T: 340 },
     setup(r, w) {
       belt(w, 8, -26, -18, 26, 18, 0.9, 2.6, [[-14, -26, 6], [-40, 8, 6], [40, 0, 6], [-20, 6, 5], [0, 4, 5], [20, 2, 5]]);
-      r.urn = r.enemy('urn', -42, 8, { path: [[-20, 6], [0, 4], [20, 2], [48, 0]], speed: 0.27, passive: true, radOpen: false, breathe: 30, exhale: 10 }, { a: 0, vx: 0.24 });
+      r.urn = r.enemy('urn', -42, 8, { path: [[-20, 6], [0, 4], [20, 2], [48, 0]], speed: 0.23, passive: true, radOpen: false, breathe: 30, exhale: 10 }, { a: 0, vx: 0.24 });
       r.e = [r.enemy('shade', -39, 4, { follow: r.urn, off: [4, -4] }, { a: 0, vx: 0.24 }), r.enemy('shade', -45, 11, { follow: r.urn, off: [-3, 4] }, { a: 0, vx: 0.24 })];
       r.taper = r.friend('wick', -18, -27, { follow: r.player, off: [-2.5, 2.5], speed: 0.4 }, { name: 'Taper', a: 1.2 });
     },
@@ -268,10 +268,10 @@ export const MISSIONS = [
     setup(r, w) {
       w.glare = { a: -Math.PI / 2, width: 0.75, k: 9 };
       belt(w, 7, -30, -20, 30, 24, 0.9, 2.2, [[-6, -30, 6], [-38, 6, 6], [38, 4, 7], [0, 6, 6], [-18, 6, 5], [18, 5, 5]]);
-      const u1 = r.enemy('urn', -36, 6, { path: [[0, 6], [44, 4]], speed: 0.25, passive: true, breathe: 40, exhale: 12 }, { a: 0, vx: 0.22 });
-      const u2 = r.enemy('urn', -43, 8, { path: [[0, 9], [44, 7]], speed: 0.25, passive: true, breathe: 40, exhale: 12, clock: 20 }, { a: 0, vx: 0.22, T: 1300 });
+      const u1 = r.enemy('urn', -36, 6, { path: [[0, 6], [44, 4]], speed: 0.21, passive: true, breathe: 40, exhale: 12 }, { a: 0, vx: 0.19 });
+      const u2 = r.enemy('urn', -43, 8, { path: [[0, 9], [44, 7]], speed: 0.21, passive: true, breathe: 40, exhale: 12, clock: 20 }, { a: 0, vx: 0.19, T: 1300 });
       r.u = [u1, u2];
-      r.e = [r.enemy('shade', -33, 1, { follow: u1, off: [3, -5] }, { vx: 0.22 }), r.enemy('shade', -44, 13, { follow: u2, off: [-2, 5] }, { vx: 0.22 }), r.enemy('pall', -40, 3, { follow: u2, off: [2, -5] }, { vx: 0.22 })];
+      r.e = [r.enemy('shade', -33, 1, { follow: u1, off: [3, -5] }, { vx: 0.19 }), r.enemy('shade', -44, 13, { follow: u2, off: [-2, 5] }, { vx: 0.19 }), r.enemy('pall', -40, 3, { follow: u2, off: [2, -5] }, { vx: 0.19 })];
       r.taper = r.friend('wick', -12, -32, { follow: r.player, off: [-2.5, -2.5], speed: 0.4 }, { name: 'Taper', a: 1.57 });
     },
     *script(r, w) {
@@ -329,8 +329,8 @@ export const MISSIONS = [
       r.vault = w.addRock(6, 12, 7.5, { vault: true, hits: 0 });
       belt(w, 10, -28, -26, 30, 4, 0.9, 2.4, [[-36, -10, 6], [-6, -2, 4], [20, 2, 4], [6, -8, 5]]);
       r.g = [r.enemy('cairn', -6, -2), r.enemy('cairn', 20, 2)];
-      r.x = r.enemy('sexton', 8, -7, { path: [[8, -7], [18, -10], [-4, -12]], speed: 0.22 });
-      r.s = r.enemy('shade', 24, -12, { path: [[24, -12], [2, -18], [-16, -6]], speed: 0.35 });
+      r.x = r.enemy('sexton', 10, -9, { path: [[10, -9], [18, -12], [2, -18]], speed: 0.2 }, { hpScale: 0.85 });
+      r.s = r.enemy('shade', 30, -4, { path: [[30, -4], [24, 14], [30, 24]], speed: 0.3 });
     },
     *script(r, w) {
       yield r.wait(1.2);
@@ -382,7 +382,7 @@ export const MISSIONS = [
     id: 'weight', name: 'The Weight', where: 'Hob and Ingle, two hours before the pass', par: 420, reward: 6, radius: 44, seed: 128, backdrop: 'both', final: true,
     brief: [
       'This is the last push. The Weight is a moon with an engine on it. When it burns, its gravity pulls Hob the last few hundred kilometers toward Ingle, and the two will touch.',
-      'It must burn for five minutes. It is the brightest thing in the sky, and the Quiet will send everything that they still have awake.',
+      'It must burn for almost five minutes. It is the brightest thing in the sky, and the Quiet will send everything that they still have awake.',
       'Then it is done, whichever way it goes. I wanted to say that it has been good to be warm with you. Tallow.',
     ],
     start: { x: -3, y: -6, a: 0.4, T: 340 },
@@ -394,24 +394,26 @@ export const MISSIONS = [
       r.eng.spec = { ...r.eng.spec, fixed: true, idle: 3.2, len: 1.6 }; r.eng.engine = true; r.eng.ai.path = null;
     },
     *script(r, w) {
-      const t = r.eng, W = 300;
+      const t = r.eng, W = 285;
       const ob = r.objective('w', 'Keep the engine of the Weight alive until the burn ends', { ship: t, always: true, goal: 'guard', progress: 0, clock: W });
       r.go((function* () { yield () => !t.alive; r.lose('The engine is destroyed. Hob and Ingle will pass, and not touch.'); })());
       const t0 = w.t;
       r.go((function* () { yield () => { ob.clock = Math.max(0, W - (w.t - t0)); ob.progress = (w.t - t0) / W; return w.t - t0 > W; }; r.flags.end = true; })());
       const wave = (list, ang) => list.map((h, i) => { const a = ang + (i - (list.length - 1) / 2) * 0.22, s = r.enemy(h, Math.cos(a) * 38, Math.sin(a) * 38, { path: [[0, 5]], speed: 0.7 }, { T: 560, a: a + Math.PI }); s.ai.last = { x: 0, y: 0, vx: 0, vy: 0, t: w.t }; s.ai.quarry = t; return s; });
-      yield* r.speak(T, 'Burning. Five minutes. Stay close to the moon, it hides your back.');
+      yield* r.speak(T, 'Burning. Less than five minutes. Stay close to the moon, it hides your back.');
       yield r.wait(6);
       const a = wave(['shade', 'mote'], 0.5);
       yield () => a.every(s => !s.alive) || w.t > 70;
       yield* r.speak(T, 'More, from the west. A Pall, and something with it.');
       const b = wave(['pall', 'mote'], 3.0);
       yield () => (b.every(s => !s.alive) && w.t > 95) || w.t > 140;
-      const c = wave(['shade', 'shade'], 1.6);
-      yield* r.speak(T, 'A Shade from the north, and one behind it. They are not even trying to hide. I think that these are volunteers.');
+      const me = r.player; me.blocks += 2; if (me.spec.weapons.includes('dart')) me.darts += 2; me.hp = Math.min(me.hpMax, me.hp + me.hpMax * 0.3); me.radHp = [1, 1]; w.emit('resupply', {});
+      yield* r.speak(T, 'I am close enough to help once. Here are blocks and plates, still warm from my own hull.');
+      const c = wave(['shade', 'mote'], 1.6);
+      yield* r.speak(T, 'A Shade from the north, with a Mote beside it. They are not even trying to hide. I think that these are volunteers.');
       if (!r.opts.taperLost) r.go((function* () { yield r.wait(12); const q = r.friend('wick', -30, -18, { path: [[-5, -5]], speed: 0.8 }, { name: 'Taper', a: 0.5 }); yield* r.speak(P, 'I asked the ones in the Vault. It took them most of a year to answer. They said: go and see.'); })());
       yield () => (c.every(s => !s.alive) && w.t > 170) || w.t > 200;
-      const v = r.enemy('vesper', 32, 12, { path: [[6, 6]], speed: 0.6 }, { T: 500, a: 3.4, hpScale: 0.7 }); v.ai.last = { x: 0, y: 0, vx: 0, vy: 0, t: w.t }; r.v = v;
+      const v = r.enemy('vesper', 32, 12, { path: [[6, 6]], speed: 0.6 }, { T: 500, a: 3.4, hpScale: 0.6 }); v.ai.last = { x: 0, y: 0, vx: 0, vy: 0, t: w.t }; r.v = v;
       yield* r.speak(V, 'I came myself. I did not want to send anyone else to this.');
       yield () => r.flags.end;
       r.done('w');

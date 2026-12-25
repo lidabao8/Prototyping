@@ -54,6 +54,7 @@ export class Ship {
   radNormal(i) { const b = this.a + (i === 0 ? Math.PI / 2 : -Math.PI / 2); return [Math.cos(b), Math.sin(b)]; }
 
   // Power that this ship seems to have, seen along the direction (dx, dy), as if it radiated the same in all directions.
+  // A weak burn has a cooler plume, so it shines much less than its share of the thrust.
   // A flat panel follows the cosine law, so its middle lobe is four times brighter than its true power.
   signature(dx, dy) {
     const s = this.spec;
@@ -64,7 +65,7 @@ export class Ship {
     }
     if (this.noz > 0.002) {
       const c = -(Math.cos(this.a) * dx + Math.sin(this.a) * dy);
-      P += this.noz * s.plume * (0.35 + 0.3 * (1 + c) + (c > 0 ? c * 0.8 : 0));
+      P += Math.pow(this.noz, 1.8) * s.plume * (0.35 + 0.3 * (1 + c) + (c > 0 ? c * 0.8 : 0));
     }
     return P;
   }

@@ -28,22 +28,19 @@ export function seekVel(s, x, y, cruise, stop = true, tvx = 0, tvy = 0) {
 
 // Change a wanted velocity so that the ship does not fly into a rock.
 export function avoid(world, s, v) {
-  for (const q of world.wells) { const dx = s.x - q.x, dy = s.y - q.y, r = hyp(dx, dy) || 0.1; if (r < 6) { const o = (6 - r) * 0.3, t = Math.sqrt(q.gm / r) * Math.sign(dx * s.vy - dy * s.vx || 1); v = [dx / r * o - dy / r * t, dy / r * o + dx / r * t, v[2]]; } }
+  const l = hyp(v[0], v[1]); if (l < 0.02) return v;
+  const want = Math.atan2(v[1], v[0]), look = Math.max(3, hyp(s.vx, s.vy) * 9);
+  let best = null, bd = 1e9;
   for (const k of world.rocks) {
-    const dx = k.x - s.x, dy = k.y - s.y, d = hyp(dx, dy), clear = k.r + 0.9;
-    if (d > k.r + 9) continue;
-    const look = Math.max(2.5, hyp(s.vx, s.vy) * 7);
-    const l = hyp(v[0], v[1]) || 0.01, ux = v[0] / l, uy = v[1] / l;
-    const vl = hyp(s.vx, s.vy);
-    const hitWant = segCircle(s.x, s.y, s.x + ux * look, s.y + uy * look, k.x, k.y, clear);
-    const hitNow = vl > 0.05 && segCircle(s.x, s.y, s.x + s.vx / vl * look, s.y + s.vy / vl * look, k.x, k.y, clear);
-    if (hitWant || hitNow || d < clear) {
-      const side = (ux * dy - uy * dx) > 0 ? -1 : 1; // pass on the nearer side
-      const nx = -dx / d, ny = -dy / d, tx = -dy / d * -side, ty = dx / d * -side;
-      const push = clamp((clear + 1.2 - d) / 1.2, 0, 1.5);
-      const sp = Math.max(0.35, Math.min(l, 0.6));
-      v = [(tx + nx * push) * sp, (ty + ny * push) * sp, v[2]];
-    }
+    const dx = k.x - s.x, dy = k.y - s.y, d = hyp(dx, dy) || 0.01, clear = k.r + 0.95;
+    if (d - k.r > look + 1 || d - k.r > bd) continue;
+    const c = Math.atan2(dy, dx), half = d > clear ? Math.asin(clear / d) : Math.PI / 2 + (clear - d) * 0.5, off = wrap(want - c);
+    if (Math.abs(off) < half) { bd = d - k.r; best = { k, c, half, off }; }
+  }
+  if (best) {
+    // pass on the nearer side, and keep that side until the rock is behind
+    const m = s.skirt; let side = Math.sign(best.off) || 1; if (m && m.k === best.k && world.t - m.t < 3) side = m.side; s.skirt = { k: best.k, side, t: world.t };
+    const a = best.c + side * (best.half + 0.12), sp = Math.min(l, 0.75); v = [Math.cos(a) * sp, Math.sin(a) * sp, v[2]];
   }
   return v;
 }
@@ -94,11 +91,22 @@ export function dartThreat(world, s) {
 
 function setMode(world, s, m) { if (s.ai.mode !== m) { s.ai.mode = m; s.ai.modeT = 0; world.emit('mode', { ship: s, mode: m }); } }
 
+// Near a black hole, look ahead along the fall. If it goes too deep, burn sideways and outward before anything else.
+function tideGuard(world, s) {
+  for (const q of world.wells) {
+    let x = s.x - q.x, y = s.y - q.y, vx = s.vx, vy = s.vy, low = hyp(x, y);
+    for (let i = 0; i < 24; i++) { const r = hyp(x, y) || 0.1; low = Math.min(low, r); const g = q.gm / (r * r * r + 0.3); vx -= x * g * 0.5; vy -= y * g * 0.5; x += vx * 0.5; y += vy * 0.5; }
+    if (low > 4) continue;
+    const dx = s.x - q.x, dy = s.y - q.y, r = hyp(dx, dy) || 0.1, side = Math.sign(dx * s.vy - dy * s.vx) || 1, k = clamp((9 - r) / 6, 0.15, 1);
+    const ax = dx / r * k - dy / r * side, ay = dy / r * k + dx / r * side; s.ctl.aimA = Math.atan2(ay, ax); s.ctl.thr = Math.abs(wrap(s.ctl.aimA - s.a)) < 0.6 ? 1 : 0; const l = hyp(ax, ay); s.ctl.sx = ax / l; s.ctl.sy = ay / l;
+  }
+}
+
 export function thinkAI(world, s, dt) {
   const ai = s.ai, c = s.ctl, spec = s.spec, rng = world.rng;
   c.fire = false; c.thr = 0; c.sx = c.sy = 0;
   ai.clock += dt; ai.modeT = (ai.modeT || 0) + dt;
-  if (ai.script && ai.script(world, s, dt)) return;
+  if (ai.script && ai.script(world, s, dt)) { tideGuard(world, s); return; }
   const limit = spec.Tmax;
   const k = bestTrack(s);
   const seen = k && k.q > 0.35 && k.age < 2;
@@ -191,6 +199,7 @@ export function thinkAI(world, s, dt) {
     }
   }
   c.rad[0] = rads[0]; c.rad[1] = rads[1];
+  if (world.wells.length) tideGuard(world, s);
   if (k && k.q > 0.45 && (ai.mode === 'attack' || (ai.mode === 'cool' && hot < 0.95))) shoot(world, s, k, dt);
 }
 
@@ -250,7 +259,7 @@ function shoot(world, s, k, dt) {
     const w = WEAPONS[id];
     if (w.kind === 'dart' && (s.darts <= 0 || s.cool[i] > 0 || !(ai.dartT <= 0) || d < 3 || d > 16)) return;
     if (w.kind === 'beam' && (d > w.full * 1.7 || hot > 0.78)) return;
-    if (w.kind === 'slug' && (hot > 0.86 || d > (spec.fixed ? 17 : 15))) return;
+    if (w.kind === 'slug' && (hot > 0.86 || d > (spec.fixed ? 15.5 : 15))) return;
     const score = w.kind === 'dart' ? 3 : w.kind === 'beam' ? (d < w.full * 1.2 ? 2.2 : 1) : 1.5;
     if (wi < 0 || score > ai._ws) { wi = i; ai._ws = score; }
   });

@@ -9,8 +9,8 @@ import { Fx } from './render/fx.js';
 import { Vector3 } from '../vendor/three.js';
 
 export const DIFFICULTY = {
-  warm: { name: 'Warm', text: 'Your hull is three times as strong as theirs. Their pilots react slowly.', hp: 3, skill: 0.65 },
-  cold: { name: 'Cold', text: 'Your hull is twice as strong as theirs. The normal choice.', hp: 2, skill: 0.9 },
+  warm: { name: 'Warm', text: 'Your hull is almost four times as strong as theirs. Their pilots react slowly.', hp: 3.6, skill: 0.6 },
+  cold: { name: 'Cold', text: 'Your hull is more than twice as strong as theirs. The normal choice.', hp: 2.4, skill: 0.85 },
   zero: { name: 'Absolute zero', text: 'Your hull is only a little stronger. Their pilots are fast, and nothing tells you when they see you.', hp: 1.35, skill: 1.3 },
 };
 
