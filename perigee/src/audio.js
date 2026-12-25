@@ -5,6 +5,7 @@
 // A name that does not exist is silent and is counted in g.snd.missing. New effects go into SFX in src/sfx.js, or call Sound.add('name', { sec, db, b, cap, f }).
 // Sound.captions[name]: what you hear, in a few words. g.snd.onplay = (name, pan) => {} runs for each effect that you can hear. pan is -1 (left) to 1.
 // g.snd.tex('leak', level, { rate, cut, pan }) keeps a sound of LOOPS running. Call it each frame, with level 0 to end it.
+// g.snd.alert(.8, 5) tells the music of a danger of your own: 0 to 1, for some seconds. From .6 the danger piece plays, from .5 no new calm piece starts. Call it again while the danger lasts.
 // g.snd.wonder('find' | 'sunrise' | 'aurora') asks for a short piece of music for a special moment. g.snd.item({ ice: 2 }) plays the sound of items.
 import { SFX, LOOPS, MACHINE, MATERIAL, CAPTIONS, variants } from './sfx.js';
 import { Bank } from './bank.js';
@@ -54,6 +55,7 @@ export class Sound {
     p.pan.value = at ? at.pan : 0; head.connect(gn).connect(p).connect(w === 'ui' ? this.ui : w === 'me' ? this.me : w === 'suit' ? this.suit : this.world); let r = null; if (d.rv && this.air > .1) { r = C.createGain(); r.gain.value = d.rv; gn.connect(r).connect(this.rev); } s.start(t); q.push({ s, gn, p, r, pr, n, end: t + (b.duration ?? .5) / rt + .1 }); this.played = (this.played || 0) + 1; if (d.duck) this.duck(d.duck, Math.min(b.duration || 1, 2.2)); if ((w !== 'air' || this.wv > .06) && this.onplay) this.onplay(n, p.pan.value); }
   has(n) { return !!SFX[n]; }
   item(o, pos) { if (!this.ctx) return; let i = 0; for (const k in o) { const m = MATERIAL[k]; if (!m || !o[k] || i > 2) continue; const n = 'item_' + m; if (i) setTimeout(() => this.play(n, 1, pos), i * 85); else this.play(n, 1, pos); i++; } }
+  alert(k, sec = 3) { if (!this.ctx) return; const t = this.ctx.currentTime; if (!(t < this.aE) || k >= this.aK) { this.aK = k; this.aE = t + sec; } }
   wonder(k) { return this.mus?.wonder(k); }
   ending(sec = 14) { if (!this.ctx || !(this.g?.set?.music ?? this.music)) return; this.end = 1; // the setting decides: finale.js once set music to 0 here, and the ending was silent
     this.mus.ending(sec); }
@@ -114,7 +116,7 @@ export class Sound {
       if (g.world?.shower && g.world.showerT < 0 && R() < dt * 5) { const c = [...S.cells.values()], q = this.q ||= P.p.clone(); S.center(c[R() * c.length | 0], q); q.z -= 2; q.x += (R() - .5) * 4; q.y += (R() - .5) * 4; this.fire2('ping', q, .5 + R()); }
       if (g.fin?.state?.seen && this.seen === 0) this.wonder('find'); this.seen = g.fin?.state?.seen ? 1 : 0; if (g.storm > .5 && v < .1 && !this.aur) { this.aur = 1; this.wonder('aurora'); } if (!g.storm) this.aur = 0; } else if (!play) { this.sv = this.seen = undefined; }
     if (this.end && !g.cine) this.endStop(); // the ending is over, whoever closed it
-    this.mus.on = this.music || this.end ? 1 : 0; const W = g.world || {}, dep = g.fin?.state?.dep, hz = g.hz; let dg = Math.max(hz?.fires?.some(f => !(f.sp > 0)) ? .72 : 0, W.shower ? (W.showerT < 0 ? .95 : .42) : 0, S.leaks.length ? .4 + .14 * S.leaks.length : 0, g.storm ? .45 : 0, P.helmet && P.o2 < 45 ? .8 : 0, P.hp < 30 ? .75 : 0, !P.helmet && S.air.o2 < 14 ? .75 : 0); if (dg && P.hp < 60) dg = Math.min(1, dg + .15);
+    this.mus.on = this.music || this.end ? 1 : 0; const W = g.world || {}, dep = g.fin?.state?.dep, hz = g.hz; let dg = Math.max(hz?.fires?.some(f => !(f.sp > 0)) ? .72 : 0, W.shower ? (W.showerT < 0 ? .95 : .42) : 0, S.leaks.length ? .4 + .14 * S.leaks.length : 0, g.storm ? .45 : 0, P.helmet && P.o2 < 45 ? .8 : 0, P.hp < 30 ? .75 : 0, !P.helmet && S.air.o2 < 14 ? .75 : 0); if (t < this.aE) dg = Math.max(dg, this.aK); if (dg && P.hp < 60) dg = Math.min(1, dg + .15);
     if (dep && !dep.gone && !this.pre && play) { this.pre = 1; for (const b of [1, 2, 3]) this.mus.prepare('depart', { world: g.world_, burn: b }); this.mus.prepare('ending', {}); } if (!dep) this.pre = 0;
     if (!paused || !this.mus.fixed()) this.mus.tick(dt, { mode: play ? 'play' : P.hp > 0 ? 'title' : 'dead', world: g.world_ || S.world, night: (sky.vis ?? 1) < .3, out: p < .1, dark: !!D, danger: play ? dg : 0, built: g.stats?.built, hold: paused || cine || P.hp <= 0 || g.underway }); }
   fire2(n, pos, g) { const d = SFX[n], h = this.wv < .02; if (h) return; this.fire(n, n, d, g, 1, pos.clone(), this.ctx.currentTime); }

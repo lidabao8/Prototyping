@@ -5,7 +5,7 @@ const R = Math.random, cl = (x, a, b) => Math.max(a, Math.min(b, x)), AHEAD = .7
 export const GAP = { first: 14, title: 9, min: 75, max: 165, build: 6, danger: 60 };   // seconds of quiet
 export class Music {
   constructor(snd, out) {
-    const C = this.C = snd.ctx, G = v => { const n = C.createGain(); n.gain.value = v; return n; }; this.s = snd; this.bank = snd.bank; this.on = 1; this.gap = 3; this.last = []; this.t = 0; this.bad = 0; this.built = null; this.made = []; this.buildT = 0; this.st = { mode: 'title', danger: 0 };
+    const C = this.C = snd.ctx, G = v => { const n = C.createGain(); n.gain.value = v; return n; }; this.s = snd; this.bank = snd.bank; this.on = 1; this.gap = 3; this.last = []; this.t = 0; this.bad = 0; this.built = null; this.made = []; this.old = []; this.buildT = 0; this.st = { mode: 'title', danger: 0 };
     // dry and wet meet in a slow tape: the pitch moves by about two cents, and loud notes round off
     this.dry = G(1); this.wet = G(.62); const mix = this.mix = G(1), tape = C.createDelay(.05), sat = C.createWaveShaper(); tape.delayTime.value = .012; for (const [f, d] of [[.47, .00034], [6.1, .000014]]) { const o = C.createOscillator(), g = G(d); o.frequency.value = f; o.connect(g).connect(tape.delayTime); o.start(); }
     const cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) cv[i] = Math.tanh((i / 512 - 1) * 1.6) / 1.44; sat.curve = cv; const pre = G(1 / 1.6); // tanh(.9 x) / .9, as in tools/audio.cjs
@@ -19,7 +19,7 @@ export class Music {
   begin(id, o = {}) {
     const C = this.C, P = expand(id, { world: this.st.world, seed: R() * 1e9 | 0, ...o }); P.out = C.createGain(); P.send = C.createGain(); P.out.connect(this.dry); P.send.connect(this.hall); P.ch = {}; P.k = 0; P.at = o.at ?? 0; P.wait0 = C.currentTime; P.src = []; this.p = P; this.last = [id, ...this.last].slice(0, 3); this.want(P.bars[0].ev, 4); if (P.bars[1]) this.want(P.bars[1].ev, 3); this.s.onmusic?.(P.n, id); return P;
   }
-  cut(sec = 2, at = this.C.currentTime) { const P = this.p; if (!P) return; for (const n of [P.out, P.send]) n.gain.setTargetAtTime(0, at, sec / 3); for (const v of P.src) if (v.end > at + sec * 1.6) try { v.n.stop(at + sec * 1.6); } catch { } this.p = null; }
+  cut(sec = 2, at = this.C.currentTime) { const P = this.p; if (!P) return; for (const n of [P.out, P.send]) n.gain.setTargetAtTime(0, at, sec / 3); for (const v of P.src) if (v.end > at + sec * 1.6) try { v.n.stop(at + sec * 1.6); } catch { } this.old.push([P, at + sec * 1.6 + 1]); this.p = null; }
   leave(sec) { const P = this.p; if (P) this.cut(sec ?? P.spb * P.beats * .7, Math.max(this.C.currentTime, P.at ? P.at - .05 : 0)); }  // at the next bar line
   layer(y) { const s = this.st, d = s.danger || 0; return !y ? 1 : y === 'day' ? (s.night ? .3 : 1) : y === 'night' ? (s.night ? 1 : .35) : y === 'out' ? (s.out ? 1 : .45) : y === 't2' ? cl((d - .3) * 3, 0, 1) : y === 't3' ? cl((d - .62) * 4, 0, 1) : 1; }
   note(P, t, e, k) {
@@ -44,7 +44,7 @@ export class Music {
   cutoff() { const P = this.p; if (P?.id !== 'depart') return; const i = P.bars.findIndex(b => b.s === 'T'); for (const v of P.src) if (v.end > this.C.currentTime + 1.2) try { v.n.stop(this.C.currentTime + 2.4); } catch { } const now = this.C.currentTime; for (const k in P.ch) { P.ch[k].gain.setTargetAtTime(0, now, .5); } P.ch = {}; P.k = i; P.at = now + 1.4; }
   ending(sec = 14) { this.cut(2.5); const P = this.begin('ending', { world: this.st.world, at: 0 }); P.at = Math.max(.001, this.C.currentTime + sec - 3 * P.beats * P.spb); }
   tick(dt, st) {
-    Object.assign(this.st, st); const s = this.st; this.t += dt; if (!this.hasRoom) this.room(); if (!this.on && !this.fixed()) { if (this.p) this.cut(1.5); return; }
+    Object.assign(this.st, st); const s = this.st; this.t += dt; if (!this.hasRoom) this.room(); while (this.old.length && this.C.currentTime > this.old[0][1]) { const P = this.old.shift()[0]; P.out.disconnect(); P.send.disconnect(); } if (!this.on && !this.fixed()) { if (this.p) this.cut(1.5); return; }
     if (this.mode !== s.mode) { this.mode = s.mode; this.next = null; if (!this.fixed()) { this.cut(3); this.gap = s.mode === 'title' ? .5 : GAP.first; this.heard = 0; } this.built = null; }
     if (s.mode === 'play' && !this.fixed()) {
       if (s.built != null) { if (this.built != null && s.built > this.built) for (let i = this.built; i < s.built; i++) this.made.push(this.t); this.built = s.built; if (this.made.length > 6) this.made.shift(); }
