@@ -276,7 +276,7 @@ vec4 bigG(vec3 o,vec3 rd,out float T1){
     c=alb*warm*(max(mu,0.)*1.12+day*.06)*(1.+rel)*(1.-rs*.80); if(day<.99){ vec3 ce=floor(e*22.), r3=h33(ce+floor(uT*.6)*3.1); float tw=fract(uT*.6); vec3 lp=normalize((ce+.4+.2*r3.yzx)/22.); c+=step(.986,r3.x)*exp(-tw*7.)*(1.-day)*vec3(.5,.55,1.)*exp(-length(e-lp)*140.)*.7; c+=alb*vec3(.0032,.0036,.005)*(1.-day); }
     float hz=1.-exp(-.07/(cv+.07)); vec3 hc=mix(vec3(.80,.30,.12),vec3(.60,.66,.74),smoothstep(-.05,.28,mu))*smoothstep(-.17,.22,mu); c=mix(c,hc*.95,hz); }
   float a=max(pd-1.,0.), x=a/.0095; vec3 q=normalize(o-rd*b); float mu=dot(q,sun), lit=smoothstep(-.24,.12,mu), cs=max(dot(rd,sun),0.), m1=pow(cs,24.), m2=pow(cs,180.), lo=exp(-x*1.05), mi=exp(-pow(max(x-.5,0.)*.62,1.35)), hi=exp(-x*.34);
-  vec3 dayc=vec3(.86,.80,.70)*lo*1.1+vec3(.42,.55,.78)*mi*.6+vec3(.10,.17,.42)*hi*.34, dusk=vec3(1.,.30,.07)*lo*1.6+vec3(1.,.62,.32)*exp(-pow((x-1.1)*1.1,2.))*.5+vec3(.34,.36,.72)*exp(-pow((x-3.)*.6,2.))*.3; vec3 at=mix(dusk,dayc,smoothstep(-.02,.24,mu))*lit*(1.+m1*3.+m2*9.); // when the Sun is just behind the edge, the air there glows red
+  vec3 dayc=vec3(.86,.80,.70)*lo*1.1+vec3(.42,.55,.78)*mi*.6+vec3(.10,.17,.42)*hi*.34, dusk=vec3(1.,.30,.07)*lo*1.6+vec3(1.,.62,.32)*exp(-pow((x-1.1)*1.1,2.))*.5+vec3(.34,.36,.72)*exp(-pow((x-3.)*.6,2.))*.3; vec3 at=mix(dusk,dayc,smoothstep(-.02,.24,mu))*lit*(1.+m1*3.+m2*9.); at+=vec3(1.,.21,.045)*(lo*1.1+exp(-x*.7)*.35)*smoothstep(-.50,-.02,mu)*pow(cs,5.)*.55*(1.-lit); // high haze carries a little red light around the edge, so an eclipse has a ring. When the Sun is just behind the edge, the air there glows red
   return vec4(mix(at*min(1.,.012/max(px,1e-5)),c,cov),max(cov,exp(-x*1.4)*.8)); }
 `;
 const ice = giantFar + /* glsl */`
@@ -308,7 +308,7 @@ vec3 shade(vec3 rd){
     if(mu>-.02&&mu<.6&&uLow<.5){ vec3 td=sb-e*mu; td/=max(length(td),.05); float s1=samp(tDay,uvOf(normalize(e+td*.0055)),dx,dy).a, s2=samp(tDay,uvOf(normalize(e+td*.0150)),dx,dy).a, tn=max(mu,.015)/sqrt(1.-min(mu*mu,.99)); sh=1.-smoothstep(0.,.005,(s1-T.a)/30.-.0055*tn*.6)*.9; sh*=1.-smoothstep(0.,.009,(s2-T.a)/30.-.0150*tn*.6)*.9; }
     // fresh ice sends light back to where it came from, so the full side looks flat, and there is no air: the edge of the night is hard
     float op=1.+.16*pow(max(dot(v,uSun),0.),6.), lm=mix(ml,ml*2./max(ml+cosv,.08)*.62,.35), dir=min(lm,1.1)*smoothstep(-.004,.012,mu)*sh*uSunK*op; vec3 hv=normalize(v+uSun); float gl=pow(max(dot(normalize(mix(n,normalize(n+(nb-e)*.5),.5)),hv),0.),46.)*bl*.55*uSunK*smoothstep(0.,.05,mu);
-    col=alb*(vec3(1.,.985,.96)*dir*.98+uShine*max(dot(nb,gb),0.)*(.75+.25*max(dot(n,gd),0.))+vec3(.0020,.0025,.0034))+gl*vec3(.8,.95,1.)+vec3(.30,.25,.19)*alb*(1.-uSunK)*.040*max(dot(n,gd)*.8+.2,0.); // in an eclipse only the rings give light
+    col=alb*(vec3(1.,1.005,1.02)*dir*1.42+uShine*max(dot(nb,gb),0.)*(.75+.25*max(dot(n,gd),0.))+vec3(.0020,.0025,.0034))+gl*vec3(.8,.95,1.)+vec3(.30,.25,.19)*alb*(1.-uSunK)*.040*max(dot(n,gd)*.8+.2,0.); // in an eclipse only the rings give light
     sv=0.;
   } else {
     col=stars(uSky*rd); vec3 o=(ro-uG)/uGR; float T1; vec4 G=bigG(o,rd,T1), R=vec4(0.); if(abs(dot(rd,uPole))>1e-5){ float tr=-dot(o,uPole)/dot(rd,uPole); gW=gX*max(tr,.5)*clamp(.45/max(abs(dot(rd,uPole)),.004),1.,60.); R=ringAt(o,rd,1e9); if(tr>T1) R=vec4(R.rgb,R.a*(1.-smoothstep(1.+gX*2.,1.-gX*2.,length(cross(o,rd))))); }
