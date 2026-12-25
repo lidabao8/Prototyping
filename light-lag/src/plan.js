@@ -30,7 +30,7 @@
       if (p.known.tr < -1e8 || p.known.dead) continue;
       const i = Math.max(p.hist.i0, Math.floor(p.known.tr / DT + 1e-6)), k = Math.max(0, i - p.hist.i0), h = p.hist;
       let s = p.snaps[0]; for (const q of p.snaps) if (q.i <= i) s = q; else break;
-      const c = { id: p.id, name: p.name, kind: 'probe', cls: p.cls, a: p.a, sensor: p.sensor, rx: p.rx, relay: p.relay, fuel0: p.fuel0, x: h.x[k], y: h.y[k], fuel: h.fuel[k], tau: h.tau[k],
+      const c = { id: p.id, name: p.name, kind: 'probe', cls: p.cls, a: p.a, sensor: p.sensor, rx: p.rx, hard: p.hard, relay: p.relay, fuel0: p.fuel0, x: h.x[k], y: h.y[k], fuel: h.fuel[k], tau: h.tau[k],
         dead: false, prog: s.prog, pc: s.pc, opTau: s.opTau, opT: s.opT, reflex: s.reflex, stack: s.stack, order: s.order, armT: s.armT, heard: Object.assign({}, s.heard), track: {}, reports: [], rp: 0, snaps: [], known: {}, activeFrom: i, cargo: null, cargoId: s.cargo, shield: false, burn: false };
       LL.setV(c, h.vx[k], h.vy[k]);
       c.hist = new LL.Hist(i); c.hist.fuel = []; c.hist.tau = [];
@@ -39,7 +39,7 @@
     for (const e of w.things) {
       const k = w.seen(e); if (!k || k.dead) continue;
       const i = Math.floor(e.known.tr / DT + 1e-6);
-      const c = { id: e.id, name: e.name, kind: 'thing', a: e.plan ? e.a : 0, dark: e.dark, heard: {}, reports: [], rp: 0, carrier: null, plan: e.plan, burn: false, x: k.x, y: k.y, activeFrom: i, dead: false, known: {} };
+      const c = { id: e.id, name: e.name, kind: 'thing', a: e.plan ? e.a : 0, dark: e.dark, heard: {}, reports: [], rp: 0, carrier: null, loose: e.loose, plan: e.plan, burn: false, x: k.x, y: k.y, activeFrom: i, dead: false, known: {} };
       LL.setV(c, k.vx, k.vy); c.x -= c.vx * (k.t - i * DT); c.y -= c.vy * (k.t - i * DT);
       c.hist = new LL.Hist(i); b.things.push(c); if (i < i0) i0 = i;
     }

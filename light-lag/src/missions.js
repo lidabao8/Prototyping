@@ -16,7 +16,7 @@
     net(w, g) { // a slow probe within the reach of its net
       const e = w.ent(g.at);
       for (const p of w.probes) if (!p.dead && !p.cargo && !e.carrier && Math.hypot(p.x - e.x, p.y - e.y) < 1.2 && Math.hypot(p.vx, p.vy) < 0.02) {
-        p.cargo = e; e.carrier = p; p.prog = []; p.pc = 0; w.snap(p); w.goalDone(g, p); return;
+        w.hold(p, e); p.prog = []; p.pc = 0; w.snap(p); w.goalDone(g, p); return;
       }
     },
     sync(w, g) { // marks from different probes that reach one place together
@@ -53,6 +53,11 @@
     }
   });
 
+  LL.GOALS.bring = function (w, g) {
+    const e = w.ent(g.what), b = w.ent(g.at), p = e.carrier;
+    if (p && Math.hypot(e.x - b.x, e.y - b.y) < 0.3 && Math.hypot(e.vx, e.vy) < 0.004) { w.goalDone(g, p); if (!w.m.watch) { e.carrier = null; p.cargo = null; w.snap(p); } }
+  };
+
   // ---- minds of other things
   Object.assign(LL.AI, {
     pulser(w, e) { // sends a radio pulse at a fixed interval
@@ -66,12 +71,12 @@
       for (const p of w.probes) {
         const tr = LL.retard(e.x, e.y, w.t, p.hist), s = p.hist.at(tr);
         const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy) || 1e-6;
-        const burning = (s.f & LL.FLAG.BURN) && d < 80, close = d < 7;
+        const burning = (s.f & LL.FLAG.BURN) && d < 80, close = d < (e.sense || 7);
         const coming = (s.vx * dx + s.vy * dy) / d > 0.02;
         if ((burning && coming) || close) { threat = true; const k = 1 / (d * d); fx += dx / d * k; fy += dy / d * k; }
       }
       if (threat) { e.scared = w.t; const L = Math.hypot(fx, fy) || 1; e.fx = fx / L; e.fy = fy / L; }
-      if (e.scared !== undefined && w.t - e.scared < 45) { const u = e.top / Math.sqrt(1 - e.top * e.top); w.thrust(e, e.fx * u - e.ux, e.fy * u - e.uy); }
+      if (e.scared !== undefined && w.t - e.scared < (e.calm || 45)) { const u = e.top / Math.sqrt(1 - e.top * e.top); w.thrust(e, e.fx * u - e.ux, e.fy * u - e.uy); }
       else if (Math.hypot(e.ux, e.uy) > 1e-4) w.thrust(e, -e.ux, -e.uy);
     },
     stone(w, e) { // coasts, then brakes to stop at its settlement
@@ -172,14 +177,14 @@
       tools: ['go', 'wait', 'shield', 'reflex', 'stop'], view: { x: 14, y: 6, r: 48 }, deadline: 1500,
       brief: [
         'The Sun is active. Three Kestrels must each watch it for 8 hours, and a storm is likely today.',
-        'A solar storm has two parts. The flash moves at light speed. The particles follow at 0.4 c, and they kill a probe that has no shield up.',
+        'A solar storm has two parts. The flash moves at light speed. The particles follow at 0.4 c, and they kill a probe that has no shield up. At any one place they fly by for 2 hours.',
         'You see the flash 23 minutes late. For Kestrel 4, near the Sun, your warning will be too late. Give each probe a reflex: when it sees the flash, it raises its shield by itself.'
       ],
       map: { station: CERES, bodies: [...inner, body('jup', 'Jupiter', 'jupiter', 43.3, 20), body('s1', 'Site A', 'site', 9, 215), body('s2', 'Site B', 'site', 26, 100), body('s3', 'Site C', 'site', 41, 45)], shadows: SHADOW,
         probes: [K('k4', 4, ...Object.values(at(9, 215))), K('k5', 5, 10, 34), K('k6', 6, 42, 14)],
         flares: [{ t0: 130, x: 0, y: 0 }, { t0: 640, x: 0, y: 0 }] },
       goals: [{ id: 'a', kind: 'data', at: 's1', need: 480, text: 'Watch from Site A' }, { id: 'b', kind: 'data', at: 's2', need: 480, text: 'Watch from Site B' }, { id: 'c', kind: 'data', at: 's3', need: 480, text: 'Watch from Site C' }, { id: 'd', kind: 'alive', text: 'Lose no probe' }],
-      stars: { orders: 3, time: 1250 },
+      stars: { orders: 3, time: 1360 },
       coach: [
         { text: 'Select Kestrel 4 and set its reflex: "On flash, shield". It sits at Site A already.', done: c => c.reflex('k4') },
         { text: 'Send Kestrel 5 to Site B and Kestrel 6 to Site C, each with a reflex.', done: c => c.reflex('k5') && c.reflex('k6') },
@@ -190,7 +195,7 @@
     },
     {
       id: 'far', act: 2, title: 'The far side', place: 'Titan',
-      tools: ['go', 'catch', 'wait', 'shield', 'reflex', 'stop'], view: { x: 16, y: 0, r: 72 }, deadline: 1500,
+      tools: ['go', 'catch', 'wait', 'shield', 'reflex', 'stop'], view: { x: 14, y: 4, r: 74 }, deadline: 1500,
       brief: [
         'You are at Titan now. Kestrel 7 is on the other side of the Sun, and the Sun drowns our radio. No order gets through its noise.',
         'Heron 1 is a relay. It repeats what it hears. Put it where it can see both Titan and Kestrel 7.',
@@ -258,18 +263,19 @@
       brief: [
         'The object runs away from us. It sees our engine flames from far away, and it turns from them. When nothing burns, it slows down and stops.',
         'But it lives in the same universe. It sees your flames late, just as you see it.',
-        'A probe that only coasts is dark until it is 7 light-minutes away. Use Pass to fly with the engine off. Come from more than one side.'
+        'A probe that only coasts is dark until it is 5 light-minutes away. Use Pass with a low top speed: the engine burns only at the start. Come from more than one side, and catch it before it finds a way out.'
       ],
       map: { station: TITAN, bodies: [SUN, body('jup', 'Jupiter', 'jupiter', 43.3, 200), body('saturn', 'Titan', 'saturn', 79.7, 0)], shadows: SHADOW,
         probes: [K('k8', 8, 100, 62, { fuel: 2.6 }), K('k9', 9, 74, -40, { fuel: 2.6 }), K('k10', 10, 150, 20, { fuel: 2.6 })],
-        things: [{ id: 'run', name: 'Runner', icon: 'seed', x: 116, y: 24, vx: 0, vy: 0, a: 0.0015, top: 0.18, ai: 'runner' }] },
+        things: [{ id: 'run', name: 'Runner', icon: 'seed', x: 116, y: 24, vx: 0, vy: 0, a: 0.0028, top: 0.5, loose: true, sense: 5, calm: 60, ai: 'runner' }] },
       goals: [{ id: 'a', kind: 'grab', at: 'run', text: 'Catch the Runner' }],
       step(w) { const e = w.ent('run'), b = w.m.bound; if (!e.carrier && Math.hypot(e.x - b.x, e.y - b.y) > b.r && !w.flags.gone) { w.flags.gone = 1; w.report(e, 'gone', 'The Runner left the area'); } },
       news(w, n) { if (n.type === 'gone') w.goals[0].failKnown = 'The Runner left the area.'; },
       stars: { orders: 3, time: 1000 },
       coach: [
-        { text: 'Try it: a flame near the Runner makes it run away from that flame. You can push it where you want.', done: c => c.sent > 0 },
-        { text: 'It fears only what it sees. Three flames from three sides leave it no good direction.', done: c => false }
+        { text: 'A flame that comes toward the Runner makes it run away from that flame.', done: c => c.sent > 0 },
+        { text: 'It is faster than a Kestrel, so you can\'t win a chase. Pass to a point near it at 0.1 c, and put the Catch step after that.', done: c => c.sent > 2 },
+        { text: 'It fears only what it sees. Dark probes from three sides leave it no good direction.', done: c => false }
       ],
       par: null,
       done: 'We have it. Inside there is a clock, a star map with our Sun on it, and a date.'
@@ -318,7 +324,7 @@
     },
     {
       id: 'stones', act: 3, title: 'Five stones', place: 'Ceres',
-      tools: ['ram', 'go', 'stop', 'wait'], view: { x: 120, y: 0, r: 150 },
+      tools: ['ram', 'go', 'stop', 'wait'], view: { x: 168, y: 4, r: 205 },
       brief: [
         'You are at Ceres again, because Ceres can reach everyone. The Visitor threw five objects ahead of itself. Each flies at 0.45 c, straight at a place where people live.',
         'At that speed one stone is worth a city. Marit gives the order: put an interceptor on each stone. All five must have an order by 03:00.',
@@ -343,7 +349,7 @@
     },
     {
       id: 'reply', act: 3, title: 'The reply', place: 'Ceres',
-      tools: ['go', 'wait', 'mark', 'stop'], view: { x: 190, y: 10, r: 240 }, focus: 'vis', deadline: 1000, lateText: 'The flame crossed the settlements at Jupiter.',
+      tools: ['go', 'wait', 'mark', 'stop'], view: { x: 235, y: 4, r: 285 }, focus: 'vis', deadline: 1000, lateText: 'The flame crossed the settlements at Jupiter.',
       brief: [
         'The Visitor is braking. Its flame points forward, at us, and it is longer than an orbit. At 14:00 the flame sweeps across Jupiter, where 40,000 people live.',
         'It does not know. When its builders last looked at Jupiter, nobody lived there.',

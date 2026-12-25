@@ -13,7 +13,7 @@
     },
     end() {
       this.last = this.order; if (this.focus && !this.order.includes(this.focus)) this.focus = null;
-      if (this.tip && !this.touch) this.drawTip();
+      if (this.tip && !this.touch) { const k = this.tip.text + Math.round(this.tip.x); if (k !== this.tipK) { this.tipK = k; this.tipT = this.time; } if (this.press) this.tipT = this.time + 0.8; if (this.time - this.tipT > 0.45) this.drawTip(); } else this.tipK = null;
       if (this.release) this.active = null;
       this.press = this.release = this.right = false; this.wheel = 0; this.keys = [];
     },
@@ -46,7 +46,7 @@
       const dy = act ? 1 : 0;
       if (bg) { g.fillStyle = bg; g.fillRect(x, y + dy, w, h); }
       if (kind !== 'ghost' && kind !== 'main' && kind !== 'light') { g.strokeStyle = o.danger ? C.dangerInk : onBlue ? C.dim : C.ink2; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5 + dy, w - 1, h - 1); }
-      const size = o.size || 15, pad = o.pad === undefined ? 12 : o.pad;
+      const pad = o.pad === undefined ? 12 : o.pad; let size = o.size || 15; if (label) { const room = w - (o.icon ? pad + 28 : 8); while (size > 10 && LL.width(g, label, size, 600) > room) size -= 0.5; }
       if (o.icon) { const lw = label ? LL.width(g, label, size, 600) + 8 : 0, ix = o.a === 'left' ? x + pad + 9 : x + (w - lw) / 2 + (label ? -1 : 0); LL.glyph(g, o.icon, label ? ix : x + w / 2, y + h / 2 + dy, o.iconSize || 9, fg); if (label) LL.text(g, label, ix + 15, y + h / 2 + dy + size * 0.35, size, fg, { w: 600 }); }
       else if (o.a === 'left') LL.text(g, label, x + pad, y + h / 2 + dy + size * 0.35, size, fg, { w: 600 });
       else LL.text(g, label, x + w / 2, y + h / 2 + dy + size * 0.35, size, fg, { a: 'center', w: 600 });

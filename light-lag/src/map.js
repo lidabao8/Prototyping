@@ -24,6 +24,14 @@
   LL.niceStep = (min, list) => list.find(q => q >= min) || list[list.length - 1];
 
   const M = LL.map = {
+    boxes: [], // label boxes of this frame, so that labels do not cover each other
+    free(b) { return !this.boxes.some(q => b[0] < q[0] + q[2] && b[0] + b[2] > q[0] && b[1] < q[1] + q[3] && b[1] + b[3] > q[1]); },
+    // Put a tag beside a point, at the first side that is free. sides: r, l, a(bove), b(elow)
+    place(g, x, y, lines, col, sides, gap) {
+      const w = Math.max(...lines.map(l => LL.width(g, l, 12, 600))) + 10, h = lines.length * 15 + 5, d = gap || 14; let best = null;
+      for (const s of sides || 'rlba') { const b = s === 'r' ? [x + d, y - h / 2, w, h] : s === 'l' ? [x - d - w, y - h / 2, w, h] : s === 'a' ? [x - w / 2, y - d - h, w, h] : [x - w / 2, y + d, w, h]; if (!best) best = b; if (this.free(b)) { best = b; break; } }
+      this.boxes.push(best); g.fillStyle = 'rgba(5,30,62,0.82)'; g.fillRect(...best); lines.forEach((l, i) => LL.text(g, l, best[0] + 5, best[1] + 14 + i * 15, 12, i ? C.dim : (col || C.line), { w: i ? 400 : 600 }));
+    },
     rings(g, cam, st, W, H) { // the grid is made of light delay
       const step = LL.niceStep(64 / cam.k, [1, 2, 5, 10, 20, 30, 60, 120, 240, 480, 960]), x = cam.X(st.x), y = cam.Y(st.y);
       const far = Math.max(Math.hypot(x, y), Math.hypot(W - x, y), Math.hypot(x, H - y), Math.hypot(W - x, H - y)) / cam.k;
@@ -45,14 +53,16 @@
       for (const z of w.m.map.zones || []) { if (z.until && w.t >= z.until) continue; const x = cam.X(z.x), y = cam.Y(z.y), r = z.r * cam.k; g.save(); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = 'rgba(255,106,69,0.16)'; g.fill(); g.strokeStyle = C.danger; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.stroke(); g.restore(); LL.text(g, z.text, x, y + r + 16, 12, C.danger, { a: 'center', w: 600 }); }
     },
     bodies(g, cam, w, sc, hover) {
+      this.boxes = []; const S0 = w.station, wS = LL.width(g, S0.name, 13, 600); this.boxes.push([cam.X(S0.x) - wS / 2, cam.Y(S0.y) - 58, wS, 28]);
       const S = w.station, sun = w.bodies.find(b => b.kind === 'sun');
       for (const b of w.bodies) {
         const x = cam.X(b.x), y = cam.Y(b.y), r = { sun: 11, jupiter: 13, saturn: 12, neptune: 11, uranus: 11, mars: 8, rock: 8, site: 10 }[b.kind] || 8;
         LL.body(g, b.kind, x, y, r, sun ? Math.atan2(-(sun.y - b.y), sun.x - b.x) : Math.PI, sc);
+        this.boxes.push([x - r, y - r, r * 2, r * 2]);
         const mine = S.body === b.id || Math.hypot(b.x - S.x, b.y - S.y) < 0.01;
         if (mine) continue;
         if (b.id === hover) { g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r + 7, 0, TAU); g.stroke(); }
-        const up = b.kind === 'site'; LL.text(g, b.name, x, y + r + 15 + (b.kind === 'sun' ? 8 : 0), 13, b.id === hover ? '#fff' : C.dim, { a: 'center', w: 600 });
+        const wd = LL.width(g, b.name, 13, 600), ly = y + r + 15 + (b.kind === 'sun' ? 8 : 0), box = [x - wd / 2, ly - 11, wd, 14]; if (b.id === hover || this.free(box)) { this.boxes.push(box); LL.text(g, b.name, x, ly, 13, b.id === hover ? '#fff' : C.dim, { a: 'center', w: 600 }); }
       }
       const x = cam.X(S.x), y = cam.Y(S.y); g.strokeStyle = C.line; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x, y - 30); g.stroke(); g.beginPath(); g.arc(x, y - 33, 7, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); LL.text(g, S.name, x, y - 46, 13, C.line, { a: 'center', w: 600 });
     },

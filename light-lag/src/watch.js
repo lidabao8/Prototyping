@@ -20,8 +20,8 @@
     const names = Object.fromEntries(bodies.map(b => [b.id, b.name])), cargoNames = ['Water tank', 'Seed crate', 'Spare mirror', 'Mail pod', 'Ore pod', 'Medical crate', 'Fuel cell', 'Drill head'];
     return {
       id: 'watch', seed, watch: true, title: 'Open watch ' + seed, act: 1 + seed % 3, tools: ['go', 'catch', 'wait', 'shield', 'reflex', 'stop'], endT: 2880, hyper: true, view: { x: 0, y: 0, r: 62 },
-      brief: ['You have the desk for 48 hours. Four Kestrels wait near the lanes, and Heron 1 helps you to talk past the Sun.', 'Jobs come in as time goes on. Each job has points and a time limit. The limit is for the work, not for the news of it.', 'There will be solar storms. A reflex on each probe is a good first message. A lost probe costs 200 points.'],
-      map: { station: Object.assign({ name: 'Ceres Control', body: 'ceres' }, st), bodies, shadows: [{ x: 0, y: 0, r: 3 }], flares, probes: [K(1, jup, 0.9), K(2, hek, 0.9), K(3, hyg, 1.1), K(4, psy, 1.15), Object.assign({ id: 'h1', name: 'Heron 1', cls: 'heron', fixed: true }, pt(58, th + 100 * rad))] },
+      brief: ['You have the desk for 48 hours. Four Kestrels wait near the lanes, and Heron 1 helps you to talk past the Sun.', 'Jobs come in as time goes on. Each job has points and a time limit. The limit is for the work, not for the news of it.', 'There will be solar storms. A reflex on each probe is a good first message. A lost probe costs 200 points. A probe that flies away from the Sun stays longer in the storm.'],
+      map: { station: Object.assign({ name: 'Ceres Control', body: 'ceres' }, st), bodies, shadows: [{ x: 0, y: 0, r: 3 }], flares, probes: [K(1, jup, 0.9), K(2, hek, 0.9), K(3, hyg, 1.1), K(4, psy, 1.15), Object.assign({ id: 'h1', name: 'Heron 1', cls: 'heron', fixed: true, hard: true }, pt(58, th + 100 * rad))] },
       goals: [], jobs,
       step(w) {
         for (const j of jobs) if (w.t === j.t) {

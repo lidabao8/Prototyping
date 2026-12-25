@@ -153,7 +153,9 @@
     hear(n, s, at) {
       if (s.kind === 'order') {
         if (s.to !== n.id || s.id < n.order) return;
-        n.order = s.id; n.prog = s.prog; n.pc = 0; n.stack = null; n.reflex = s.reflex; n.opTau = n.tau; n.opT = this.t; n.shield = false; n.armT = this.t;
+        n.order = s.id; n.reflex = s.reflex; n.armT = this.t;
+        if (n.stack && n.prog[n.pc] && n.prog[n.pc].op === 'shield') n.stack = { prog: s.prog, pc: 0, resume: true }; // it finishes the reflex first
+        else { n.prog = s.prog; n.pc = 0; n.stack = null; n.opTau = n.tau; n.opT = this.t; n.shield = false; }
         this.report(n, 'order', n.name + ' received your order', { sid: s.id });
         this.snap(n);
       } else {
@@ -257,7 +259,7 @@
           const s = this.target(p, op); if (!s) return false;
           const rx = s.x - p.x, ry = s.y - p.y, d = Math.hypot(rx, ry) || 1e-9, V = Math.hypot(s.vx, s.vy), G = 1 / Math.sqrt(1 - V * V);
           const rvx = p.vx - s.vx, rvy = p.vy - s.vy;
-          if (d < 0.25 && Math.hypot(rvx, rvy) < 0.03 && this.grab(p, s.e)) { this.next(p); return true; }
+          const wide = s.e && s.e.loose; if (d < (wide ? 1.5 : 0.25) && Math.hypot(rvx, rvy) < (wide ? 0.14 : 0.03) && this.grab(p, s.e)) { this.next(p); return true; }
           const vr = Math.min(Math.sqrt(2 * p.a * 0.8 / (G * G * G) * d), d / DT * 0.6);
           let vx = s.vx + rx / d * vr, vy = s.vy + ry / d * vr;
           const v = Math.hypot(vx, vy), cap = Math.min(0.9, Math.max(op.cruise || 0.3, V + 0.1));
@@ -286,12 +288,13 @@
     }
     grab(p, e) {
       if (!e || e.carrier || e.dead) return false;
-      if (Math.hypot(e.x - p.x, e.y - p.y) > 0.6) return false;
+      if (Math.hypot(e.x - p.x, e.y - p.y) > (e.loose ? 2 : 0.6)) return false;
       if (p.cargo) { p.cargo.carrier = null; p.cargo = null; } // it leaves the old one here
-      p.x = e.x; p.y = e.y; setU(p, e.ux, e.uy); e.carrier = p; p.cargo = e; e.burn = false;
+      this.hold(p, e); if (!e.loose) setU(p, e.ux, e.uy);
       if (e.onGrab && !this.belief) e.onGrab(this, e, p);
       this.report(p, 'grab', p.name + ' has ' + e.name, { id: e.id }); return true;
     }
+    hold(p, e) { e.carrier = p; p.cargo = e; e.burn = false; e.off = [e.x - p.x, e.y - p.y]; } // the line pulls it in slowly
     contact(p, e) {
       if (this.belief) { this.report(p, 'hit', p.name + ' hits ' + e.name, { id: e.id }); p.dead = true; return; }
       if (e.dead) return;
@@ -312,7 +315,7 @@
       }
       for (const e of this.things) {
         if (e.activeFrom >= this.i || e.dead) continue;
-        if (e.carrier) { const c = e.carrier; e.x = c.x; e.y = c.y; setU(e, c.ux, c.uy); if (c.dead) e.carrier = null; continue; }
+        if (e.carrier) { const c = e.carrier, o = e.off || (e.off = [0, 0]); o[0] *= 0.94; o[1] *= 0.94; e.x = c.x + o[0]; e.y = c.y + o[1]; setU(e, c.ux, c.uy); if (c.dead) e.carrier = null; continue; }
         e.burn = false;
         if (e.ai && !this.belief) LL.AI[e.ai](this, e);
         else if (e.plan === 'brake' && this.t > 0) this.thrust(e, -e.ux, -e.uy); // a burn that everyone can predict
@@ -340,7 +343,7 @@
         if (!f.lit) { f.lit = true; f.sig = this.emit('flash', { id: 'sun', x: f.x, y: f.y }, {}); }
         if (this.belief && !f.front) continue;
         for (const p of this.probes) {
-          if (p.dead || p.activeFrom > this.i) continue;
+          if (p.dead || p.hard || p.activeFrom > this.i) continue;
           const d = Math.hypot(p.x - f.x, p.y - f.y), a = R * f.beta;
           if (d <= a && d >= (R - f.dur) * f.beta && !p.shield) { this.kill(p, 'solar particles'); }
           else if (d <= a && d >= (R - f.dur) * f.beta && !f.hit[p.id]) { f.hit[p.id] = 1; this.report(p, 'safe', p.name + ' is in the particle storm, shield up'); }
