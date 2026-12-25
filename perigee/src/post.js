@@ -128,7 +128,7 @@ export class Post {
     let src = this.main; const D = this.down.uniforms;
     this.mips.forEach((m, i) => { D.t.value = src.texture; D.uD.value.set(1 / src.width, 1 / src.height); D.uFirst.value = i ? 0 : 1; this.run(this.down, m); src = m; });
     const U = this.up.uniforms; for (let i = this.N - 2; i >= 0; i--) { U.t.value = src.texture; U.t2.value = this.mips[i].texture; U.uD.value.set(1 / src.width, 1 / src.height); U.uW.value = 1; this.run(this.up, this.ups[i]); src = this.ups[i]; }
-    const F = this.f; F.t.value = this.lens ? this.blurFar(cam) : this.main.texture; F.tB.value = src.texture; F.tA.value = this.a.texture; F.uAsp.value = this.w / this.h;
+    const F = this.f; F.t.value = this.lens ? this.blurFar(cam) : this.main.texture; F.tB.value = src.texture; F.tA.value = this.lens ? this.lx.one : this.a.texture; F.uAsp.value = this.w / this.h;
     this.run(this.fin, null);
   }
 }

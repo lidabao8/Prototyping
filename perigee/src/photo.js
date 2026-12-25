@@ -53,12 +53,19 @@ SYS.push({ id: 'photo', frame(g, dt) { g.photo?.update(dt); } });
 // ---- a lens with one focus distance: each point takes the light of its neighbors inside its circle
 const V = 'precision highp float; in vec3 position; out vec2 uv; void main(){ uv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }';
 Object.assign(Post.prototype, {
+  // The shade in corners and the light in the air join the picture first, so they blur too. The last pass takes the noise out of the blur.
   blurFar() {
-    if (!this.dof) this.dof = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: V, fragmentShader: `precision highp float; in vec2 uv; out vec4 o; uniform sampler2D t,tD; uniform mat4 uInvP; uniform float uF,uA,uAsp,uMax;
+    const M = this.main, X = this.lx ||= {}; if (!X.dof) {
+      const P = (f, u) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: V, fragmentShader: 'precision highp float; in vec2 uv; out vec4 o; ' + f, uniforms: u }), v = value => ({ value });
+      X.pre = P(`uniform sampler2D t,tA; uniform float uExp; uniform vec3 uVolC; void main(){ vec3 s=min(texture(t,uv).rgb,vec3(40.)); vec2 a=texture(tA,uv).rg; s*=mix(mix(vec3(.05,.045,.05),vec3(1.),a.r),vec3(1.),smoothstep(1.2,5.,dot(s,vec3(.3,.6,.1))*uExp)); o=vec4(s+a.g*uVolC,1.); }`, { t: v(null), tA: v(null), uExp: this.f.uExp, uVolC: this.f.uVolC });
+      X.dof = P(`uniform sampler2D t,tD; uniform mat4 uInvP; uniform float uF,uA,uAsp,uMax;
       float z(vec2 u){ vec4 p=uInvP*vec4(u*2.-1.,texture(tD,u).r*2.-1.,1.); return min(-p.z/p.w,900.); }
       float coc(float d){ return clamp(uA*abs(1./uF-1./d)*uF,0.,uMax); }
-      void main(){ float d=z(uv), c=coc(d); vec3 s=min(texture(t,uv).rgb,vec3(40.)); float w=1.; const float N=96.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-        for(float i=.5;i<N;i++){ float r=sqrt((i-.5+j)/N)*uMax, a=i*2.39996+j*6.2832; vec2 u=uv+vec2(cos(a)/uAsp,sin(a))*r; float q=z(u), k=coc(q); if(q>d) k=min(k,c*1.15); float m=smoothstep(r-uMax*.13,r+uMax*.02,k); if(m<=0.) continue; vec3 x=min(texture(t,u).rgb,vec3(40.)); m*=1.+min(dot(x,vec3(.33)),12.)*.12; s+=x*m; w+=m; } o=vec4(s/w,1.); }`, uniforms: { t: { value: null }, tD: { value: null }, uInvP: this.shared.uInvP, uF: { value: 5 }, uA: { value: .02 }, uAsp: { value: 1 }, uMax: { value: .03 } } });
-    const M = this.main; if (!this.lensT) this.lensT = new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, depthBuffer: false }); this.lensT.setSize(this.w, this.h); const U = this.dof.uniforms, L = this.lens; U.t.value = M.texture; U.tD.value = M.depthTexture; U.uF.value = L.focus; U.uA.value = L.ap; U.uAsp.value = this.w / this.h; U.uMax.value = Math.min(.045, L.ap * 1.6 + .004); this.run(this.dof, this.lensT); return this.lensT.texture; },
-  dropLens() { this.lensT?.dispose(); this.lensT = null; },
+      void main(){ float d=z(uv), c=coc(d); vec3 s=texture(t,uv).rgb; float w=1.; const float N=96.; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        for(float i=.5;i<N;i++){ float r=sqrt((i-.5+j)/N)*uMax, a=i*2.39996+j*6.2832; vec2 u=uv+vec2(cos(a)/uAsp,sin(a))*r; float q=z(u), k=coc(q); if(q>d) k=min(k,c*1.15); float m=smoothstep(r-uMax*.13,r+uMax*.02,k); if(m<=0.) continue; vec3 x=texture(t,u).rgb; m*=1.+min(dot(x,vec3(.33)),12.)*.12; s+=x*m; w+=m; } o=vec4(s/w,c); }`, { t: v(null), tD: v(null), uInvP: this.shared.uInvP, uF: v(5), uA: v(.02), uAsp: v(1), uMax: v(.03) });
+      X.end = P(`uniform sampler2D t; uniform float uAsp; void main(){ vec4 c=texture(t,uv); vec3 s=c.rgb; float w=1.; for(float i=.5;i<20.;i++){ float a=i*2.39996; vec2 u=uv+vec2(cos(a)/uAsp,sin(a))*sqrt(i/20.)*c.a*.36; vec4 q=texture(t,u); float m=smoothstep(.35,.9,(q.a+1e-4)/(c.a+1e-4)); s+=min(q.rgb,vec3(24.))*m; w+=m; } o=vec4(s/w,1.); }`, { t: v(null), uAsp: v(1) });
+      X.a = [0, 1].map(() => new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, depthBuffer: false })); X.one = new THREE.DataTexture(new Float32Array([1, 0, 1, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType); X.one.needsUpdate = true; }
+    const U = X.dof.uniforms, L = this.lens, [a, b] = X.a; a.setSize(this.w, this.h); b.setSize(this.w, this.h); X.pre.uniforms.t.value = M.texture; X.pre.uniforms.tA.value = this.a.texture; this.run(X.pre, a);
+    U.t.value = a.texture; U.tD.value = M.depthTexture; U.uF.value = L.focus; U.uA.value = L.ap; U.uAsp.value = X.end.uniforms.uAsp.value = this.w / this.h; U.uMax.value = Math.min(.045, L.ap * 1.6 + .004); this.run(X.dof, b); X.end.uniforms.t.value = b.texture; this.run(X.end, a); return a.texture; },
+  dropLens() { const X = this.lx; if (!X) return; for (const k of ['pre', 'dof', 'end', 'one']) X[k].dispose(); for (const t of X.a) t.dispose(); this.lx = null; },
 });
