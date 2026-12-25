@@ -41,7 +41,7 @@ export class Shop {
     const j = this.job; this.bad = null; this.checks = this.check(); if (this.checks.some(c => c.hard && !c.ok)) { this.ready = false; return; }
     try {
       if (this.body) { this.res = bench(j, this.shape, this.al); this.P = this.res.P || null; }
-      else { const c = this.cond, k = this.kit, re = this.re; this.P = new Polar(this.shape, quick || !j?.kit && !this.free ? [re] : [re * .55, re, re * 2]); if (j?.bench) { this.res = this.benchAt(); } else if (k && !quick) this.facts(); }
+      else { const c = this.cond, k = this.kit, re = this.re; this.P = new Polar(this.shape, quick || !j?.kit && !this.free ? [re] : [re * .55, re, re * 2], 0, quick); if (j?.bench) { this.res = this.benchAt(); } else if (k && !quick) this.facts(); }
       this.ready = this.checks.every(c => c.ok); this.slipA = null;
     } catch (e) { this.ready = false; this.P = null; }
   }

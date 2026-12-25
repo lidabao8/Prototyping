@@ -10,12 +10,17 @@ export const AIR = {
 
 /** Coefficients of a section over the whole circle, for a few Reynolds numbers. */
 export class Polar {
-  constructor(shape, res, flap = 0) {
+  constructor(shape, res, flap = 0, quick = false) {
     this.sec = shape instanceof Section ? shape : new Section(shape); this.res = res; this.al = []; this.t = [];
     for (let a = -180; a < -34; a += 6) this.al.push(a); for (let a = -34; a <= 34; a++) this.al.push(a); for (let a = 40; a <= 180; a += 6) this.al.push(a); if (this.al.at(-1) < 180) this.al.push(180);
     this.sep = [];
     for (const re of res) {
-      const raw = this.al.map(a => this.sec.at(a * rad, re)), n = raw.length, W = raw.map(r => r.w);
+      const raw = this.al.map(a => quick && Math.abs(a) < 34 && a % 3 ? null : this.sec.at(a * rad, re)), n = raw.length;
+      if (quick) { // while dragging: every third degree, and a blend between
+        const known = raw.map((r, i) => r ? i : -1).filter(i => i >= 0), mix = (a, b, t) => { const o = {}; for (const k of ['cl', 'cd', 'cm', 'w', 'fu', 'fl']) o[k] = lerp(a[k], b[k], t); if (a.parts?.att && b.parts?.att) o.parts = { S: mix(a.parts.S, b.parts.S, t), att: mix(a.parts.att, b.parts.att, t) }; return o; };
+        for (let q = 1; q < known.length; q++) for (let i = known[q - 1] + 1; i < known[q]; i++) raw[i] = mix(raw[known[q - 1]], raw[known[q]], (this.al[i] - this.al[known[q - 1]]) / (this.al[known[q]] - this.al[known[q - 1]]));
+      }
+      const W = raw.map(r => r.w);
       // The share of attached flow comes from a search and can jump. Take the middle of five neighbours, then a light average.
       const med = W.map((w, i) => { if (Math.abs(this.al[i]) > 30) return w; const v = []; for (let k = -2; k <= 2; k++) v.push(W[i + k]); return v.sort((a, b) => a - b)[2]; });
       const ws = med.map((w, i) => Math.abs(this.al[i]) > 30 ? w : (med[i - 1] + 2 * w + med[i + 1]) / 4);

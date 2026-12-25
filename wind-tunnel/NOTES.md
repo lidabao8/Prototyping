@@ -97,5 +97,6 @@ The stunt job was passed by the test pilot, and by the clumsy player with key pr
 ## Next steps
 
 1. Open it in a real browser. Check the smoke speed, the sound level and the feel of the first job.
-2. Let a person play. The marks were set with scripted players, so some will be too easy or too hard.
-3. When Terence says yes: put the folder on `main`, add a card and a picture to `index.html` and `covers/`, and a row to the README.
+2. Cable freight lands hard: no scripted player got its third rivet (touch down under 2 m/s). The other third rivets on the test bench were checked: 4.4 N is possible for the tube (limit 4.9) and 10.3 N for the car wing (limit 16).
+3. Let a person play. The marks were set with scripted players, so some will be too easy or too hard.
+4. When Terence says yes: put the folder on `main`, add a card and a picture to `index.html` and `covers/`, and a row to the README.
