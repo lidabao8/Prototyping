@@ -13,7 +13,7 @@ in vec3 vDir; out vec4 o;   // vDir is in the frame of the planet: +Y is away fr
 uniform vec3 uSun; uniform mat3 uEarth; uniform sampler2D tDay, tNight, tCloud;
 uniform float uT, uAlt, uNoSun, uLow; uniform vec3 uPole; uniform mat3 uSky;
 uniform float uStorm; uniform mat3 uMag; uniform sampler2D tAur;
-uniform float uSunK, uDust, uGR; uniform vec3 uG, uShine; uniform mat3 uMoonM; uniform vec4 uV[6]; // uSunK: the part of the Sun that shows. uG, uGR: center and size of the second body, in planet radii
+uniform float uSunK, uDust, uGR; uniform vec3 uG, uShine; uniform mat3 uMoonM; uniform vec4 uV[4]; // uSunK: the part of the Sun that shows. uG, uGR: center and size of the second body, in planet radii
 uniform float uZoom; // makes the stars sharper through the telescope
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
@@ -282,16 +282,18 @@ vec4 bigG(vec3 o,vec3 rd,out float T1){
 const ice = giantFar + /* glsl */`
 float hg(float c){ return .055+.70/pow(1.50-1.40*c,1.5)*.13+pow(max(c,0.),90.)*1.6; } // ice grains send most light forward
 // Geysers. A ray crosses each jet almost in a straight line, so its light has an exact integral. No steps, no noise.
-vec3 plumes(vec3 ro,vec3 rd,float tm){
-  vec3 L=vec3(0.); float cs=dot(rd,uSun), ph=hg(cs)*uSunK;
-  for(int i=0;i<6;i++){ vec4 V=uV[i]; if(V.w<=0.) continue; vec3 v=V.xyz, X=normalize(cross(v,vec3(.31,.17,.93))), Y=cross(v,X); float id=dot(v,vec3(0.,1.,0.));
-    vec3 m=ro-v*1.16; float bb=dot(m,rd); if(length(m-rd*min(bb,0.)*1.)>.95) continue;
-    for(int j=0;j<4;j++){ float fj=float(j), an=fj*2.1+dot(V.xyz,vec3(0.))+1.; vec3 A=normalize(v+(X*cos(an)+Y*sin(an))*(j==0?0.:.13)), F=v+(X*cos(an)*.5+Y*sin(an)*1.6)*(j==0?0.:.012);
-      vec3 w0=ro-F; float b=dot(rd,A), d=dot(rd,w0), e=dot(A,w0), dn=max(1.-b*b,.012), s=(b*e-d)/dn, h=max((e-b*d)/dn,0.), sm=clamp(s,0.,tm); h=max(dot(ro+rd*sm-F,A),0.); 
-      float tall=(j==0?.34:.20)*(.7+.5*V.w), w=(.010+.30*pow(h,.85))*(j==0?1.:.55), vd; vec3 p=ro+rd*s; vd=length(w0+rd*s-A*dot(w0+rd*s,A)); float x=vd/w; if(x>3.) continue; float sn=sqrt(dn);
-      float cut=.5*(tanh(clamp(1.2*(tm-s)*sn/w,-6.,6.))-tanh(clamp(-1.2*s*sn/w,-6.,6.))); float rho=exp(-h/tall)*.0062/(w+.004)/sn*exp(-x*x)*cut; if(rho<1e-5) continue;
-      vec3 q=ro+rd*sm; vec3 r=q-F; float a=atan(dot(r,Y),dot(r,X)), k=n3(vec3(cos(a)*2.6+fj*7.,sin(a)*2.6+x*2.2,h*17.-uT*.16)), k2=n3(vec3(cos(a)*8.,sin(a)*8.+fj*3.,h*46.-uT*.42)); rho*=mix(1.,.35+1.0*k+.5*k2,smoothstep(.02,.09,h)*.8);
-      float bs=dot(q,uSun), lit=bs<0.?smoothstep(.995,1.035,sqrt(max(dot(q,q)-bs*bs,0.))):1.; L+=rho*V.w*(vec3(.93,.97,1.05)*lit*ph*11.+uShine*.42); } }
+uniform vec4 uJA[12], uJF[12]; uniform vec3 uVX[4]; // each vent has one wide jet and two thin ones. uJA: its axis, and its height. uJF: its foot, and its width
+float ss(float x){ return x/sqrt(1.+x*x); }
+float hot; // the light that the ice grains send to the camera. It is the same for all jets, and is made once
+// Light of one jet. x2: how far the ray is from it, in widths, squared
+vec3 jet(vec3 ro,vec3 rd,float tm,vec4 J,vec4 K,vec3 X,vec4 V,float k,out float x2){
+  vec3 w0=ro-K.xyz; float b=dot(rd,J.xyz), d=dot(rd,w0), e=dot(J.xyz,w0), dn=max(1.-b*b,.012), s=(b*e-d)/dn, g=e+b*s, sm=clamp(s,0.,tm), h=max(e+b*sm,0.), w=(.010+.30*pow(h,.85))*K.w; x2=(dot(w0,w0)+s*(2.*d+s)-g*g)/(w*w); if(x2>4.6) return vec3(0.);
+  float sn=sqrt(dn), rho=exp(-h/J.w-x2)*.0062/((w+.004)*sn); if(rho<2e-4) return vec3(0.); float z=1.4*sn/w; rho=(rho-2e-4)*.5*(ss(z*(tm-s))+ss(z*s));
+  vec3 q=ro+rd*sm, r=q-K.xyz; if(hot<0.) hot=hg(dot(rd,uSun))*uSunK*11.; vec2 c=vec2(dot(r,X),dot(r,cross(V.xyz,X)))/w; vec4 N=textureLod(tAur,c*.13+vec2(h*.42-uT*.0045,k),0.); rho*=mix(1.,.15+1.1*N.r+1.6*N.b*N.g,smoothstep(.02,.09,h)*.8); // the coordinates widen with the jet, so the noise makes streaks along it
+  float bs=dot(q,uSun), lit=bs<0.?smoothstep(.995,1.035,sqrt(max(dot(q,q)-bs*bs,0.))):1.; return rho*V.w*(vec3(.93,.97,1.05)*(lit*hot)+uShine*.42); }
+vec3 plumes(vec3 ro,vec3 rd,float tm){ // the vents are sorted: the nearest is first. Far from the wide jet there are no thin ones
+  vec3 L=vec3(0.); float x2,y; hot=-1.;
+${[0, 1, 2, 3].map(i => `  if(uV[${i}].w>0.){ L+=jet(ro,rd,tm,uJA[${i * 3}],uJF[${i * 3}],uVX[${i}],uV[${i}],${(i * .21).toFixed(2)},x2); if(x2<11.5) L+=jet(ro,rd,tm,uJA[${i * 3 + 1}],uJF[${i * 3 + 1}],uVX[${i}],uV[${i}],${(i * .21 + .37).toFixed(2)},y)+jet(ro,rd,tm,uJA[${i * 3 + 2}],uJF[${i * 3 + 2}],uVX[${i}],uV[${i}],${(i * .21 + .74).toFixed(2)},y); }`).join('\n')}
   return L; }
 vec3 shade(vec3 rd){
   float D=1.+uAlt; vec3 ro=vec3(0,D,0); float b=dot(ro,rd), pd=D*length(rd.xz), disc=1.-pd*pd, sv=1., tm=1e3; vec3 col=vec3(0.), gd=normalize(uG); bool hit=disc>0.&&b<0.;
@@ -299,7 +301,7 @@ vec3 shade(vec3 rd){
     float t=-b-sqrt(max(disc,0.)); tm=t; vec3 n=ro+rd*t, e=uEarth*n, v=-rd, sb=uEarth*uSun, gb=uEarth*gd; vec2 uv,dx,dy; mapAt(e,uv,dx,dy); float mu=dot(n,uSun), cosv=max(dot(n,v),0.), fp=gX*t/max(cosv,.10);
     vec4 T=samp(tDay,uv,dx,dy), N=samp(tNight,uv,dx,dy); vec3 alb=T.rgb*T.rgb, E=east(e), No=cross(e,E); vec2 sl=(N.rg-.5)*2.; vec3 g=E*sl.x+No*sl.y; float ro_=N.b, bl=clamp((alb.b-alb.r)*2.4,0.,1.);
     if(uLow<.5){ float f=95., a=.20, h=0.; for(int i=0;i<5;i++){ float w=1.-smoothstep(.22,.60,f*fp); if(w<=0.) break; vec4 q=nd(e*f+float(i)*7.); float r=i>0&&i<3?1.:0., sg=q.x>.5?-1.:1.; g+=mix(q.yzw,q.yzw*sg*1.3,r)*a*w; h+=(q.x-.5)*w; f*=2.31; a*=.90; }
-      float w=1.-smoothstep(.12,.40,130.*fp); if(w>0.){ vec3 q=e*88.+(vec3(n3(e*31.),n3(e*31.+9.),n3(e*31.+21.))-.5)*2.6, bq=floor(q-.5), n1=vec3(0.),n2=vec3(0.); float d1=9.,d2=9.; for(int i=0;i<8;i++){ vec3 c=bq+vec3(float(i&1),float((i>>1)&1),float((i>>2)&1)), v=c+.15+.7*h33(c)-q; float d=dot(v,v); if(d<d1){ d2=d1; n2=n1; d1=d; n1=v; } else if(d<d2){ d2=d; n2=v; } }
+      float w=1.-smoothstep(.12,.40,130.*fp); if(w>0.){ vec3 q=e*88.+nd(e*31.).yzw*1.1, bq=floor(q-.5), n1=vec3(0.),n2=vec3(0.); float d1=9.,d2=9.; for(int i=0;i<8;i++){ vec3 c=bq+vec3(float(i&1),float((i>>1)&1),float((i>>2)&1)), v=c+.15+.7*h33(c)-q; float d=dot(v,v); if(d<d1){ d2=d1; n2=n1; d1=d; n1=v; } else if(d<d2){ d2=d; n2=v; } }
         vec3 en=n2-n1; float L1=length(en), ed=(d2-d1)/(2.*max(L1,.1)), k1=exp(-ed*ed*620.)*smoothstep(.36,.60,n3(e*23.+3.))*smoothstep(1.3,.8,L1); // plates of ice, with fine blue cracks between them
         g+=en/L1*k1*.75*w; float k=k1*w*(1.-N.a*.5); alb=mix(alb,vec3(.30,.55,.70),k*.62); }
       w=1.-smoothstep(.10,.34,170.*fp); if(w>0.&&ro_>.3){ vec4 q=pits(e,170.,(ro_-.25)*.62,.42); g+=q.xyz*w; h+=q.w*.05*w; }
@@ -375,7 +377,7 @@ export class Sky {
       tDay: { value: maps.day }, tNight: { value: maps.night }, tCloud: { value: maps.cloud },
       uT: { value: 0 }, uAlt: { value: ALT }, uNoSun: { value: 0 }, uZoom: { value: 1 }, uLow: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uInv: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
       uStorm: { value: 0 }, uMag: { value: new THREE.Matrix3() }, tAur: { value: auroraNoise() },   // uStorm: aurora strength, 0 to 1. Solar storms set it.
-      uSunK: { value: 1 }, uDust: { value: 0 }, uG: { value: new THREE.Vector3(0, 0, 9) }, uGR: { value: 1 }, uShine: { value: new THREE.Vector3() }, uMoonM: { value: new THREE.Matrix3() }, uV: { value: new Float32Array(24) },
+      uSunK: { value: 1 }, uDust: { value: 0 }, uG: { value: new THREE.Vector3(0, 0, 9) }, uGR: { value: 1 }, uShine: { value: new THREE.Vector3() }, uMoonM: { value: new THREE.Matrix3() }, uV: { value: new Float32Array(16) }, uJA: { value: new Float32Array(48) }, uJF: { value: new Float32Array(48) }, uVX: { value: new Float32Array(12) },
     };
     this.vs = 'uniform mat4 uInvView; uniform mat3 uTilt;\n' + vert; this.kinds = {}; this.mesh = new THREE.Mesh(g, this.kind('giant'));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 900;
@@ -416,7 +418,7 @@ export class Sky {
     u.uShine.value.set(.98, .80, .60).multiplyScalar(k * 1.05); this.shine = k; this.earthLit = Math.max(this.earthLit * (.03 + .97 * sh), k * .55);
     // the vents nearest to the station
     let n = 0, near = 0; const w = this.vw ||= VENTS.map(v => ({ v: V(), p: V().set(...v), d: 0, i: 0 })); this.e3.copy(u.uEarth.value).transpose(); w.forEach((q, i) => { q.v.copy(q.p).applyMatrix3(this.e3); q.d = q.v.y; q.i = i; }); w.sort((a, b) => b.d - a.d);
-    for (; n < 6; n++) { const q = w[n], a = u.uV.value, h = .55 + .45 * Math.sin(q.i * 2.4 + t * .0041) ** 2; a[n * 4] = q.v.x; a[n * 4 + 1] = q.v.y; a[n * 4 + 2] = q.v.z; a[n * 4 + 3] = q.d > -.2 ? h : 0; const r = up * Math.sin(Math.acos(Math.min(q.d, 1))) / plumeW(this.alt); if (q.d > .5) near = Math.max(near, h * Math.exp(-r * r)); } this.plume = near;
+    for (; n < 4; n++) { const q = w[n], a = u.uV.value, h = .55 + .45 * Math.sin(q.i * 2.4 + t * .0041) ** 2; a[n * 4] = q.v.x; a[n * 4 + 1] = q.v.y; a[n * 4 + 2] = q.v.z; a[n * 4 + 3] = q.d > -.2 ? h : 0; const r = up * Math.sin(Math.acos(Math.min(q.d, 1))) / plumeW(this.alt); if (q.d > .5) near = Math.max(near, h * Math.exp(-r * r)); jets(u, n, q.v, h); } this.plume = near;
   }
   shadow(t, l = this.moon(t), orb = this.orb) { const G = BODY.giant.R, a = BODY.ice.orbit, L = moonDir(l), s = this.sunI, th = this.angle(t), r = (1 + (orb ? orb.alt(t) : this.alt)) * BODY.ice.R / G; let x = L[0] * a, y = 0, z = L[2] * a; if (orb?.left()) return 1; x += Math.cos(th) * r; y += Math.sin(th) * SI * r; z -= Math.sin(th) * CI * r; const b = x * s.x + y * s.y + z * s.z; if (b > 0) return 1; return THREE.MathUtils.smoothstep(Math.sqrt(Math.max(x * x + y * y + z * z - b * b, 0)), .985, 1.012); } // the part of the Sun that the giant leaves free
   // --- the dark moon of Mars. It is drawn larger than it is, so that its shape shows.
@@ -435,4 +437,8 @@ export class Sky {
   hides(d) { if (!this.W.month && !this.W.sky.phobos) return false; const u = this.u, g = X.copy(u.uG.value), D = 1 + this.alt; if (this.W.month) g.y -= D; const e = Y.copy(d).applyMatrix3(u.uTilt.value), b = e.dot(g); return b > 0 && g.lengthSq() - b * b < u.uGR.value ** 2; }
 }
 const V = () => new THREE.Vector3(), X = V(), Y = V(), SI = Math.sin(INC), CI = Math.cos(INC);
+// The jets of the vent n for the shader. v: its direction, k: its strength
+function jets(u, n, v, k) { const A = u.uJA.value, F = u.uJF.value, x = X.set(v.y * .93 - v.z * .17, v.z * .31 - v.x * .93, v.x * .17 - v.y * .31).normalize(), y = Y.crossVectors(v, x); u.uVX.value.set([x.x, x.y, x.z], n * 3);
+  for (let j = 0; j < 3; j++) { const a = j * 2.6 + 1, c = j ? Math.cos(a) : 0, s = j ? Math.sin(a) : 0, i = (n * 3 + j) * 4, q = JD.copy(v).addScaledVector(x, c * .13).addScaledVector(y, s * .13).normalize(); A[i] = q.x; A[i + 1] = q.y; A[i + 2] = q.z; A[i + 3] = (j ? .20 : .34) * (.7 + .5 * k); q.copy(v).addScaledVector(x, c * .006).addScaledVector(y, s * .0192); F[i] = q.x; F[i + 1] = q.y; F[i + 2] = q.z; F[i + 3] = j ? .55 : 1; } }
+const JD = V();
 export const plumeW = z => .010 + .30 * z ** .85; // half width of a geyser at the height z, in radii. The shader has the same line
