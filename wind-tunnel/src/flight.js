@@ -141,7 +141,7 @@ export class Flight {
         const vz = this.vz + this.q * wx * ct - this.vx * Math.tan(sl), wt = m * g / k.wheels.length;
         const c0 = .055 * k.gear, we = wt * Math.max(1, 6 / g), N = clamp(we * d / c0 - vz * we * 1.1 / Math.sqrt(9.8 * c0), 0, we * 14); this.onGround = true;
         if (!this.touch || this.t - this.lastG > 1.2) { this.touch = { vz: -vz, x: this.x, t: this.t, th: this.th }; this.hit(-vz, sl); if (this.dead) return; } this.lastG = this.t;
-        const mu = (G.rough && G.rough(px) || .025) + (this.brake ? .32 : 0), fr = -Math.sign(this.vx) * Math.min(mu * N, Math.abs(this.vx) * m * 4);
+        const mu = (G.rough && G.rough(px) || .025) + (this.brake ? k.grip || .32 : 0), fr = -Math.sign(this.vx) * Math.min(mu * N, Math.abs(this.vx) * m * 4);
         fx += fr - N * Math.sin(sl); fz += N * Math.cos(sl); M += N * (wx * ct + wz * st) + fr * wz * .6;
       }
     } else if (this.z - k.gear <= gz) { this.z = gz + k.gear; this.hit(-this.vz, sl); if (!this.dead) { this.landed = true; this.dead = 'down'; } return; }
@@ -155,7 +155,7 @@ export class Flight {
     this.vx += fx / m * dt; this.vz += fz / m * dt; const I = k.inertia || m * (k.length || 2) ** 2 * .06; this.q = clamp(this.q + M / I * dt, -9 * (k.fast || 1), 9 * (k.fast || 1));
     if (this.onGround) this.q *= 1 - Math.min(1, dt * 3);
     this.x += this.vx * dt; this.z += this.vz * dt; this.th += this.q * dt; if (this.th > PI) { this.th -= 2 * PI; this.ref -= 2 * PI; } if (this.th < -PI) { this.th += 2 * PI; this.ref += 2 * PI; }
-    if (c.w < .55 && V > 3 && !this.onGround) { if (this.stallT === 0) this.stalls++; this.stallT = .6; } else this.stallT = Math.max(0, this.stallT - dt);
+    if (c.w < .55 && V > 3 && !this.onGround && (this.al > this.polar.stall + .02 || this.al < Math.max(-this.polar.stall * 1.1, this.polar.zero - 10 * rad))) { if (this.stallT === 0) this.stalls++; this.stallT = .6; } else this.stallT = Math.max(0, this.stallT - dt);
     if (!isFinite(this.x + this.z + this.th)) this.crash('It came apart.');
   }
   hit(v, slope) { const k = this.kit, lim = k.sink || 3.2; if (v > lim) this.crash('It came down at ' + v.toFixed(1) + ' m/s. The gear takes ' + lim.toFixed(1) + '.'); else if (Math.abs(slope) > .3 && this.V > 6) this.crash('The ground is too steep there.'); }

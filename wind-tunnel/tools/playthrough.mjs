@@ -1,0 +1,24 @@
+// Plays the campaign through the real screens, with clicks, drags and key presses. node tools/playthrough.mjs [from] [to] [shots]
+import { start, outDir } from './rig.mjs'; import { JOBS } from '../src/jobs.js'; import { hand, make, GOOD } from './hand.mjs'; import { plate, box, respace, naca, ellipse } from '../src/shapes.js'; import { bench } from '../src/shop.js';
+const a = +(process.argv[2] ?? 0), b = +(process.argv[3] ?? JOBS.length), shots = process.argv[4]; const save = { v: 1, marks: {}, shapes: {}, seen: {}, shelf: [], wall: [], set: {}, tries: 0, metres: 0 }; if (a) JOBS.slice(0, a).forEach(j => { save.marks[j.id] = [true, false, false]; });
+const R = start(1280, 720, save), { app, u } = R, S = () => app.screen, log = (...m) => console.log(...m); R.run(.3); const wait = () => R.run(.2);
+function put(shape) { S().put(shape); wait(); }
+const body = { strut: () => { // a teardrop round the tube, drawn by hand as one loop
+  const P = [], n = 46; const up = []; for (let i = 0; i <= n; i++) { const x = i / n, y = x < .3 ? .19 * Math.sqrt(1 - ((.3 - x) / .3) ** 2) : .19 * (1 - ((x - .3) / .69) ** 1.7); up.push([.005 + x * .985, Math.max(.006, y)]); } for (const p of up) P.push(p); for (const [x, y] of up.slice().reverse()) P.push([x, -y]); return P; }, drop: () => box(.52, .79).map(([x, y]) => [x + .2, y]) };
+for (let i = a; i < b; i++) {
+  const j = JOBS[i]; if (app.name !== 'shop' || S().job !== j) { app.overlay = null; app.go('jobs'); wait(); R.click('j' + j.id); } wait(); if (S().help) R.click('hok');
+  if (S().job !== j) { log(j.id, 'did not open'); process.exitCode = 1; break; }
+  if (i === 0) { // the first job is done only with the mouse: bend with the slider, then pull the top edge
+    const z = R.zone('slcam'); R.drag([[z.x + 10 + (z.w - 20) * .5, z.y + z.h / 2], [z.x + z.w * .62, z.y + z.h / 2], [z.x + z.w * .76, z.y + z.h / 2]]); wait(); const [px, py] = S().toView(.3, .06); R.drag([[px, py], [px, py - 6], [px, py - 13]]); wait(); log('drawn by mouse: thick', S().t0.toFixed(3), 'camber', S().P.sec.camber.toFixed(3), 'undo steps', S().hist.length); }
+  else if (body[j.id]) { if (j.id === 'strut') { R.click('tooldraw'); const L = body.strut().map(p => S().toView(...p)); R.drag(L); wait(); } else put(respace(body[j.id]())); }
+  else if (j.id === 'car') { put(naca('5410', 60).map(([x, y]) => [x, -y]).reverse()); S().setAl(-7); wait(); }
+  else if (j.id === 'dart') { put(plate(.05, .4, .04).map(([p, c]) => { const e = Math.max(0, (p - .72) / .28); return [p, c + Math.tan(8 * Math.PI / 180) * .28 * e * e * .75]; })); Object.assign(S().setup, { cg: .27, up: 18, v: 13 }); wait(); }
+  else put(make(GOOD[j.id])); if (shots) { R.run(1.5); R.shot(outDir + '/p-' + j.id + '-shop.jpg'); }
+  if (!S().ready) { log(j.id, 'not ready:', S().checks.filter(c => !c.ok).map(c => c.text).join('; ')); process.exitCode = 1; break; }
+  R.click('fly'); if (j.kind === 'bench') { wait(); const m = app.overlay.m; log(j.id.padEnd(9), m.map(q => q ? 'o' : '.').join(''), JSON.stringify(S().res, (k, v) => k === 'P' ? undefined : typeof v === 'number' ? +v.toFixed(3) : v)); if (shots) R.shot(outDir + '/p-' + j.id + '-res.jpg'); if (!m[0]) { process.exitCode = 1; break; } R.click('q1'); continue; }
+  const F = S(); app.tunnel.link.on = false; F.window = false; let t = 0; const slow = F.slow || 1, h = j.legs?.length ? hand(j.legs, slow) : null; if (F.kind !== 'throw') { R.run(.3); R.key('Space'); }
+  let auto = null; if (j.stunt) { const { Run } = await import('../src/run.js'); auto = new Run(j, F.shape, { auto: true, polars: F.run.polars }).f.auto; const run = new Run(j, F.shape, { auto: true, polars: F.run.polars }); F.run = run; F.f = run.f; run.f.assist = true; F.auto = true; }
+  while (F.state !== 'done' && t < 1500) { if (h) { const k = h(F.f, 1 / 30 / slow); u.keys.clear(); if (k.stick > 0) u.keys.add('KeyS'); if (k.stick < 0) u.keys.add('KeyW'); if (k.thr > 0) u.keys.add('KeyD'); if (k.thr < 0) u.keys.add('KeyA'); if (k.brake) u.keys.add('Space'); if (F.kit.flaps && F.f.flap !== k.flap) u.hit.push('KeyF'); if (j.final && F.f.x > 2700 && F.f.x < 6500) u.keys.add('KeyT'); } if (F.drop && !F.drop.free && F.drop.x > F.aim()) u.hit.push('Space'); app.frame(1 / 30); t += 1 / 30; }
+  u.keys.clear(); app.tunnel.link.on = true; R.run(2.6); const O = F.run || F.drop; log(j.id.padEnd(9), F.marks.map(q => q ? 'o' : '.').join(''), F.stats(), O.why || ''); if (shots) R.shot(outDir + '/p-' + j.id + '-res.jpg'); if (!O.ok) { process.exitCode = 1; break; } R.click('r1');
+}
+if (b === JOBS.length && !process.exitCode) { log('after the last job:', app.name); if (app.name === 'ending') { for (const t of [3, 6.5, 8, 30]) { R.run(t); if (shots) R.shot(outDir + '/p-end-' + t + '.jpg'); } } } log('rivets', Object.values(app.save.marks).flat().filter(Boolean).length, 'on the wall', app.save.wall.length);
