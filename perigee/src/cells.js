@@ -55,4 +55,4 @@ export const isStore = e => e.type === 'locker' || e.type === 'hold', isCrop = e
 export const capOf = e => e.type === 'hold' ? HOLD : AUTO.cap;
 export const harvest = e => { const o = { ...CROPS[e.st.p.seed].out }; if (e.type === 'bed') for (const k in o) o[k] = Math.round(o[k] * BED.yield); return o; };
 // The name of the station: 18 letters at most, and safe to put in a page.
-export const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 18), nameHtml = s => cleanName(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 24), nameHtml = s => cleanName(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

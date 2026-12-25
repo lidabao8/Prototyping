@@ -77,7 +77,7 @@ UI.stationExtra.push(ui => { const g = ui.g, S = g.st, c = g.cf = comfort(S), d 
 const IDEAS = ['Kestrel', 'Halcyon', 'Low Harbor', 'Tern', 'Meridian', 'Lantern', 'Second Wind', 'Sparrow', 'Fair Haven', 'Long Reach', 'Juniper', 'North Light', 'Pelican', 'Quiet Bay', 'Wren', 'Foxglove', 'Little Bear', 'Cape Clear', 'Marigold', 'Swift'];
 // A text line with a button that suggests a name. on(v) gets each new name. Keys that you type here do not reach the game.
 export function nameField(g, v, on) {
-  const d = el('div', 'namef'), i = el('input'), b = el('button', 'alt sm', 'Suggest a name'); i.setAttribute('type', 'text'); i.setAttribute('maxlength', '18'); i.setAttribute('spellcheck', 'false'); i.setAttribute('autocomplete', 'off'); i.setAttribute('placeholder', 'No name'); i.setAttribute('aria-label', 'Name of the station'); i.value = v; i.setAttribute('value', v);
+  const d = el('div', 'namef'), i = el('input'), b = el('button', 'alt sm', 'Suggest a name'); i.setAttribute('type', 'text'); i.setAttribute('maxlength', '24'); i.setAttribute('spellcheck', 'false'); i.setAttribute('autocomplete', 'off'); i.setAttribute('placeholder', 'No name'); i.setAttribute('aria-label', 'Name of the station'); i.value = v; i.setAttribute('value', v);
   i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') i.blur(); }; i.onkeyup = e => e.stopPropagation(); i.oninput = () => on(clean(i.value)); i.onchange = () => { i.value = clean(i.value); on(i.value); }; i.onfocus = () => { g.typing = 1; }; i.onblur = () => { g.typing = 0; };
   b.onclick = () => { let q; do q = IDEAS[R() * IDEAS.length | 0]; while (q === i.value); i.value = q; i.setAttribute('value', q); on(q); g.snd.play('ui'); }; d.append(i, b); return d; }
 function rename(v) { const S = G.st; v = clean(v); if (S.name === v) return; S.name = v; letter(S); }
@@ -179,7 +179,7 @@ export function pluck(f, g = .3, at = 0, d = 2.2, bright = .5) {
   const s = G?.snd; if (!s?.ctx) return; const C = s.ctx, id = Math.round(f * 10) + '|' + bright; let b = tones[id]; if (!b || b.C !== C) { const r = C.sampleRate, n = r * 2.6 | 0, q = C.createBuffer(1, n, r), x = q.getChannelData(0), p = Math.max(2, Math.round(r / f - .5)); let l = 0; for (let i = 0; i < p; i++) { const w = R() * 2 - 1; l += (w - l) * (.25 + bright * .7); x[i] = l; } const k = Math.pow(.001, 1 / (f * 2.4)); for (let i = p; i < n; i++) x[i] = (x[i - p] + x[i - p + 1]) * .5 * Math.min(k, .9992); let m = .01; for (let i = 0; i < n; i += 7) m = Math.max(m, Math.abs(x[i])); for (let i = 0; i < n; i++) x[i] *= Math.min(1, (n - i) / 900) / m; b = tones[id] = { C, q }; }
   const t = C.currentTime + at + .005, S = C.createBufferSource(), v = C.createGain(), l = C.createBiquadFilter(); S.buffer = b.q; l.type = 'lowpass'; l.frequency.value = 900 + bright * 5200; v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.0008, t + d); S.connect(l).connect(v).connect(s.world); if (s.rev) v.connect(s.rev); S.start(t); S.stop(t + d + .05); }
 const OPEN = [73.42, 98, 146.83, 196, 246.94, 293.66], FRET = { KeyA: 5, KeyS: 7, KeyD: 12 }; // open G tuning, so every chord is a clean one
-function take(o) { if (G.pl.helmet) { G.snd.play('no'); return say('Your gloves are on', 'Play it when the cabin air is safe.'); } play = o; hold = null; o.vib = [0, 0, 0, 0, 0, 0]; o.pl = 0; const b = o.p.body; b.updateWorldMatrix(true, false); T.m.copy(b.matrixWorld); G.scene.add(b); T.m.decompose(b.position, b.quaternion, b.scale); o.home = { p: b.position.clone(), q: b.quaternion.clone() }; G.grab = { x: 0, y: 0, esc: () => putBack() }; G.snd.play('grab'); }
+function take(o) { if (G.pl.helmet) { G.snd.play('no'); return say('Your gloves are on', 'Play it when the cabin air is safe.'); } play = o; hold = null; o.vib = [0, 0, 0, 0, 0, 0]; o.pl = 0; const b = o.p.body; b.updateWorldMatrix(true, false); T.m.copy(b.matrixWorld); G.scene.add(b); T.m.decompose(b.position, b.quaternion, b.scale); o.home = { p: b.position.clone(), q: b.quaternion.clone() }; G.grab = { x: 0, y: 0, raw: 1, esc: () => putBack() }; G.snd.play('grab'); }
 function putBack(now) { const o = play; if (!o) return; play = null; if (G.grab) G.grab = null; o.back = now ? 0 : 1; if (now) stow(o); else G.snd.play('clunk', 1.7); }
 function stow(o) { const b = o.p.body; o.g.add(b); b.position.set(0, 0, .07); b.quaternion.identity(); b.scale.setScalar(1); o.back = 0; }
 function strum(o, i, at = 0, g = .34) { const k = G.k; let f = 0; for (const q in FRET) if (k[q]) f = FRET[q]; pluck(OPEN[i] * Math.pow(2, f / 12), g, at, 2.6, .55); o.vib[i] = 1; G.stats.notes = (G.stats.notes || 0) + 1; }
@@ -207,7 +207,7 @@ function weld(H, dt, inp, A) {
 
 // ------------------------------------------------------------------ the system
 const ROOMS = {
-  id: 'rooms', weld, rest: () => rest(G), comfort: () => comfort(G.st), pluck,
+  id: 'rooms', rename, weld, rest: () => rest(G), comfort: () => comfort(G.st), pluck,
   // Material for a part made by hand. A workshop wastes less of it.
   inShop: () => G.st.cellAt(G.pl.p)?.type === 'workshop',
   cost: c => { if (!ROOMS.inShop() || c.prop) return c.cost; const o = {}; for (const k in c.cost) o[k] = Math.max(1, Math.round(c.cost[k] * WORK.cost)); return o; },

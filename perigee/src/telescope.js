@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LAB, DEPART } from './data.js';
 import { MACH, SYS } from './machines.js';
 import { el, mmss } from './ui.js';
+import { fixKeys, keyText } from './keys.js';
 import { V3 } from './geo.js';
 import { rng } from './mats.js';
 import { addData } from './research.js';
@@ -105,7 +106,7 @@ function face(g, v) {
   if (!v.el) {
     let t = ''; for (let i = 0; i < 72; i++) { const a = i * 5 * D2R, r = i % 6 ? i % 2 ? 431 : 427 : 418; t += `M${(Math.sin(a) * R).toFixed(1)} ${(-Math.cos(a) * R).toFixed(1)}L${(Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}`; } let c = ''; for (const s of [-1, 1]) { c += `M${s * 24} 0H${s * 300}M0 ${s * 24}V${s * 300}`; for (let i = 1; i < 8; i++) { const q = i % 2 ? 5 : 10, x = s * (24 + i * 36); c += `M${x} ${-q}v${q * 2}M${-q} ${x}h${q * 2}`; } }
     v.el = el('div', 'scope', `<svg viewBox="-500 -500 1000 1000"><g class="iris"><path class="mask" fill-rule="evenodd" d="M-6000 -6000H6000V6000H-6000ZM${R} 0A${R} ${R} 0 1 0 ${-R} 0A${R} ${R} 0 1 0 ${R} 0Z"/><circle r="${R}" class="rim"/></g><g class="ret"><path d="${t}"/><path d="${c}"/><circle r="150"/></g>${GUIDE.map(() => '<g class="gs"><path class="br" d="M-26 -14v-12h12M14 -26h12v12M26 14v12h-12M-14 26h-12v-12"/><path class="ck" d="M-9 0l7 8 14-19"/><path class="pt" d="M0 -13l8 14h-16z"/><text></text></g>').join('')}<path class="arc"/><text class="msg" y="236"></text><text class="msg b" y="264"></text></svg><div class="sl"></div><div class="sk"><span><kbd>Click</kbd>Hold on a guide star</span><span><kbd>Mouse</kbd>Turn the telescope</span><span><kbd>E</kbd>Leave</span></div>`);
-    g.ui.r.prepend(v.el); const q = s => v.el.querySelector(s); v.dom = { iris: q('.iris'), ret: q('.ret'), arc: q('.arc'), msg: q('.msg'), sub: v.el.querySelectorAll('.msg')[1], list: q('.sl'), gs: [...v.el.querySelectorAll('.gs')].map(o => ({ o, x: o.querySelector('text'), pt: o.querySelector('.pt'), a: {} })) };
+    fixKeys(v.el); g.ui.r.prepend(v.el); const q = s => v.el.querySelector(s); v.dom = { iris: q('.iris'), ret: q('.ret'), arc: q('.arc'), msg: q('.msg'), sub: v.el.querySelectorAll('.msg')[1], list: q('.sl'), gs: [...v.el.querySelectorAll('.gs')].map(o => ({ o, x: o.querySelector('text'), pt: o.querySelector('.pt'), a: {} })) };
   }
   const o = v.dom, k = v.k * v.k * (3 - 2 * v.k), set = (n, a, s) => { const m = n.c_ ||= {}; if (m[a] !== s) { m[a] = s; n.setAttribute(a, s); } }, txt = (n, s) => { if (n.t_ !== s) n.textContent = n.t_ = s; }; set(o.iris, 'transform', `scale(${(1 + (1 - k) ** 1.5 * 2.4).toFixed(3)})`); const show = sm(v.k, .6, 1).toFixed(2); set(o.ret, 'opacity', show);
   // Guide stars: brackets on the star, or a pointer at the rim.
@@ -116,7 +117,7 @@ function face(g, v) {
     const L = Math.hypot(x, y) || 1, a = Math.atan2(x / L, y / L), ux = x / L, uy = -y / L; let r = 402; for (const u of used) if (Math.abs(((a - u + 9.4248) % 6.2832) - 3.1416) < .22) r -= 34; used.push(a); set(q.o, 'transform', `translate(${(ux * r).toFixed(1)} ${(uy * r).toFixed(1)})`); set(q.pt, 'transform', `rotate(${(a / D2R).toFixed(1)})`);
     const side = ux > .3 ? -1 : ux < -.3 ? 1 : 0; set(q.x, 'x', side * 20 + ''); set(q.x, 'y', side ? '6' : uy > 0 ? '-20' : '32'); set(q.x, 'text-anchor', side < 0 ? 'end' : side ? 'start' : 'middle'); txt(q.x, `${s.n} ${Math.round(Math.acos(cl(z, -1, 1)) / D2R)}°${hid ? ', behind the planet' : ''}`);
   });
-  set(o.arc, 'd', v.lock ? arc(v.lock.t / LAB.hold) : 'M0 0'); txt(o.msg, v.k < 1 ? '' : v.msg || (v.near ? g.sights.includes(v.near.n) ? 'You recorded this star' : v.lock ? 'Hold still' : 'Hold the mouse button to record it' : '')); let sub = ''; if (!dark && v.k >= 1) { const f = Math.floor(g.time); if (v.ds !== f) { v.ds = f; let q = 0; while (q < 600 && g.sky.visAt(g.time + q)) q += 2; v.dq = q; } sub = 'Dark in ' + mmss(v.dq); } txt(o.sub, sub);
+  set(o.arc, 'd', v.lock ? arc(v.lock.t / LAB.hold) : 'M0 0'); txt(o.msg, v.k < 1 ? '' : v.msg || (v.near ? g.sights.includes(v.near.n) ? 'You recorded this star' : v.lock ? 'Hold still' : keyText('Hold the mouse button to record it') : '')); let sub = ''; if (!dark && v.k >= 1) { const f = Math.floor(g.time); if (v.ds !== f) { v.ds = f; let q = 0; while (q < 600 && g.sky.visAt(g.time + q)) q += 2; v.dq = q; } sub = 'Dark in ' + mmss(v.dq); } txt(o.sub, sub);
   const l = `<h3>Telescope</h3><p>${g.sights.length < DEPART.sights ? `Record ${DEPART.sights} guide stars for the guidance computer.` : 'You have the sightings that you need.'}</p><table>${GUIDE.map(s => `<tr class="${g.sights.includes(s.n) ? 'ok' : ''}"><td>${s.n}</td><td>${g.sights.includes(s.n) ? 'Recorded' : ''}</td></tr>`).join('')}</table>`; if (v.lh !== l) o.list.innerHTML = v.lh = l; set(o.list, 'style', `opacity:${show}`);
 }
 SYS.push({

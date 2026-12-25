@@ -203,7 +203,7 @@ function engineFx(dt, t) {
   if (R.vis > .002 || R.hot > .005 || R.pl?.visible) plume(e, t);
   if (run > .3 && R0() < dt * 9) { const q = R0() * 6.28, r = R0() * .7, o = e.pos.clone().addScaledVector(e.fwd, e.p.exit ?? 7); o.x += Math.cos(q) * r; o.y += Math.sin(q) * r; G.fx.add(o, V3(Math.cos(q) * r * 14, Math.sin(q) * r * 14, 52 + R0() * 30), [7, 2.6, .7], 0, .009, .9, .02); } // hot grains of the fuel elements
   const S = G.snd; if (S.ctx) { R.s1 ||= [S.loop(64, 'lowpass', 0, 'world', 1.2), S.loop(150, 'bandpass', 0, 'world', .8), S.loop(46, 'lowpass', 0, 'ui', 2)]; const inside = G.cine ? .12 : G.st.ambient(P.p) > .5 ? 1 : .5; S.set(R.s1[0], run * 1.5 * inside, 58 + run * 26 + Math.sin(t * 1.3) * 4); S.set(R.s1[1], run * .34 * inside, 130 + 40 * run); S.set(R.s1[2], (run * .5 + (R.cd ? .10 : 0)) * (G.cine ? .5 : 1)); }
-  if (run && !G.cine && G.playing && G.set.shake) { const C = G.cam, n = (a, b) => Math.sin(t * a + b) * .6 + Math.sin(t * a * 1.37 + b * 2.3) * .4, k = run; C.position.x += n(31, 1) * .0042 * k; C.position.y += n(27, 2) * .0055 * k; C.rotation.z += n(17, 3) * .0019 * k; C.rotation.x += n(23, 4) * .0016 * k - .012 * k; C.rotation.y += n(19, 5) * .0011 * k; }
+  if (run && !G.cine && G.playing && G.set.shake) { const C = G.cam, n = (a, b) => Math.sin(t * a + b) * .6 + Math.sin(t * a * 1.37 + b * 2.3) * .4, k = run * G.set.shake * (G.set.calm ? 0 : 1); C.position.x += n(31, 1) * .0042 * k; C.position.y += n(27, 2) * .0055 * k; C.rotation.z += n(17, 3) * .0019 * k; C.rotation.x += n(23, 4) * .0016 * k - .012 * k; C.rotation.y += n(19, 5) * .0011 * k; }
 }
 
 // ------------------------------------------------------------------ drawing: the dial and the panel in play

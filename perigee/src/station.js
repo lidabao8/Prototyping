@@ -10,6 +10,7 @@ import { U } from './mats.js';
 import { MACH } from './machines.js';
 import { ROOM, room, isRoom, refuse, slotOk, spot, cupola, roomSum, BED } from './cells.js';
 import { SHAPE, SHADE } from './models/rooms.js';
+import { SIG } from './signal.js';
 export const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 export const key = (x, y, z) => x + ',' + y + ',' + z;
 export const pressurized = c => !!c && c.type !== 'truss';
@@ -207,7 +208,7 @@ export class Station extends Hull {
     if (e.item) { e.item.rotation.y = t * .8; }
   }
   draw(e, t) {
-    const { c, x, t: tex } = e.p.scr, W = c.width, H = c.height, A = this.air, S = this.stat; const bg = '#07131d', fg = '#dfeaf0', dim = '#7f98a8', ok = '#7fe0b0', am = '#ffb648', rd = '#ff6a50', bl = '#6cc4ff';
+    const { c, x, t: tex } = e.p.scr, W = c.width, H = c.height, A = this.air, S = this.stat; const bg = '#07131d', fg = '#dfeaf0', dim = '#7f98a8', { ok, am, rd } = SIG, bl = '#6cc4ff';
     x.fillStyle = bg; x.fillRect(0, 0, W, H); const T = (s, X, Y, px, col = fg, al = 'left', w = 400) => { x.font = `${w} ${px}px B612, sans-serif`; x.textAlign = al; x.textBaseline = 'middle'; x.fillStyle = col; x.fillText(s, X, Y); }; const bar = (X, Y, w, h, f, col) => { x.fillStyle = '#17303f'; x.fillRect(X, Y, w, h); x.fillStyle = col; x.fillRect(X, Y, w * cl(f, 0, 1), h); };
     if (this.dark && e.type !== 'monitor') { tex.needsUpdate = true; return; }
     if (e.hp <= 0) { x.fillStyle = Math.sin(t * 6) > 0 ? '#3a0f0a' : bg; x.fillRect(0, 0, W, H); T('Damaged', W / 2, H * .42, 54, rd, 'center', 700); T('Repair with the constructor', W / 2, H * .72, 24, fg, 'center'); tex.needsUpdate = true; return; }
