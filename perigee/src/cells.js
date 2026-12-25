@@ -10,7 +10,7 @@ export const ROOM = {
   storage:    { vol: .8, loss: .85, sun: .9, lamp: .06, hit: .9, noise: .8, lum: [1, .97, .92, 9.5], own: 1, fit: [['hold', 0]] },
   workshop:   { vol: 1, loss: 1, sun: 1, lamp: .14, hit: 1, noise: 1.2, lum: [.96, .98, 1, 14], own: 1 },
   greenhouse: { vol: 1.1, loss: 1.7, sun: 2.4, lamp: .06, hit: 1.15, noise: 1, lum: [1, .93, .82, 6.5], own: 1, clear: 1, fit: [['bed', 0], ['bed', 1]] },
-  dome:       { vol: 1.15, loss: 1.35, sun: 1.3, lamp: .02, hit: 1.1, noise: .5, lum: [1, .78, .55, 2.6], own: 1, clear: 1 },
+  dome:       { vol: 1.15, loss: 1.35, sun: 1.3, lamp: .02, hit: 1.1, noise: .5, lum: [1, .80, .60, 4], own: 1, clear: 1 },
 };
 export const room = c => ROOM[c.type] || ROOM.module;
 export const isRoom = t => !!ROOM[t]?.own;

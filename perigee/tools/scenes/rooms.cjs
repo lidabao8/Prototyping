@@ -27,4 +27,9 @@ module.exports = {
   rmdo: (g, game) => { add(game, 0, 0, -1, 'dome', 5); g.at([.5, .3, -3.4], [-.1, -.3, -7]); g.go(60); },
   rmdo2: (g, game) => { add(game, 0, -1, 0, 'dome', 3); g.at([.3, -3.9, .5], [-.2, -7, -.4]); g.go(60); },
   rmtu: (g, game) => { add(game, 0, 1, 0, 'tunnel', 2); add(game, 0, 2, 0, 'module', 2); g.at([.4, 2.7, .4], [0, 5.4, -.3]); g.go(60); },
+  rmprints: (g, game) => { const m = home(g, game); for (const o of [...S(game).deco]) S(game).unhang(o); [0, 1, 2, 3, 4].forEach((k, i) => S(game).hang('poster', m, 1, [-.75, 0, .75, -.4, .4][i], i < 3 ? .9 : -.8, k)); g.at([.6, 4.4, 0], [-1.9, 4.4, 0]); g.go(20); },
+  rmthings: (g, game) => { const m = home(g, game); for (const o of [...S(game).deco]) S(game).unhang(o); const L = [['clock', -1.4, 1.3], ['mug', -.9, 1.3], ['speaker', -.45, 1.2], ['shelf', .5, 1.25], ['guitar', 1.5, 1.0], ['plant', -1.4, -.5], ['cushion', -.7, -.6], ['strap', 0, -.6], ['lights', 1.0, -.45]]; for (const [t, u, v] of L) S(game).hang(t, m, 1, u, v); g.at([-.1, 4.5, 0], [-1.9, 4.5, 0]); g.go(20); },
+  rmdome: (g, game) => { all(game); g.at([4.5, 6.5, -11], [0, 4.6, -5]); g.go(30); },
+  rmred: (g, game) => { const s = S(game), c = add(game, 0, 1, 0, 'quarters', 2); c.look = { l: 'red', i: 'blue' }; s.rebuild(); g.at([1.1, 4.7, 1.2], [-1.6, 4.1, -1.7]); g.go(60); },
+  rmstripes: (g, game) => { const L = [['blue', 'z93', 3], ['tan', 'oxide', 2], ['gray', 'orange', 5]]; const s = S(game); add(game, 0, 1, 0, 'module', 2); add(game, 0, 1, 1, 'module', 4); add(game, 0, 1, 2, 'module', 4); [s.cell(0, 1, 0), s.cell(0, 1, 1), s.cell(0, 1, 2)].forEach((c, i) => c.look = { i: L[i][0], s: L[i][1], p: L[i][2] }); s.rebuild(); g.at([.9, 4.7, -1.2], [-1.2, 4.2, 6]); g.go(60); },
 };

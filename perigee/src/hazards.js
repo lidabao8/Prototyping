@@ -8,7 +8,7 @@ import { prop } from './props.js';
 import { mmss } from './ui.js';
 const cl = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, sm = THREE.MathUtils.smoothstep, F = HAZ.fire, X = HAZ.storm, Q = HAZ.suppress, T = HAZ.tether;
 const R = () => Math.random(), lower = e => { const n = BUILDS[e.type].n; return /^(CO|Sab)/.test(n) ? n : n.toLowerCase(); }, any = r => V3(R() - .5, R() - .5, R() - .5).multiplyScalar(r * 2);
-const TRIP = new Set(['nav', 'research', 'router', 'telescope', 'dish', 'guidance']), BUSY = { furnace: 4, o2gen: 3, heater: 2, galley: 2, sabatier: 2, hydro: .5 }, SAFE = new Set(['monitor', 'shelter', 'suppress']);
+const TRIP = new Set(['nav', 'research', 'router', 'telescope', 'dish', 'guidance']), BUSY = { furnace: 4, o2gen: 3, heater: 2, galley: 2, sabatier: 2, hydro: .5, bed: .3 }, SAFE = new Set(['hold', 'monitor', 'shelter', 'suppress']);
 let Z = null; // the state of this game. It is also game.hz, for tests and other modules.
 
 // --- fire: the look

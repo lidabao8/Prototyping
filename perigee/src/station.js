@@ -85,7 +85,7 @@ export class Hull {
       p.x += dx * pen; p.y += dy * pen; p.z += dz * pen; if (v) { const k = v.x * dx + v.y * dy + v.z * dz; if (k < 0) { hit = Math.max(hit, -k); v.x -= dx * k * 1.08; v.y -= dy * k * 1.08; v.z -= dz * k * 1.08; } } } return hit; }
 }
 
-const PRIO = ['scrubber', 'o2gen', 'heater', 'suppress', 'water', 'recycler', 'sabatier', 'laser', 'guidance', 'nav', 'dish', 'hydro', 'research', 'galley', 'furnace'];
+const PRIO = ['scrubber', 'o2gen', 'heater', 'suppress', 'water', 'recycler', 'sabatier', 'laser', 'guidance', 'nav', 'dish', 'hydro', 'bed', 'research', 'galley', 'furnace'];
 const prio = e => (PRIO.indexOf(e.type) + 1) || 99; // machines that are not in the list get power last
 let uid = 1;
 export class Station extends Hull {

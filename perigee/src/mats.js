@@ -56,7 +56,7 @@ export const U = { bMin: { value: new THREE.Vector3(9e9, 9e9, 9e9) }, bMax: { va
 // Room paint. A hull piece carries three packed numbers in instanceColor: its paint, its stripe color, and the stripe pattern. Paint covers gray and white parts only, so handrails and labels keep their colors.
 const paintV = /* glsl */`
 #ifdef USE_INSTANCING_COLOR
-{ float hi=max(color.r,max(color.g,color.b)), lo=min(color.r,min(color.g,color.b)), k=smoothstep(.34,.52,lo/max(hi,1e-4)); vColor=vec4(instanceColor.x<0.?color:mix(color,upk(instanceColor.x)*hi*1.18,k),1.); vSt=vec4(upk(max(instanceColor.y,0.))*hi*1.18,k); vLp=vec3(position.xy,instanceColor.z); }
+{ float hi=max(color.r,max(color.g,color.b)), lo=min(color.r,min(color.g,color.b)), k=instanceColor.z<-1.?1.:smoothstep(.34,.52,lo/max(hi,1e-4)); vColor=vec4(instanceColor.x<0.?color:mix(color,upk(instanceColor.x)*hi*1.18,k),1.); vSt=vec4(upk(max(instanceColor.y,0.))*hi*1.18,k); vLp=vec3(position.xy,instanceColor.z); }
 #else
 vSt=vec4(0.); vLp=vec3(0.);
 #include <color_vertex>
