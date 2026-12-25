@@ -15,7 +15,7 @@ let G = null; // the game. Machine rules get only the station, so the system kee
 // --- items in the station
 const tot = o => { let n = 0; for (const k in o) n += o[k]; return n; };
 const add = (to, from) => { for (const k in from) if (from[k]) to[k] = (to[k] || 0) + from[k]; };
-const low = k => ITEMS[k].n.toLowerCase(), some = o => Object.keys(o).filter(k => o[k] > 0);
+const what = k => ITEMS[k] ? low(k) : 'a ' + G.world.name(k).toLowerCase(), low = k => ITEMS[k].n.toLowerCase(), some = o => Object.keys(o).filter(k => o[k] > 0);
 const ekey = e => `${e.type}|${key(e.cell.x, e.cell.y, e.cell.z)}|${e.dir}|${e.slot}`; // stays the same after a load
 const find = (S, id) => S.eqs.find(e => ekey(e) === id);
 const lockers = S => S.eqs.filter(e => e.type === 'locker');
@@ -151,7 +151,7 @@ export class Craft {
   seekItem(from) {
     const S = G.st, W = G.world, D = this.D, pref = this.e.st.pref, best = [], have = {}; for (const d of DRIFT) have[d[1]] = d[1] === 'can' ? 3 : stock(S, d[1]) + (G.pl.inv[d[1]] || 0) + (this.e.st.inv[d[1]] || 0);
     for (const it of W.items) { if (it.net || it.pull || it.hooked || it.claim || it.gone || it.skip > G.time || it.k === 'chip' && it.loot) continue; const T1 = flight(it.p.distanceTo(from), D), P = T.a.copy(it.p).addScaledVector(it.v, T1), d = P.distanceTo(this.gate); if (d > D.range || P.z > 56 || S.cellAt(P) || S.cellAt(it.p) || (W.site && P.distanceTo(W.site.g.position) < siteR(W.site) + 2)) continue;
-      const n = have[it.k] ?? 0, like = pref === 'all' || (pref === 'metal' ? it.k === 'scrap' || it.k === 'wire' : it.k === pref), s = (T1 + flight(d, D) + 3) * (1 + 1.1 * n / (n + 15)) * (like ? 1 : 5); best.push([s, it, P.clone()]); }
+      const n = have[it.k] ?? 3, like = pref === 'all' || (pref === 'metal' ? it.k === 'scrap' || it.k === 'wire' : it.k === pref || pref === 'ice' && it.k === 'berg'), s = (T1 + flight(d, D) + 3) * (1 + 1.1 * n / (n + 15)) * (like ? 1 : 5); best.push([s, it, P.clone()]); }
     best.sort((a, b) => a[0] - b[0]); for (const [, it, P] of best.slice(0, 5)) if (route(from, P)) return it; this.why = best.length ? 'The way out is blocked.' : 'No debris is in range.'; return null; }
   seekWork(from) {
     const S = G.st, busy = new Set(crafts().filter(c => c !== this && c.fix && c.tgt).map(c => c.tgt.l || c.tgt.e)), L = [];
@@ -203,7 +203,7 @@ export class Craft {
   }
   grab(dt, f) { // match speed with the piece, close the grips, and take it
     const it = this.tgt; T.b.copy(it.p).sub(this.p); const D = T.b.length(); this.goal.copy(it.p).addScaledVector(T.b, -.62 / Math.max(D, .62)); this.steer(this.goal, it.v, 0, dt, 1.2); this.face(T.b.copy(it.p).sub(this.p), Y, dt, 2.6); G.st.push(this.p, RAD, this.v); if (D > 1.7) return this.to('go'); if (this.t < .6 || D > 1.05) return;
-    const W = G.world, i = W.items.indexOf(it); if (i < 0) return this.drop(); W.items.splice(i, 1); it.gone = 1; it.claim = 0; this.tgt = null; this.cargo = { k: it.k, loot: it.loot || (it.k === 'can' ? { ...pick(CAN_LOOT)[1] } : { [it.k]: 1 }) }; this.mesh = it.m; this.g.position.copy(this.p); this.g.quaternion.copy(this.q); this.g.updateWorldMatrix(true, false); this.g.attach(it.m); this.ct = 0; this.v.lerp(it.v, .25); this.to('home'); }
+    const W = G.world, i = W.items.indexOf(it); if (i < 0) return this.drop(); W.items.splice(i, 1); it.gone = 1; it.claim = 0; this.tgt = null; this.cargo = { k: it.k, loot: it.loot || { ...W.loot(it) } }; this.mesh = it.m; this.g.position.copy(this.p); this.g.quaternion.copy(this.q); this.g.updateWorldMatrix(true, false); this.g.attach(it.m); this.ct = 0; this.v.lerp(it.v, .25); this.to('home'); }
   empty() { this.cargo = null; if (this.mesh) { this.g.remove(this.mesh); this.mesh.traverse(o => o.geometry?.dispose()); this.mesh = null; } }
   mend(dt) {
     const t = this.tgt, S = G.st, L = this.steer(t.o, null, 0, dt, 1); G.st.push(this.p, RAD, this.v); if (!this.ready()) { this.drop(); return this.to('home'); } this.face(T.b.copy(t.w).sub(this.p), Y, dt, 2.4); if (L > .9) return this.to('go'); if (this.t < .5) return;
@@ -221,7 +221,7 @@ export class Craft {
   jets(dt) { // cold gas from the jets that push the right way
     if (this.thr < .06 || R() > this.thr * dt * 42) return; const J = this.g.userData.jets; if (!J?.length) return; for (let i = 0; i < 4; i++) { const o = T.a.copy(J[R() * J.length | 0]).applyQuaternion(this.q); if (o.dot(this.acc) > 0 && i < 3) continue; const v = T.b.copy(this.acc).multiplyScalar(-3.4).add(this.v); v.x += (R() - .5) * .5; v.y += (R() - .5) * .5; v.z += (R() - .5) * .5; G.fx.add(o.add(this.p), v, [.15, .165, .18], .035, .022, .42, 0, .5); return; } }
   tell() { // status in plain words
-    const e = this.e, W = G.world, n = this.fix ? 0 : tot(e.st.inv); if (e.hp <= 0) return ''; if (this.stuck && this.ph === 'home') return 'The way back to the dock is blocked.'; if (this.ph === 'work') return this.fix ? 'Welding' : 'Taking a piece'; if (this.ph === 'go' || this.ph === 'out') return this.tgt ? this.fix ? this.tgt.l ? 'Flying to a puncture' : `Flying to the ${BUILDS[this.tgt.e.type].n.toLowerCase()}` : `Flying to ${this.tgt.k === 'can' ? 'a canister' : low(this.tgt.k)}` : 'In flight'; if (this.ph !== 'park') return this.cargo ? `Bringing back ${this.cargo.k === 'can' ? 'a canister' : low(this.cargo.k)}` : 'Returning to the dock';
+    const e = this.e, W = G.world, n = this.fix ? 0 : tot(e.st.inv); if (e.hp <= 0) return ''; if (this.stuck && this.ph === 'home') return 'The way back to the dock is blocked.'; if (this.ph === 'work') return this.fix ? 'Welding' : 'Taking a piece'; if (this.ph === 'go' || this.ph === 'out') return this.tgt ? this.fix ? this.tgt.l ? 'Flying to a puncture' : `Flying to the ${BUILDS[this.tgt.e.type].n.toLowerCase()}` : `Flying to ${what(this.tgt.k)}` : 'In flight'; if (this.ph !== 'park') return this.cargo ? `Bringing back ${what(this.cargo.k)}` : 'Returning to the dock';
     if (!e.on) return 'Off'; if (!e.run) return 'Not enough power'; if (W.shower) return 'It waits until the debris shower passes.'; if (G.underway) return 'It stays docked while the main engine runs.'; if (n >= this.D.max) return 'The dock is full.'; return this.why || (this.fix ? 'Nothing is damaged.' : 'Ready'); }
 }
 const ensure = e => e.fl ||= new Craft(e);
@@ -309,6 +309,6 @@ SYS.push({
     if (S.leaks.length && on.some(e => e.type === 'fixer') && stock(S, 'patch') < 1) W.push(['warn', 'Repair drone needs patches']); const H = g.auto.hold; if (H.bad && S.alt < H.alt - AUTO.keep.low) W.push(['warn', `Altitude hold: ${/propellant/.test(H.why) ? 'no propellant' : /power/.test(H.why) ? 'no power' : 'no thruster'}`]); return W; },
   // Two minutes of sleep: the drones and the autopilot keep working.
   sleep(g, sec) {
-    const S = g.st; for (const e of S.eqs) { if (!e.run || e.hp <= 0) continue; if (e.type === 'drone') for (let i = 0; i < sec / 17 && tot(e.st.inv) < AUTO.drone.max; i++) { const k = pick(DRIFT.filter(d => e.st.pref === 'all' || (e.st.pref === 'metal' ? d[1] === 'scrap' || d[1] === 'wire' : d[1] === e.st.pref)))[1]; add(e.st.inv, k === 'can' ? pick(CAN_LOOT)[1] : { [k]: 1 }); e.st.got++; } if (e.type === 'fixer') { let q = sec * AUTO.fixer.heal * .6; for (const x of S.eqs) if (x.kind === 'ext' && x.hp < 1 && q > 0) { const d = Math.min(q, 1 - x.hp); x.hp += d; q -= d; } } }
+    const S = g.st; for (const e of S.eqs) { if (!e.run || e.hp <= 0) continue; if (e.type === 'drone') for (let i = 0; i < sec / 17 && tot(e.st.inv) < AUTO.drone.max; i++) { const k = pick((S.W.table || DRIFT).filter(d => e.st.pref === 'all' || (e.st.pref === 'metal' ? d[1] === 'scrap' || d[1] === 'wire' : d[1] === e.st.pref)))[1]; add(e.st.inv, g.world.loot({ k })); e.st.got++; } if (e.type === 'fixer') { let q = sec * AUTO.fixer.heal * .6; for (const x of S.eqs) if (x.kind === 'ext' && x.hp < 1 && q > 0) { const d = Math.min(q, 1 - x.hp); x.hp += d; q -= d; } } }
     const H = g.auto.hold, K = AUTO.keep, n = S.has('thruster'); if (H.on && g.done('keeping') && n && S.eqs.some(e => e.type === 'nav' && e.run)) for (let i = 0; i < sec / 10 && S.alt < H.alt - K.low && S.prop >= K.kg; i++) { S.prop -= K.kg; S.alt += K.kg * .55 * (1 + .25 * (n - 1)); } },
 });

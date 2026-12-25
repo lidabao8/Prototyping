@@ -55,11 +55,11 @@ export const PROP = {
 export function prop(name, mats, v = 0) { const k = new Kit(); PROP[name](k, v); const g = k.mesh(mats); g.userData.item = name; return g; }
 
 // --- boulder: one function gives both the mesh and the collision radius
-export function boulder(mats, seed, R = 6.5) {
+export function boulder(mats, seed, R = 6.5, col = 0xa39a90) {
   const sx = 1 + noise3(seed, 1, 1) * .5, sy = .8 + noise3(seed, 2, 1) * .3;
   const rad = d => { const x = d.x / sx, y = d.y / sy, z = d.z; let r = R * (.72 + .62 * fbm3(x * 1.3 + seed, y * 1.3, z * 1.3, 3)); for (let i = 0; i < 7; i++) { const cx = noise3(seed + i, 5, 1) * 2 - 1, cy = noise3(seed + i, 7, 2) * 2 - 1, cz = noise3(seed + i, 9, 3) * 2 - 1, l = Math.hypot(cx, cy, cz) || 1, a = Math.acos(Math.min(1, (d.x * cx + d.y * cy + d.z * cz) / l)), w = .2 + .35 * noise3(seed + i, 3, 3), t = a / w; if (t < 1.35) r -= R * w * .22 * (t < 1 ? 1 - t * t * 1.35 : -.35 * (1.35 - t) / .35); } return r + (fbm3(d.x * 7 + seed, d.y * 7, d.z * 7, 4) - .5) * R * .11; };
   const g = new THREE.IcosahedronGeometry(1, 48); const a = g.attributes.position, v = V3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).normalize(); v.multiplyScalar(rad(v)); a.setXYZ(i, v.x, v.y, v.z); }
-  g.deleteAttribute('uv'); const s = smooth(g, 1 / .42); const k = new Kit(); k.add('rock', s, 0, 0, 0, 0xa39a90); const m = k.mesh(mats); return { mesh: m, rad };
+  g.deleteAttribute('uv'); const s = smooth(g, 1 / .42); const k = new Kit(); k.add('rock', s, 0, 0, 0, col); const m = k.mesh(mats); return { mesh: m, rad };
 }
 export function oreNode(mats, kind, seed) { const k = new Kit(), r = rng(seed); if (kind === 'core') coreSite(k, r, seed); else if (kind === 'ice') for (let i = 0; i < 6; i++) k.add('ice', lump(.22 + r() * .22, 2, .7, 2, i + seed, .5), (r() - .5) * .8, r() * .2, (r() - .5) * .8, 0xd6ecfa); else if (kind === 'iron') for (let i = 0; i < 7; i++) { k.add('metal', lump(.18 + r() * .2, 2, .8, 2, i + seed, .45), (r() - .5) * .8, r() * .16, (r() - .5) * .8, 0xb89c86); k.add('rock', lump(.2 + r() * .12, 2, .8, 2, i + seed + 40, .4), (r() - .5) * .9, 0, (r() - .5) * .9, 0x7a5442); } else for (let i = 0; i < 14; i++) k.add('ice', cyl(.01, .05 + r() * .06, .3 + r() * .5, 6, .004), (r() - .5) * .7, .12, (r() - .5) * .7, 0xf2dcc4, (r() - .5) * 1.1, 0, (r() - .5) * 1.1); return k.mesh(mats); }
 // An old survey drill site: a casing in the rock, broken rock around it, and a layered core that stands out of the hole.
