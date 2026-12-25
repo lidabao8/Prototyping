@@ -71,7 +71,7 @@ export function drawRain(cam, t, a = 1) { const g = ctx(), { w, h } = cam; g.str
 
 /** rings are drawn in two halves so that the craft flies through them */
 export function gate(o, x, y, r, front, t) {
-  const g = ctx(), w = Math.max(7, r * .26), c = o.state === 1 ? '#fff' : o.state < 0 ? '#5a6a66' : o.how ? C.red : C.lift; g.save(); g.globalAlpha = o.state === 1 ? .55 : 1; g.lineWidth = Math.max(4, r * .11); g.strokeStyle = c; g.beginPath(); g.ellipse(x, y, w, r, 0, front ? -Math.PI / 2 : Math.PI / 2, front ? Math.PI / 2 : Math.PI * 1.5); g.stroke();
+  const g = ctx(), w = Math.max(7, r * .26), c = o.state === 1 ? '#fff' : o.state < 0 ? '#5a6a66' : o.how ? C.red : C.lift; g.save(); g.globalAlpha = o.state === 1 ? .55 : o.wait ? .5 : 1; g.lineWidth = Math.max(4, r * .11); g.strokeStyle = c; g.beginPath(); g.ellipse(x, y, w, r, 0, front ? -Math.PI / 2 : Math.PI / 2, front ? Math.PI / 2 : Math.PI * 1.5); g.stroke();
   if (!o.how && front && o.state === 0) { g.lineWidth = Math.max(4, r * .11); g.setLineDash([r * .2, r * .2]); g.strokeStyle = 'rgba(21,36,31,.55)'; g.beginPath(); g.ellipse(x, y, w, r, 0, -Math.PI / 2, Math.PI / 2); g.stroke(); g.setLineDash([]); }
   if (front && o.how && o.state === 0) { g.fillStyle = '#fff'; g.beginPath(); const q = Math.min(11, r * .3); g.moveTo(x, y - r - 8); g.lineTo(x - q, y - r - 8 - q * 1.4); g.lineTo(x + q, y - r - 8 - q * 1.4); g.fill(); g.fillRect(x - q * .3, y - r - 8 - q * 2.8, q * .6, q * 1.5); } g.restore();
 }

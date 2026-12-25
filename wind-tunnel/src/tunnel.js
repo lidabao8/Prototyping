@@ -28,8 +28,8 @@ export class Tunnel {
     this.link = new Link(inline); this.quality = null; this.mode = 'smoke'; this.tufts = false; this.rows = 30; this.fill = 1; this.live = { cl: 0, cd: 0, cm: 0 }; this.al = 0; this.setQuality(quality); this.slow = 0;
   }
   setQuality(q) { if (q === this.quality) return; this.quality = q; const [nx, ny, c] = GRIDS[q]; this.nx = nx; this.ny = ny; this.c = c; this.cx = nx * .3; this.cy = ny * .5 + .4; this.link.init(nx, ny); this.img = canvas(nx, ny); this.ictx = this.img.getContext('2d'); this.data = this.ictx.createImageData(nx, ny); this.lines = null; this.shape = null; this.key = ''; this.seed(); }
-  seed() { const n = this.rows, c = this.c; this.lines = Array.from({ length: n }, (_, i) => { const y0 = this.cy + (i - (n - 1) / 2) * (2.9 * c / n); const l = { y0, x: [], y: [], a: [], b: [] }; return l; }); this.sinceRelease = 0; }
-  prime() { for (const l of this.lines) { l.x = []; l.y = []; l.a = []; l.b = []; for (let x = this.nx - 4; x > this.x0; x -= 3) { l.x.push(x); l.y.push(l.y0); l.a.push((x - this.x0) / .1); l.b.push(0); } } }
+  seed() { const n = this.rows, c = this.c; this.lines = Array.from({ length: n }, (_, i) => { const y0 = this.cy + (i - (n - 1) / 2) * (2.9 * c / n); const l = { y0, x: [], y: [], a: [], b: [], d: [] }; return l; }); this.sinceRelease = 0; }
+  prime() { for (const l of this.lines) { l.x = []; l.y = []; l.a = []; l.b = []; l.d = []; for (let x = this.nx - 4; x > this.x0; x -= 3) { l.x.push(x); l.y.push(l.y0); l.a.push((x - this.x0) / .1); l.b.push(0); l.d.push(0); } } }
   get x0() { return Math.max(12, this.cx - 1.5 * this.c); }
   /**
    * shape: outline in chords. al: nose-up angle. slipAt: how the air slides on each outline point, or null for true small-scale air.
@@ -52,16 +52,16 @@ export class Tunnel {
   advect(s) {
     const o = [0, 0], m = [0, 0], X1 = this.nx - 3, x0 = this.x0; this.sinceRelease += s; const rel = this.sinceRelease > 22; if (rel) this.sinceRelease = 0;
     for (const l of this.lines) {
-      const { x, y, a, b } = l; let w = 0; const n = x.length;
+      const { x, y, a, b, d: thin } = l; let w = 0; const n = x.length;
       for (let i = 0; i < n; i++) {
         this.vel(x[i], y[i], o); this.vel(x[i] + o[0] * s / 2, y[i] + o[1] * s / 2, m); const px = x[i] + m[0] * s, py = y[i] + m[1] * s, age = a[i] + s;
-        if (px > X1 || px < 2 || py < 2 || py > this.ny - 3 || age > 9000) { if (w) b[w - 1] = 1; continue; }
-        x[w] = px; y[w] = py; a[w] = age; b[w] = b[i]; w++;
+        if (px > X1 || px < 2 || py < 2 || py > this.ny - 3 || age > 9000 || thin[i] > 6) { if (w) b[w - 1] = 1; continue; }
+        x[w] = px; y[w] = py; a[w] = age; b[w] = b[i]; thin[w] = thin[i]; w++;
       }
-      x.length = y.length = a.length = b.length = w;
-      if (rel) { x.push(x0); y.push(l.y0); a.push(0); b.push(0); }
+      x.length = y.length = a.length = b.length = thin.length = w;
+      if (rel) { x.push(x0); y.push(l.y0); a.push(0); b.push(0); thin.push(0); }
       // keep the thread fine where the flow stretches it, and let it tear where it is torn
-      if (w > 2 && w < 460) for (let i = 0; i < x.length - 1; i++) { if (b[i]) continue; const dx = x[i + 1] - x[i], dy = y[i + 1] - y[i], d = dx * dx + dy * dy; if (d > 260) b[i] = 1; else if (d > 16) { x.splice(i + 1, 0, x[i] + dx / 2); y.splice(i + 1, 0, y[i] + dy / 2); a.splice(i + 1, 0, (a[i] + a[i + 1]) / 2); b.splice(i + 1, 0, 0); i++; if (x.length > 460) break; } }
+      if (w > 2) for (let i = 0; i < x.length - 1; i++) { if (b[i]) continue; const dx = x[i + 1] - x[i], dy = y[i + 1] - y[i], d = dx * dx + dy * dy; if (d > 90 || d > 30 && x.length > 420) b[i] = 1; else if (d > 14 && x.length <= 420) { const q = ++thin[i]; thin.splice(i + 1, 0, q); x.splice(i + 1, 0, x[i] + dx / 2); y.splice(i + 1, 0, y[i] + dy / 2); a.splice(i + 1, 0, (a[i] + a[i + 1]) / 2); b.splice(i + 1, 0, 0); i++; } }
     }
   }
   moveTufts(s) {
@@ -76,7 +76,7 @@ export class Tunnel {
     if (o.grid !== false) { const cc = this.cc || this.c; g.strokeStyle = 'rgba(160,205,200,.07)'; g.lineWidth = 1; g.beginPath(); for (let k = -40; k < 80; k++) { const q = X(this.cx + k * cc * .25); if (q > v.x && q < v.x + v.w) { g.moveTo(q, v.y); g.lineTo(q, v.y + v.h); } const r = Y(this.cy + k * cc * .25); if (r > v.y && r < v.y + v.h) { g.moveTo(v.x, r); g.lineTo(v.x + v.w, r); } } g.stroke(); }
     if (this.mode !== 'smoke') this.field(this.mode); if (this.mode !== 'smoke') { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(this.img, X(-.5), Y(this.ny - .5), this.nx * z, this.ny * z); }
     const thin = this.mode !== 'smoke'; g.lineJoin = 'round'; g.lineCap = 'round';
-    if (o.smoke !== false) { const P = new (globalThis.Path2D || Fake)(); let any = false; for (const l of this.lines) { const { x, y, b } = l, n = x.length; let pen = false; for (let i = n - 1; i >= 0; i--) { const q = X(x[i]), r = Y(y[i]); if (pen && !b[i]) P.lineTo(q, r); else P.moveTo(q, r); pen = true; any = true; } } if (any) { g.globalCompositeOperation = 'lighter'; if (!thin) { g.strokeStyle = 'rgba(150,215,215,.10)'; g.lineWidth = Math.max(4, z * 2.4); g.stroke(P); g.strokeStyle = 'rgba(190,232,228,.20)'; g.lineWidth = Math.max(2.2, z * 1.0); g.stroke(P); } g.strokeStyle = thin ? 'rgba(235,250,248,.28)' : 'rgba(232,248,245,.62)'; g.lineWidth = thin ? 1 : 1.25; g.stroke(P); g.globalCompositeOperation = 'source-over'; } }
+    if (o.smoke !== false) { for (const faint of [0, 1]) { const P = new (globalThis.Path2D || Fake)(); let any = false; for (const l of this.lines) { const { x, y, b, d } = l; let pen = false; for (let i = x.length - 1; i > 0; i--) { if (b[i - 1] || (d[i - 1] > 3 ? 1 : 0) !== faint) { pen = false; continue; } if (!pen) P.moveTo(X(x[i]), Y(y[i])); P.lineTo(X(x[i - 1]), Y(y[i - 1])); pen = true; any = true; } } if (!any) continue; g.globalAlpha = faint ? .42 : 1; g.globalCompositeOperation = 'lighter'; if (!thin) { g.strokeStyle = 'rgba(150,215,215,.10)'; g.lineWidth = Math.max(4, z * 2.4); g.stroke(P); g.strokeStyle = 'rgba(190,232,228,.20)'; g.lineWidth = Math.max(2.2, z * 1.0); g.stroke(P); } g.strokeStyle = thin ? 'rgba(235,250,248,.28)' : 'rgba(232,248,245,.62)'; g.lineWidth = thin ? 1 : 1.25; g.stroke(P); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; } }
     // the rake that feeds the smoke
     const rx = X(this.x0); if (rx > v.x - 10 && o.rake !== false) { g.fillStyle = '#5f7f80'; g.fillRect(rx - 7, v.y, 5, v.h); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(rx - 6, v.y, 1.5, v.h); g.fillStyle = '#8fb0ae'; for (const l of this.lines) { const y = Y(l.y0); g.fillRect(rx - 4, y - 2, 11, 4); } }
     g.restore();

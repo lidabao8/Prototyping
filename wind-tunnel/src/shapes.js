@@ -37,11 +37,20 @@ export function plate(m, p, t, n = 50) {
 }
 export const area = p => { let A = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; A += (a[0] * b[1] - b[0] * a[1]) / 2; } return A; };
 export const bounds = p => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of p) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { x0, x1, y0, y1 }; };
+/** A smooth curve through the points of a loop. It keeps corners. at(k, f): f of the way from point k to the next. */
+export function curve(p) {
+  const m = p.length, d = [], e = []; for (let i = 0; i < m; i++) { const a = p[i], b = p[(i + 1) % m], L = Math.hypot(b[0] - a[0], b[1] - a[1]); d.push(L); e.push(L > 1e-9 ? [(b[0] - a[0]) / L, (b[1] - a[1]) / L] : [0, 0]); }
+  const T = p.map((_, i) => { const h = (i + m - 1) % m, a = e[h], b = e[i], turn = Math.abs(Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1])), w = d[h] + d[i]; if (turn > .5 || d[h] < 1e-9 || d[i] < 1e-9) return null; return [(a[0] * d[i] + b[0] * d[h]) / w, (a[1] * d[i] + b[1] * d[h]) / w]; });
+  const at = (k, f) => { k = (k + m) % m; const n = (k + 1) % m, a = p[k], b = p[n], L = d[k], A = T[k] || e[k], B = T[n] || e[k], f2 = f * f, f3 = f2 * f, h0 = 2 * f3 - 3 * f2 + 1, h1 = (f3 - 2 * f2 + f) * L, h2 = 3 * f2 - 2 * f3, h3 = (f3 - f2) * L; return [h0 * a[0] + h1 * A[0] + h2 * b[0] + h3 * B[0], h0 * a[1] + h1 * A[1] + h2 * b[1] + h3 * B[1]]; };
+  at.corner = i => !T[i]; return at;
+}
 /** Even spacing round the loop, with more points where it bends. Keeps corners. */
 export function respace(p, n = 130) {
   const m = p.length, w = [0]; let S = 0;
   for (let i = 0; i < m; i++) { const z = p[(i + m - 1) % m], a = p[i], b = p[(i + 1) % m], c = p[(i + 2) % m], d = Math.hypot(b[0] - a[0], b[1] - a[1]); const turn = (u, v, q) => Math.abs(Math.atan2((v[0] - u[0]) * (q[1] - v[1]) - (v[1] - u[1]) * (q[0] - v[0]), (v[0] - u[0]) * (q[0] - v[0]) + (v[1] - u[1]) * (q[1] - v[1]))); S += d * 1 + Math.min(.02, .012 * (turn(z, a, b) + turn(a, b, c))) * Math.min(1, d / .004); w.push(S); }
-  const o = []; let k = 0; for (let i = 0; i < n; i++) { const t = S * i / n; while (w[k + 1] < t) k++; const f = (t - w[k]) / (w[k + 1] - w[k] || 1), a = p[k], b = p[(k + 1) % m]; o.push([lerp(a[0], b[0], f), lerp(a[1], b[1], f)]); }
+  const o = [], at = curve(p), used = new Set([0]); let k = 0; for (let i = 0; i < n; i++) { const t = S * i / n; while (w[k + 1] < t) k++; o.push(at(k, (t - w[k]) / (w[k + 1] - w[k] || 1))); }
+  // put a point exactly on every corner
+  for (let i = 1; i < m; i++) if (at.corner(i)) { const j = Math.round(w[i] / S * n) % n; for (const q of [j, j + 1, j - 1]) if (q > 0 && q < n && !used.has(q)) { used.add(q); o[q] = p[i].slice(); break; } }
   return o;
 }
 export function crosses(p) {

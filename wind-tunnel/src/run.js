@@ -8,7 +8,7 @@ const rad = Math.PI / 180;
 export class Run {
   constructor(job, shape, opt = {}) {
     this.job = job; this.kit = opt.kit || KITS[job.kit]; this.air = opt.air || jobAir(job); this.world = new World(opt.world || job.world, opt.seed || 3);
-    const st = { ...job.start, ...(opt.start || {}) }; this.gates = (job.gates || []).map(([x, z, r, how]) => ({ x, z, r, how, state: 0 }));
+    const st = { ...job.start, ...(opt.start || {}) }; this.gates = (job.gates || []).map(([x, z, r, how]) => ({ x, z, r, how, state: 0 })); if (job.stunt) this.gates.forEach((q, i) => { q.wait = i > 0; });
     this.polars = opt.polars || makePolars(shape, this.kit, this.air);
     this.f = new Flight({ kit: this.kit, polars: this.polars, air: this.air, world: this.world, start: st, cg: opt.cg });
     if (this.kit.thrust && st.thr === undefined && !st.ground) this.f.thr = .7;
@@ -21,7 +21,7 @@ export class Run {
     if (this.done) return; const f = this.f, j = this.job, r = this.r, g0 = f.onGround;
     f.step(dt); r.t = f.t; r.stalls = f.stalls; r.g = Math.max(r.g, f.onGround ? 0 : Math.abs(f.gn)); r.fuel = f.fuel;
     this.sincePt += dt; if (this.sincePt > .05) { this.sincePt = 0; this.trail.push([f.x, f.z]); if (this.trail.length > 4000) this.trail.shift(); }
-    for (const g of this.gates) if (!g.state && (this.px - g.x) * (f.x - g.x) <= 0 && this.px !== f.x) { const z = this.pz + (f.z - this.pz) * (g.x - this.px) / (f.x - this.px); const up = Math.cos(f.th) > 0; if (Math.abs(z - g.z) <= g.r && (!g.how || !up)) { g.state = 1; r.gates++; this.event('gate', g); } else if (Math.abs(z - g.z) <= g.r * 1 && g.how) this.event('wrong', g); else if (!j.stunt) { g.state = -1; this.event('miss', g); if (j.goal.gates) this.fail('It missed a gate.'); } }
+    for (const g of this.gates) if (!g.state && (!j.stunt || g === this.gates[r.gates]) && (this.px - g.x) * (f.x - g.x) <= 0 && this.px !== f.x) { const z = this.pz + (f.z - this.pz) * (g.x - this.px) / (f.x - this.px); const up = Math.cos(f.th) > 0; if (Math.abs(z - g.z) <= g.r && (!g.how || !up)) { g.state = 1; r.gates++; if (j.stunt) this.gates.forEach((q, i) => { q.wait = i > r.gates; }); this.event('gate', g); } else if (Math.abs(z - g.z) <= g.r * 1 && g.how) this.event('wrong', g); else if (!j.stunt) { g.state = -1; this.event('miss', g); if (j.goal.gates) this.fail('It missed a gate.'); } }
     if (this.px < 900 && f.x >= 900) r.at900 = f.z - f.kit.gear - this.world.ground(906);
     this.px = f.x; this.pz = f.z;
     if (g0 && !f.onGround && f.t - (f.lastG ?? -9) > 0 && r.off > 1e8 && f.height > .8) { r.off = f.lastX ?? f.x; }
@@ -35,18 +35,18 @@ export class Run {
       if (f.onGround && f.t > 4 && f.touch && Math.abs(f.vx) < 1.2 && f.x > this.x0 + 60) { r.x = f.x; r.sink = f.touch.vz; r.roll = f.x - f.touch.x; if (f.x >= a && f.x <= b && (!j.goal.gates || r.gates >= j.goal.gates)) { r.landed = true; return this.finish(); } return this.fail(f.x < a ? 'It stopped ' + (a - f.x).toFixed(0) + ' m short.' : f.x > b ? 'It ran past the strip.' : 'A gate was missed.'); }
       if (f.x > b + 250) return this.fail('It flew past the landing strip.'); }
     if (j.kind === 'fly' && !j.goal.land && !j.stunt && f.onGround && Math.abs(f.vx) < 1.5 && f.t > 5) { r.x = f.x; this.done = true; this.ok = j.marks[0].test(r); this.why = this.ok ? '' : 'It came to rest after ' + f.x.toFixed(0) + ' m.'; return this.event('end'); }
-    if (f.x < this.x0 - (j.back || 400) || f.t > 900) this.fail('It wandered off.');
+    if (f.x < this.x0 - (j.back || 400) || f.x > (j.far || 1e9) || f.t > 900) this.fail('It wandered off.');
   }
   finish() { const f = this.f; this.r.x = f.x; this.done = true; this.ok = this.job.marks[0].test(this.r); this.event(this.ok ? 'win' : 'end'); }
   fail(why) { this.r.x = this.f.x; this.done = true; this.ok = false; this.why = why; this.event('fail'); const j = this.job; if (j.goal?.reach && !j.gates && j.marks[0].test(this.r)) this.ok = true; }
   get marks() { return this.job.marks.map(m => this.ok && !!m.test(this.r)); }
 }
 /** half a loop up, a run on its back, half a loop down */
-function stunt(run) {
+export function stunt(run) {
   let s = 0; const PI = Math.PI, wrap = a => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
   return (f, dt) => {
     const P = f.polar, amax = P.stall - 1.5 * rad, W = f.mass * f.air.g, need = W / (.5 * f.air.rho * f.V * f.V * f.S), g = run.gates; f.thr = 1; f.brake = false;
-    const a = f.aw - f.al, pull = lim => { const al = Math.min(amax, P.angle(lim * need)); f.ref = f.th + (al - f.al) * 1.2 + .06; f.trim *= .98; };
+    const a = f.aw - f.al, pull = lim => { const al = Math.min(amax, P.angle(lim * need)); f.ref = f.th + (al - f.al) * 1.2 + .1; f.trim *= .98; };
     if (s === 0) { f.ref = f.ga + clamp1((g[0].z - f.z) * .01 - f.ga, .15) + P.angle(need) + a; if (f.x > g[0].x + 5) s = 1; }
     else if (s === 1) { pull(9); if (Math.abs(f.th) > 168 * rad) s = 2; }
     else if (s === 2) { // the path runs along -x, and lift must point to the belly's back

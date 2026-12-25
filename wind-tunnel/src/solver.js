@@ -3,6 +3,7 @@
 //
 // Shapes are [[x,y],...] from the trailing edge, over the top to the nose, and back below. Chord 1.
 // What each part is worth, and how it compares with tests, is in NOTES.md.
+import { curve } from './shapes.js';
 export const T = { H: 2.89, tail: .113, E: .0432, G: 1.268, x0: .454, P: 1.434, q: .427, f0: .86, f1: .96, c0: 4.5, c1: 4.68 }; // boundary layer constants, set against wing section tests
 const PI = Math.PI, rad = PI / 180, clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -12,7 +13,7 @@ export function resample(pts, n = 140) {
   let L = 0; const s = [0]; for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; L += Math.hypot(b[0] - a[0], b[1] - a[1]); s.push(L); }
   // nose: the smallest x, or the middle of a flat nose
   let k = 0; pts.forEach((p, i) => { if (p[0] < pts[k][0] - 6e-4) k = i; }); { let j = k; while (j + 1 < pts.length && pts[j + 1][0] < pts[k][0] + 6e-4) j++; const ym = (pts[k][1] + pts[j][1]) / 2; let b = 9; for (let i = k, e = j; i <= e; i++) if (Math.abs(pts[i][1] - ym) < b) { b = Math.abs(pts[i][1] - ym); k = i; } }
-  const at = t => { let lo = 0, hi = s.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= t) lo = m; else hi = m; } const f = (t - s[lo]) / (s[hi] - s[lo] || 1), a = pts[lo % pts.length], b = pts[hi % pts.length]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; };
+  const bend = curve(pts), at = t => { let lo = 0, hi = s.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= t) lo = m; else hi = m; } return bend(lo % pts.length, (t - s[lo]) / (s[hi] - s[lo] || 1)); };
   const out = [], h = n / 2, sN = s[k];
   const sp = u => 0.88 * (1 - Math.cos(PI * u)) / 2 + 0.12 * u; // slightly softened cosine
   for (let i = 0; i <= h; i++) out.push(at(sN * sp(i / h)));
@@ -187,7 +188,8 @@ export class Section {
     let w = f ** T.P * lerp(T.q, 1, smooth(T.f0, T.f1, f));
     // slow, small-scale air: the layer lets go while still smooth. Thin plates keep part of their lift from the trapped bubble.
     // Set against full viscous runs of the live air at Re 6,000.
-    if (main.burst > 0) w = lerp(w, .5 * Math.exp(-((this.thick / .12) ** 2)), main.burst);
+    const slow = Math.max(main.burst, 1 - smooth(Math.log10(9e3), Math.log10(3e4), Math.log10(re)));
+    if (slow > 0) w = lerp(w, .5 * Math.exp(-((this.thick / .12) ** 2)), slow);
     w *= 1 - smooth(lerp(19, 13, main.burst), lerp(30, 24, main.burst), Math.abs(al - this.zero()) / rad);
     return { w: w * (1 - wide), f, wide };
   }

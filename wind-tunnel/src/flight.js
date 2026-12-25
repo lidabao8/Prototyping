@@ -98,7 +98,7 @@ export class Flight {
     const aw = a + (k.incidence || 0) * rad, ae = aw - this.ai; this.al = ae; this.aw = aw;
     this.re = A.rho * V * k.chord / A.mu; return this.coef(ae, Math.max(this.re, 200));
   }
-  step(dt) { const n = this.kit.sub || 1; for (let i = 0; i < n; i++) this.tick(dt / n); }
+  step(dt) { const n = this.kit.fast ? Math.ceil(dt * 1440 - 1e-6) : 1; for (let i = 0; i < n; i++) this.tick(dt / n); }
   tick(dt) {
     if (this.dead) return; const k = this.kit, A = this.air, c = this.wing(), V = this.V, qd = .5 * A.rho * V * V, g = A.g;
     this.t += dt; this.flapPos += clamp(this.flap - this.flapPos, -dt * .8, dt * .8);
@@ -185,7 +185,7 @@ export function pilot(legs, opt = {}) {
       if (from !== i) { from = i; fx = f.x; fz = f.z; }
       const dx = leg.x - f.x; if (dx < 0) { i++; return; }
       // follow the straight line from the last leg to this one
-      const look = Math.min(dx, Math.max(leg.look || 60, f.V * 1.6)), u = clamp((f.x + look - fx) / Math.max(1e-6, leg.x - fx), 0, 1);
+      const look = Math.min(dx, Math.max(leg.look || 60, f.V * (k.fast ? .1 : 1.6))), u = clamp((f.x + look - fx) / Math.max(1e-6, leg.x - fx), 0, 1);
       const z = leg.agl ? f.world.ground(f.x + look) + leg.agl : lerp(fz, leg.z, leg.up ? 1 : u);
       gam = clamp(Math.atan2(z - f.z, look + 1e-3), -(leg.dive || 25) * rad, 40 * rad);
       const v = vref(leg.v); thr = clamp(.5 + (v - f.V) / k.V * 4 + Math.max(0, gam) * 2.4, 0, 1); if (!f.kit.thrust || f.engineOut) thr = 0;
