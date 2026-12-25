@@ -244,7 +244,7 @@ export const DUST = { first: [900, 1200], every: [1500, 2300], warn: 120, grow: 
 // drift: share of each kind of debris, times its weight in DRIFT, and own: kinds that only drift here. sites: how often each kind of wreck comes. rock: what a boulder holds.
 // storm: solar storms. ev: how often, dose, drag. aurora: colors, or 0. tether: gen, down, up as shares, or no: why it can not work.
 // start: equipment that a new station has more. fall: what ends the game below 250 km. high: the help text for the goal at 600 km.
-// sky: sun: its direction among the stars. alt: drawn altitude in planet radii. spin, at: turns of the planet in one orbit, and its angle at the start. ph: place on the orbit at the start. warm: green and blue that sunlight loses at the horizon. glow: light from the planet.
+// sky: sun: its direction among the stars. alt: drawn altitude in planet radii. spin, at: turns of the planet in one orbit, and its angle at the start. ph: place on the orbit at the start. warm: green and blue that sunlight loses at the horizon. glow: light from the planet. cam: extra height of the camera behind the title.
 export const WORLDS = {
   giant: { n: 'Ringed giant', the: 'the giant', d: 'Low orbit under the rings. Ring ice falls past the station.', common: 'Ice', rare: 'Nothing', hard: 'The cold is a little stronger. A good first station.', level: 1,
     sun: 1, light: 1, cold: 1.15, drag: .85, air: 75, pull: 'Drag', drift: { ice: 1.9, scrap: .8 }, own: [], sites: { module: 4, sat: 3, rock: 4 }, storm: { ev: 1, dose: 1, drag: 1 }, aurora: 'giant', tether: { gen: 1.2, down: 1.2, up: 1.2 }, start: [],
@@ -261,6 +261,6 @@ export const WORLDS = {
     sun: .28, light: .66, cold: 2.1, drag: .55, air: 150, pull: 'Pull of the giant', drift: { ice: 2.6, scrap: .62, wire: .85, foil: .9, can: 1.15 }, own: [[7, 'berg']], sites: { module: 4, sat: 3, rock: 4 }, storm: { ev: .6, dose: .7, drag: 0 }, aurora: 0, tether: { gen: .85, down: .3, up: .6 }, start: [['rtg', 0, 0, 2, 3]],
     stone: 0xdfe8ee, rock: ['iron', 'iron', 'iron', 'silica', 'silica', 'ice', 'ice', 'ice', 'ice', 'ice', 'ice', 'core', 'core', 'core'],
     hello: ['Heat is scarce here', 'The hull loses heat fast. Build a heater early, and mount the isotope generators on module walls, where they warm the cabin.'],
-    fall: 'The orbit failed and the station fell to the ice', high: 'At 600 km the pulls of the giant cancel in each round. The orbit holds itself.', month: 3183, eclipse: 1500, sky: { sun: [.60, .07, -.79], alt: .33, spin: .1885, at: 0, ph: -1.12, warm: [0, 0], glow: 1.25 } },
+    fall: 'The orbit failed and the station fell to the ice', high: 'At 600 km the pulls of the giant cancel in each round. The orbit holds itself.', month: 3183, eclipse: 1500, sky: { sun: [.60, .07, -.79], alt: .33, cam: 5, spin: .1885, at: 0, ph: -1.12, warm: [0, 0], glow: 1.25 } },
 };
 for (const k in WORLDS) { WORLDS[k].ice = WORLDS[k].drift.ice; WORLDS[k].giant = k === 'giant' ? 1 : 0; } // short names

@@ -235,7 +235,7 @@ export function plot(W = 476, H = 330) {
 const ray = (W, H, k) => `<path class="mark" transform="translate(${W - 26} ${H - 22}) rotate(${sunTurn(k)})" d="M16 0H-16m6 -4l-6 4l6 4"/><text x="${W - 50}" y="${H - 17}" text-anchor="end">Sunlight</text>`; // an arrow along the sunlight
 // The way out of the ice moon: the moon and its orbit, the fall, and two burns at the giant.
 function plot2(W, H) {
-  const P = plan(), d = F.dep, Rg = P.G.R, s = (W - 70) / ((P.legs[2].ra + P.gp) / Rg), fx = 52 + P.gp / Rg * s, cy = H * .54, f = n => n.toFixed(1), cur = d ? d.x : 0, am = P.am / Rg * s; let o = '';
+  const P = plan(), d = F.dep, Rg = P.G.R, s = (W - 92) / ((P.legs[2].ra + P.gp) / Rg), fx = 52 + P.gp / Rg * s, cy = H * .54, f = n => n.toFixed(1), cur = d ? d.x : 0, am = P.am / Rg * s; let o = '';
   const at = (q, nu) => { const r = q.rp * (1 + q.e) / (1 + q.e * Math.cos(nu)) / Rg * s; return [fx - Math.cos(nu) * r, cy - Math.sin(nu) * r]; }, path = (q, c, a, b) => { let t = ''; for (let i = 0; i <= 70; i++) { const [x, y] = at(q, a + (b - a) * i / 70); t += `${i ? 'L' : 'M'}${f(x)} ${f(y)}`; if (y < -20) break; } return `<path class="${c}" d="${t}"/>`; };
   for (const [a, b] of [[1.24, 1.99], [2.05, 2.36]]) o += `<path class="ring" d="M${f(fx + a * s)} ${cy}H${f(fx + b * s)}M${f(fx - a * s)} ${cy}H${f(Math.max(fx - b * s, 0))}"/>`;
   o += `<circle class="moonway" cx="${f(fx)}" cy="${f(cy)}" r="${f(am)}"/><circle class="air" cx="${f(fx)}" cy="${f(cy)}" r="${f(s + 1)}"/><circle class="day" cx="${f(fx)}" cy="${f(cy)}" r="${f(s)}"/><path class="dark" d="M${f(fx)} ${f(cy - s)}a${f(s)} ${f(s)} 0 0 0 0 ${f(2 * s)}Z" transform="rotate(${sunTurn(1)} ${f(fx)} ${f(cy)})"/>`;
