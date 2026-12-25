@@ -8,6 +8,7 @@ import { DIRS, faceX, faceY, key } from './station.js';
 import { prop } from './props.js';
 import { UI, el, stepper } from './ui.js';
 import * as E2 from './equip2.js';
+import { isStore, isCrop, capOf, harvest } from './cells.js';
 const damp = THREE.MathUtils.damp, cl = THREE.MathUtils.clamp, R = Math.random, ease = t => t * t * (3 - 2 * t);
 // Other systems may set game.underway while the main engine runs or counts down: then the drones stay docked and there are no altitude burns.
 let G = null; // the game. Machine rules get only the station, so the system keeps this.
@@ -18,11 +19,11 @@ const add = (to, from) => { for (const k in from) if (from[k]) to[k] = (to[k] ||
 const what = k => ITEMS[k] ? low(k) : 'a ' + G.world.name(k).toLowerCase(), low = k => ITEMS[k].n.toLowerCase(), some = o => Object.keys(o).filter(k => o[k] > 0);
 const ekey = e => `${e.type}|${key(e.cell.x, e.cell.y, e.cell.z)}|${e.dir}|${e.slot}`; // stays the same after a load
 const find = (S, id) => S.eqs.find(e => ekey(e) === id);
-const lockers = S => S.eqs.filter(e => e.type === 'locker');
-export const stock = (S, k) => { let n = 0; for (const e of S.eqs) if (e.type === 'locker') n += e.st.inv[k] || 0; return n; };
+const lockers = S => S.eqs.filter(isStore);
+export const stock = (S, k) => { let n = 0; for (const e of S.eqs) if (isStore(e)) n += e.st.inv[k] || 0; return n; };
 const coming = (S, id, k) => { let n = 0; for (const e of S.eqs) if (e.type === 'router' && e.st.to === id) n += k ? e.st.inv[k] || 0 : tot(e.st.inv); return n; };
 // The best locker for an item: one that already holds it, then the emptiest.
-const room = (S, k, n = 1) => { let b = null, bs = 1e9; for (const e of S.eqs) { if (e.type !== 'locker') continue; const q = tot(e.st.inv) + coming(S, ekey(e)); if (q + n > AUTO.cap) continue; const s = q - (e.st.inv[k] > 0 ? 1000 : 0); if (s < bs) { bs = s; b = e; } } return b; };
+const room = (S, k, n = 1) => { let b = null, bs = 1e9; for (const e of S.eqs) { if (!isStore(e)) continue; const q = tot(e.st.inv) + coming(S, ekey(e)); if (q + n > capOf(e)) continue; const s = q - (e.st.inv[k] > 0 ? 1000 : 0); if (s < bs) { bs = s; b = e; } } return b; };
 // Takes items out of any lockers, all or nothing.
 const pull = (S, items) => { for (const k in items) if (stock(S, k) < items[k]) return false; for (const k in items) { let n = items[k]; for (const e of lockers(S)) { const q = Math.min(n, e.st.inv[k] || 0); if (q) { e.st.inv[k] -= q; n -= q; } } } return true; };
 const NOLOCK = 'It needs a locker.', FULL = 'The lockers are full.';
@@ -40,7 +41,7 @@ function next(S, e) {
   const A = G.auto, s = e.st, L = lockers(S); e.why = ''; if (!L.length) { e.why = NOLOCK; return null; }
   const give = (t, k, have, max) => S.eqs.find(q => q.type === t && works(q) && have(q) + coming(S, ekey(q), k) < max && stock(S, k) > 0);
   if (A.ice) { const w = give('water', 'ice', q => q.st.ice, AUTO.water); if (w && S.water < S.waterCap - .5) return { items: { ice: 1 }, to: w }; }
-  if (A.crops) for (const k of A.crop === 'seedl' ? ['seedl', 'seedp'] : ['seedp', 'seedl']) if (stock(S, k) > 0) { const h = S.eqs.find(q => q.type === 'hydro' && works(q) && !q.st.p.seed && !coming(S, ekey(q))); if (h) return { items: { [k]: 1 }, to: h }; }
+  if (A.crops) for (const k of A.crop === 'seedl' ? ['seedl', 'seedp'] : ['seedp', 'seedl']) if (stock(S, k) > 0) { const h = S.eqs.find(q => isCrop(q) && works(q) && !q.st.p.seed && !coming(S, ekey(q))); if (h) return { items: { [k]: 1 }, to: h }; }
   const put = (inv, src) => { let b = '', n = 0; for (const k in inv) if (inv[k] > n) { n = inv[k]; b = k; } if (!b) return null; const l = room(S, b); if (!l) { e.why = FULL; return null; } return { items: { [b]: 1 }, from: inv, src, to: l }; };
   for (const q of S.eqs) if (PROC[q.type]) { const j = put(q.st.out, q); if (j) return j; }
   // jobs for the targets, the emptiest stock first
@@ -56,10 +57,10 @@ function next(S, e) {
 const netTake = (e, k) => { const s = e.st, n = tot(s.inv); s.n = Math.min(s.n, n); const v = e.vis; if (v) while (v.length > s.n) { let i = v.findIndex(q => q.k === k); if (i < 0) i = v.length - 1; G.world.drop(v[i]); v.splice(i, 1); } };
 function accept(S, to, s) { // the machine takes the delivery, or refuses it
   const m = to.st, I = s.inv; switch (to.type) {
-    case 'locker': add(m.inv, I); return true;
+    case 'locker': case 'hold': add(m.inv, I); return true;
     case 'water': if (m.ice + I.ice > 6) return false; m.ice += I.ice; return true;
     case 'propel': if ((m.inv.ice || 0) + I.ice > AUTO.propel.max) return false; m.inv.ice = (m.inv.ice || 0) + I.ice; return true;
-    case 'hydro': if (m.p.seed) return false; m.p.seed = some(I)[0]; m.p.t = 0; return true;
+    case 'hydro': case 'bed': if (m.p.seed) return false; m.p.seed = some(I)[0]; m.p.t = 0; return true;
     default: { const r = PROC[to.type]?.[s.job]; if (!r || (m.n && m.r !== s.job) || (r.liters && S.water < r.liters)) return false; if (r.liters) S.water -= r.liters; m.r = s.job; m.n = (m.n || 0) + 1; m.auto = 1; return true; } } }
 const near = (e, d = 7) => G.playing && G.pl.p.distanceToSquared(e.pos) < d * d;
 MACH.router = {
@@ -80,7 +81,7 @@ MACH.router = {
     for (let i = 0; i < C.length; i++) { const d = (e.bv + i / C.length) % 1 * L.at(-1); let j = 1; while (j < L.length - 1 && L[j] < d) j++; T.a.copy(P[j]).sub(P[j - 1]); C[i].position.copy(P[j - 1]).addScaledVector(T.a, (d - L[j - 1]) / (L[j] - L[j - 1] || 1)); T.q.setFromUnitVectors(Z, T.a.normalize()); C[i].quaternion.slerp(T.q, dt ? 1 - Math.exp(-dt * 16) : 1); }
   },
   screen(S, e, d) {
-    const { x, W, H, T: txt, bar, col: c } = d, s = e.st, L = lockers(S), n = L.reduce((a, q) => a + tot(q.st.inv), 0), cap = L.length * AUTO.cap, k = some(s.inv)[0], bad = e.why;
+    const { x, W, H, T: txt, bar, col: c } = d, s = e.st, L = lockers(S), n = L.reduce((a, q) => a + tot(q.st.inv), 0), cap = L.reduce((a, q) => a + capOf(q), 0), k = some(s.inv)[0], bad = e.why;
     txt('Cargo', 18, 32, 28, c.fg, 'left', 700); txt(!e.on ? 'Off' : !e.run ? 'No power' : bad ? 'Stopped' : k ? 'Moving' : 'Standby', W - 18, 32, 22, !e.run || bad ? c.rd : k ? c.am : c.ok, 'right', 700);
     if (bad) { txt(bad.replace('.', ''), W / 2, H * .5, 28, c.fg, 'center', 700); } else if (k) { const f = cl(s.t / (AUTO.step * tot(s.inv)), 0, 1), to = s.to ? BUILDS[s.to.split('|')[0]].n : ''; txt(ITEMS[k].n, 18, H * .40, 25, c.fg, 'left', 700); txt(to, W - 18, H * .56, 25, c.bl, 'right', 700); x.fillStyle = '#17303f'; x.fillRect(18, H * .69, W - 36, 4); for (let i = 0; i < 4; i++) { x.fillStyle = c.am; x.fillRect(18 + (W - 66) * cl(f - i * .05, 0, 1), H * .69 - 4, 30, 12); } } else txt('Nothing to move', W / 2, H * .5, 26, c.dim, 'center');
     txt(`${n} of ${cap} in lockers`, 18, H - 30, 20, c.dim); bar(18, H - 14, W - 36, 5, n / Math.max(cap, 1), n >= cap ? c.rd : c.ok);
@@ -90,7 +91,7 @@ MACH.router = {
 
 UI.live.add('router').add('locker');
 UI.prototype.p_router = function () {
-  const g = this.g, S = g.st, A = g.auto, e = this.arg, L = lockers(S), n = L.reduce((a, q) => a + tot(q.st.inv), 0), cap = L.length * AUTO.cap, out = [];
+  const g = this.g, S = g.st, A = g.auto, e = this.arg, L = lockers(S), n = L.reduce((a, q) => a + tot(q.st.inv), 0), cap = L.reduce((a, q) => a + capOf(q), 0), out = [];
   const bad = !e.on ? 'The router is off.' : e.hp <= 0 ? 'The router is damaged. Repair it with the constructor.' : !e.run ? 'There is not enough power.' : e.why === NOLOCK ? 'Build a locker. The router stores everything there.' : e.why === FULL ? 'The lockers are full. Take items out, or build another locker.' : '';
   out.push(el('p', 'duct', `<b class="${bad ? 'no' : ''}">${bad || `${n} of ${cap} items in ${L.length === 1 ? 'one locker' : L.length + ' lockers'}`}</b>The router moves one item each second. It uses only what is in the lockers.`));
   out.push(el('h4', '', 'Keep in stock')); const r = el('div', 'rec stk');
@@ -242,12 +243,12 @@ MACH.fixer = {
 
 // --- garden arm
 const DUR = { go: 1.5, cut: .9, stow: 1.4, sow: 1.5 };
-const racks = (S, e) => S.eqs.filter(q => q.type === 'hydro' && q.cell === e.cell && q.hp > 0);
+const racks = (S, e) => S.eqs.filter(q => isCrop(q) && q.cell === e.cell && q.hp > 0);
 const seedFor = (S, first) => [first || G.auto.crop, 'seedp', 'seedl'].find(k => stock(S, k) > 0);
 const aim = (S, e) => e.st.k && find(S, e.st.k);
 function armJob(S, e) { // the next rack to work on, or null
   const Q = racks(S, e); e.why = ''; if (!Q.length) { e.why = 'Build a hydroponic rack in this module.'; e.idle = 1; return null; } e.idle = 0; const ripe = Q.find(q => q.st.p.seed && q.st.p.t >= 1), bare = Q.find(q => !q.st.p.seed && !coming(S, ekey(q)) && !S.eqs.some(a => a !== e && a.type === 'arm' && a.st.k === ekey(q)));
-  if (ripe) { if (!lockers(S).length) { e.why = NOLOCK; return null; } if (!room(S, some(CROPS[ripe.st.p.seed].out)[0], 6)) { e.why = FULL; return null; } return [ripe, 'go']; }
+  if (ripe) { if (!lockers(S).length) { e.why = NOLOCK; return null; } if (!room(S, some(CROPS[ripe.st.p.seed].out)[0], 8)) { e.why = FULL; return null; } return [ripe, 'go']; }
   if (bare) { if (!lockers(S).length) { e.why = NOLOCK; return null; } if (seedFor(S, e.st.last)) return [bare, 'sow']; e.why = 'There are no seeds in the lockers.'; e.idle = 1; } return null; }
 MACH.arm = {
   init(e) { e.st = { ph: '', t: 0, k: null, inv: {}, last: null }; },
@@ -257,7 +258,7 @@ MACH.arm = {
     s.t += dt / DUR[s.ph]; if (s.t < 1) return; s.t = 0; const q = aim(S, e), P = q?.st.p, to = p => { s.ph = p; if (near(e, 5)) G.snd.play(p === 'cut' ? 'snip' : 'servo'); };
     switch (s.ph) {
       case 'go': return q && P.seed && P.t >= 1 ? to('cut') : to(tot(s.inv) ? 'stow' : '');
-      case 'cut': if (q && P.seed && P.t >= 1) { const c = CROPS[P.seed]; add(s.inv, c.out); add(s.inv, { [P.seed]: c.seed + (R() < .5 ? 1 : 0) }); s.last = P.seed; P.seed = null; P.t = 0; } return to(tot(s.inv) ? 'stow' : '');
+      case 'cut': if (q && P.seed && P.t >= 1) { const c = CROPS[P.seed]; add(s.inv, harvest(q)); add(s.inv, { [P.seed]: c.seed + (R() < .5 ? 1 : 0) }); s.last = P.seed; P.seed = null; P.t = 0; } return to(tot(s.inv) ? 'stow' : '');
       case 'stow': { const L = lockers(S); if (tot(s.inv)) { for (const k of some(s.inv)) while (s.inv[k] > 0) { const l = room(S, k); if (!l) break; l.st.inv[k] = (l.st.inv[k] || 0) + 1; s.inv[k]--; } if (tot(s.inv)) { e.why = L.length ? FULL : NOLOCK; s.t = .6; return; } } s.inv = {}; e.why = ''; const k = q && !P.seed && seedFor(S, s.last); if (k && pull(S, { [k]: 1 })) { s.inv = { [k]: 1 }; return to('sow'); } s.k = null; return to(''); }
       case 'sow': if (q && !P.seed) { P.seed = some(s.inv)[0]; P.t = 0; s.inv = {}; s.k = null; if (near(e, 5)) G.snd.play('plop'); return to(''); } s.k = null; return to('stow'); } },
   anim(S, e, dt, t, r) { // the carriage runs along its rail, and the arm reaches for the rack. At angle 0 a link hangs along -Y; a negative angle swings it into the room.

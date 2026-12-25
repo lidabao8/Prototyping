@@ -53,12 +53,25 @@ function decalAtlas() {
 }
 
 export const U = { bMin: { value: new THREE.Vector3(9e9, 9e9, 9e9) }, bMax: { value: new THREE.Vector3(9e9, 9e9, 9e9) }, bP: { value: 1 }, bAx: { value: new THREE.Vector3(0, 1, 0) }, bCol: { value: new THREE.Color(1.6, 4.2, 9) } };
+// Room paint. A hull piece carries three packed numbers in instanceColor: its paint, its stripe color, and the stripe pattern. Paint covers gray and white parts only, so handrails and labels keep their colors.
+const paintV = /* glsl */`
+#ifdef USE_INSTANCING_COLOR
+{ float hi=max(color.r,max(color.g,color.b)), lo=min(color.r,min(color.g,color.b)), k=instanceColor.z<-1.?1.:smoothstep(.34,.52,lo/max(hi,1e-4)); vColor=vec4(instanceColor.x<0.?color:mix(color,upk(instanceColor.x)*hi*1.18,k),1.); vSt=vec4(upk(max(instanceColor.y,0.))*hi*1.18,k); vLp=vec3(position.xy,instanceColor.z); }
+#else
+vSt=vec4(0.); vLp=vec3(0.);
+#include <color_vertex>
+#endif`;
+const paintF = /* glsl */`
+if(vLp.z>.5){ vec2 p=vLp.xy, a=abs(p); float vPk=vLp.z; float w=(fwidth(p.x)+fwidth(p.y))*.45+.001, m=0.;
+  if(vPk<1.5) m=band(p.y,.52,.80,w)+band(p.y,.88,.93,w); else if(vPk<2.5) m=band(p.y,-3.,-.02,w); else if(vPk<3.5){ float q=p.y+a.x*.62; m=band(q,.62,.98,w)+band(q,1.08,1.18,w); }
+  else if(vPk<4.5) m=band(a.x,.10,.30,w)+band(a.x,.38,.43,w); else { float s=max(a.x,a.y); m=band(s,1.5,1.66,w); }
+  diffuseColor.rgb=mix(diffuseColor.rgb,pBase*vSt.rgb,clamp(m,0.,1.)*vSt.a); }`;
 // New parts appear behind a bright welding front that sweeps through a box in the world.
 const sweep = m => {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uBMin: U.bMin, uBMax: U.bMax, uBP: U.bP, uBAx: U.bAx, uBCol: U.bCol });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nvWp=(modelMatrix*q).xyz; }');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec3 uBMin,uBMax,uBAx,uBCol; uniform float uBP;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;\nvarying vec4 vSt; varying vec3 vLp; vec3 upk(float f){ return pow(vec3(floor(f/65536.),floor(mod(f,65536.)/256.),mod(f,256.))/255.,vec3(2.2)); }').replace('#include <color_vertex>', paintV).replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nvWp=(modelMatrix*q).xyz; }');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec3 uBMin,uBMax,uBAx,uBCol; uniform float uBP;\nvarying vec4 vSt; varying vec3 vLp; float band(float v,float a,float b,float w){ return smoothstep(a-w,a+w,v)-smoothstep(b-w,b+w,v); }').replace('#include <color_fragment>', 'vec3 pBase=diffuseColor.rgb;\n#include <color_fragment>\n' + paintF)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       float bG=0.; if(uBP<1.&&all(greaterThan(vWp,uBMin))&&all(lessThan(vWp,uBMax))){ vec3 q=(vWp-uBMin)/(uBMax-uBMin); float h=dot(q,abs(uBAx)); h=dot(uBAx,vec3(1.))<0.?1.-h:h;
         float j=fract(sin(dot(floor(vWp*22.),vec3(12.9,78.2,37.7)))*43758.5)*.09; float f=uBP*1.3-.05-h-j; if(f<0.) discard; bG=exp(-f*26.)+.18*exp(-f*5.); }`)

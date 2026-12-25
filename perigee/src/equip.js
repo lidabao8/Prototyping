@@ -133,4 +133,4 @@ export const EQUIP = {
     p.extra = g => { const q = new Kit(); q.add('paint', cyl(.3, .3, 1.2, 28), 0, 0, .1, C.white, PI / 2); q.add('metal', cyl(.33, .33, .08, 28), 0, 0, .66, C.steel, PI / 2); q.add('metal', cyl(.33, .33, .08, 28), 0, 0, -.4, C.steel, PI / 2); q.add('glow', cyl(.2, .2, .01, 28), 0, 0, .705, 0x6a4aff, PI / 2); q.add('glass', cyl(.27, .27, .02, 28), 0, 0, .72, 0xcfe0ff, PI / 2); q.add('foil', box(.4, .3, .5, .05), 0, .38, -.1, 0xd9a441); p.gun = q.mesh(M); p.gun.position.z = .72; p.rot.add(p.gun); };
   }),
 };
-export function buildEquip(type) { const g = EQUIP[type](); g.userData.type = type; return g; }
+export function buildEquip(type) { const g = (EQUIP[type] || EQUIP.locker)(); g.userData.type = type; return g; }

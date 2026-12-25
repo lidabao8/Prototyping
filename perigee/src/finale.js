@@ -1,5 +1,6 @@
 // The end of the game: the lost nuclear tug, the engine and guidance computer, the departure in three burns, and the ending.
 import * as THREE from 'three';
+import { isStore, nameHtml } from './cells.js';
 import { SYS, MACH } from './machines.js';
 import { BUILDS, ITEMS, DEPART as D, ORBIT, SITES, CELL, BODY, WORLDS } from './data.js';
 import { V3, Kit, box, cyl, plate, ngon, torus } from './geo.js';
@@ -91,7 +92,7 @@ function start_() { const d = F.dep; if (d.now) return d.now; if (R.per == null)
 export const nextBurn = () => start_() - G.time;
 
 // What the plan needs. Each row: { ok, n: name, v: value, h: what to do }.
-export function meals() { const val = { meal: 1, ration: .5, potato: .25, lettuce: .25 }; let s = 0; for (const inv of [G.pl.inv, ...G.st.eqs.filter(e => e.type === 'locker').map(e => e.st.inv || {})]) for (const k in val) s += (inv[k] || 0) * val[k]; return s; }
+export function meals() { const val = { meal: 1, ration: .5, potato: .25, lettuce: .25 }; let s = 0; for (const inv of [G.pl.inv, ...G.st.eqs.filter(isStore).map(e => e.st.inv || {})]) for (const k in val) s += (inv[k] || 0) * val[k]; return s; }
 const sights = () => Array.isArray(G.sights) ? G.sights.length : +G.sights || 0, hatch = () => [...G.st.cells.values()].some(c => c.type === 'airlock' && ((c.st?.outer || 0) > 0 || c.st?.ph));
 export function checks() {
   const S = G.st, N = need(), e = eqOf('engine'), kg = D.burns * N.kg, m = meals(), s = sights(), h = hatch(), f = F.dep;
@@ -150,7 +151,7 @@ function updWait(dt) {
   G.black = 1.05; R.hot = R.rx = 0; if (G.time < w.to && !why) return; const s = G.time - w.from, W = G.world; R.w = null; P.hp = Math.min(100, P.hp + s * .2); P.v.set(0, 0, 0); W.leakT -= s / 2; W.showerT = Math.max(W.showerT - s, 65); W.nextSite -= s; for (const y of SYS) y.sleep?.(G, s); G.ui.dirty = 1; const n = Math.round(s / 60);
   G.note(why ? 'An alarm woke you' : `${n < 1 ? 'Less than a minute' : n === 1 ? 'One minute' : n + ' minutes'} passed`, why || (w.ate ? `You ate ${w.ate} ${w.ate === 1 ? 'time' : 'times'}.` : ''), why ? 'bad' : 'info'); if (why) G.snd.play('alarm'); G.saveGame();
 }
-function eat() { for (const inv of [...G.st.eqs.filter(e => e.type === 'locker').map(e => e.st.inv || {}), G.pl.inv]) for (const k of ['meal', 'ration', 'lettuce', 'potato']) if (inv[k] > 0) { inv[k]--; return k; } return ''; }
+function eat() { for (const inv of [...G.st.eqs.filter(isStore).map(e => e.st.inv || {}), G.pl.inv]) for (const k of ['meal', 'ration', 'lettuce', 'potato']) if (inv[k] > 0) { inv[k]--; return k; } return ''; }
 
 // ------------------------------------------------------------------ machines
 MACH.bigtank = { size: [1.42, 1.42, 7.6], use: (g, e, r) => ({ s: e.hp <= 0 ? r.s : `${num(g.st.prop)} of ${g.st.propCap} kg propellant` }) };
@@ -297,7 +298,7 @@ export function keepFlying() { R.cine = null; G.cine = null; if (G.ui.panel === 
 UI.prototype.p_end = function () {
   const s = G.stats, w = R.won || {}, d = F.dep, S = G.st, g = G.doneG, rows = [['Left on orbit', num(d.orbit)], ['Time in orbit', num(w.days ?? 0, 1) + ' days'], ['Final speed, far from the planet', num(R.o.out, 1) + ' km/s'], ['Modules', num(S.n)], ['Parts built', num(s.built || 0)], ['Items collected', num(s.items || 0)]]; if (g.catch) rows.push(['Debris caught by hand', num(g.catch)]); if (s.grown) rows.push(['Crops harvested', num(s.grown)]); const sh = s.showers || 0; if (sh) rows.push(['Debris showers survived', num(sh)]); if (s.storms) rows.push(['Solar storms survived', num(s.storms)]);
   const t = el('div', 'log', `<table>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table><p class="cr">Earth pictures: NASA Blue Marble. Typeface: B612 by Airbus, ENAC, and Intactile Design. 3D drawing: three.js.</p>`), b = el('div', 'rowb'), k = el('button', 'act', 'Keep flying'), n = el('button', 'alt', 'New station'); k.onclick = keepFlying; n.onclick = () => { keepFlying(); G.saveGame(); G.ui.close(false); G.unlock(); G.playing = false; G.ui.title(); $('.title .menu')?.querySelectorAll('button').forEach(q => { if (q.textContent === 'New station') q.click(); }); };
-  b.append(k, n); this.p.className = 'pan left end'; const p = el('p', 'lead', `The station is free. It will not return to ${S.world === 'ice' ? 'the moon or the giant' : S.W.the}.`); this.box('Escape', [p, t, b], { slim: 1, close: keepFlying });
+  b.append(k, n); this.p.className = 'pan left end'; const p = el('p', 'lead', `${S.name ? nameHtml(S.name) : 'The station'} is free. It will not return to ${S.world === 'ice' ? 'the moon or the giant' : S.W.the}.`); this.box('Escape', [p, t, b], { slim: 1, close: keepFlying });
 };
 UI.prototype.leftMark = function (m) { let w; try { w = JSON.parse(localStorage.getItem('perigee-won')); } catch { } if (w?.orbit) m.append(el('p', 'won', `You left on orbit ${w.orbit}`)); };
 
