@@ -6,7 +6,7 @@ import { Finale } from './ui/finale.js';
 import { Title } from './ui/title.js';
 import { Audio } from './audio/audio.js';
 import { save, store, slot, openSlot, clearSlot, storageOk, DEFAULTS } from './ui/save.js';
-import { MISSIONS, FIELDS, FOES, skirmish } from './sim/missions.js';
+import { MISSIONS, FIELDS, FOES, skirmish, contract } from './sim/missions.js';
 import { HULLS, FITTINGS, SLOTS, WEAPONS, makeSpec } from './sim/data.js';
 import { Ship } from './sim/ship.js';
 
@@ -44,7 +44,7 @@ function menuTitle() {
     const m = $('nav', 'menu'), s = slot(), n = s ? MISSIONS.filter(q => s.done[q.id]).length : 0;
     if (s && s.played) { const b = btn(n >= MISSIONS.length ? 'Campaign' : 'Continue', campaign); b.append($('small', '', n >= MISSIONS.length ? 'finished' : `mission ${n + 1} of ${MISSIONS.length}`)); b.dataset.focus = 1; m.append(b); }
     else { const b = btn('Start', () => { openSlot(save.slot); briefing(MISSIONS[0]); }); b.dataset.focus = 1; m.append(b); }
-    m.append(btn('Saves', slots), btn('Skirmish', skirmishMenu), btn('How heat works', () => manual(menuTitle)), btn('Settings', () => options(menuTitle)));
+    m.append(btn('Saves', slots), btn('Skirmish', skirmishMenu), contractButton(), btn('Ships', () => shipsMenu()), btn('How heat works', () => manual(menuTitle)), btn('Settings', () => options(menuTitle)));
     p.append(top, m, $('footer', '', storageOk ? 'Mouse and keyboard. Progress stays in this browser.' : 'This browser blocks storage, so your progress will be lost when you close the page.'));
   });
 }
@@ -59,11 +59,15 @@ function slots() {
     }); p.append(l);
   }, menuTitle);
 }
+// Three marks for each mission: quick, unseen (or the optional goal), and cold.
+const MARKS = [['fast', m => `Finish in ${time(m.par)}`], ['ghost', m => m.id === 'walk' ? 'Never let them track you' : m.id === 'vault' ? 'Do not hit the Vault' : ['pickets', 'urn', 'duel', 'firelit', 'follow'].includes(m.id) ? 'Be seen for less than 20 seconds' : 'Lose less than half of your hull'], ['cold', () => 'Stay below 1,000 K']];
+function earnMarks(m, run) { const p = run.player, opt = run.objectives.filter(o => o.opt); return { fast: run.time <= m.par, ghost: opt.length ? opt.every(o => o.state === 'done') : ['pickets', 'urn', 'duel', 'firelit', 'follow'].includes(m.id) ? run.seenTime < 20 : run.low > 0.5, cold: p.stats.peakT < 1000 }; }
+const markDots = d => MARKS.map(([k]) => `<u class="${d && d.marks && d.marks[k] ? 'on' : ''}"></u>`).join('');
 function campaign() {
   toMenu(); const s = slot() || openSlot(save.slot); setHero(s.hull);
   open('shade', p => {
     head(p, 'Campaign', '', menuTitle); const l = $('ol', 'missions'); let next = MISSIONS.findIndex(m => !s.done[m.id]); if (next < 0) next = 99;
-    MISSIONS.forEach((m, i) => { const d = s.done[m.id], b = btn(`<i>${i + 1}</i><b>${i <= next ? m.name : 'Not yet'}</b><span>${d ? time(d.time) + (d.ghost ? ', unseen' : '') : i === next ? m.where : ''}</span>`, () => briefing(m)); b.disabled = i > next; if (i === next) { b.className = 'next'; b.dataset.focus = 1; } const li = $('li'); li.append(b); l.append(li); });
+    MISSIONS.forEach((m, i) => { const d = s.done[m.id], b = btn(`<i>${i + 1}</i><b>${i <= next ? m.name : 'Not yet'}</b><span>${d ? time(d.time) + (m.tutorial ? '' : markDots(d)) : i === next ? m.where : ''}</span>`, () => briefing(m)); b.disabled = i > next; if (i === next) { b.className = 'next'; b.dataset.focus = 1; } const li = $('li'); li.append(b); l.append(li); });
     p.append(l); if (s.ending) p.append($('p', 'where', s.ending === 'light' ? 'Hob and Ingle touched. You can play the last mission again and choose differently.' : 'Hob and Ingle passed. You can play the last mission again and choose differently.'));
   }, menuTitle);
 }
@@ -88,6 +92,7 @@ function briefing(m) {
   const s = slot(); if (m.recommend && hasHull(s, m.recommend) && !s.done[m.id]) { if (s.hull !== m.recommend) { s.prev = s.hull; s.hull = m.recommend; } } else if (s.prev && !m.recommend) { s.hull = s.prev; s.prev = null; }
   open('shade', p => {
     head(p, m.name, m.where, campaign); const g = $('div', 'brief'), t = $('div', 'text'); m.brief.forEach(q => t.append($('p', '', q)));
+    if (!m.tutorial) { const d = s.done[m.id]; t.append($('ul', 'marks', MARKS.map(([k, f]) => `<li><u class="${d && d.marks && d.marks[k] ? 'on' : ''}"></u>${f(m)}</li>`).join(''))); }
     const d = $('div', 'row'), go = btn('Fly', () => fly(m), 'act'); go.dataset.focus = 1; d.append(go); const sel = $('select'); for (const [k, v] of Object.entries(DIFFICULTY)) { const o = $('option', '', v.name); o.value = k; o.selected = S.difficulty === k; sel.append(o); } sel.setAttribute('aria-label', 'Difficulty'); sel.style.cssText = 'background:#0c141b;border:1px solid #38505d;padding:12px 10px'; const dt = $('p', 'where', DIFFICULTY[S.difficulty].text); sel.onchange = () => { S.difficulty = sel.value; dt.textContent = DIFFICULTY[S.difficulty].text; store(); }; d.append(sel); t.append(d, dt); g.append(t, loadout(s, m)); p.append(g);
   }, campaign);
 }
@@ -98,6 +103,24 @@ function skirmishMenu() {
     head(p, 'Skirmish', 'One fight, with any ship and any fitting', menuTitle); const g = $('div', 'brief'), t = $('div', 'text');
     const group = (name, list, key) => { t.append($('h2', 'sub', name)); const d = $('div', 'pick'); for (const [k, v] of Object.entries(list)) { const best = key === 'foe' && k === 'night' && save.best.night ? ` Best: wave ${save.best.night}.` : ''; const b = btn(`<b>${v.name}</b><small>${(v.text || '') + best}</small>`, () => { sk[key] = k; [...d.children].forEach(c => c.classList.remove('on')); b.classList.add('on'); }, sk[key] === k ? 'on' : ''); d.append(b); } t.append(d); };
     group('Enemy', FOES, 'foe'); group('Field', FIELDS, 'field'); const r = $('div', 'row'), b = btn('Fly', () => fly(skirmish(sk.field, sk.foe, Math.floor(Math.random() * 1e6)), sk.s), 'act'); b.dataset.focus = 1; r.append(b); t.append(r); g.append(t, loadout(sk.s, null, true)); p.append(g);
+  }, menuTitle);
+}
+// The day number in the player's own time zone gives everyone the same contract for the day.
+const today = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+const dayTier = d => 1 + [0, 1, 1, 2, 2, 3, 4][(d + 3) % 7];
+function contractButton() { const b = btn('Contract of the day', () => contractMenu(today(), dayTier(today()))), c = save.best.days || {}; b.append($('small', '', c[today()] ? 'done in ' + time(c[today()]) : 'level ' + dayTier(today()))); return b; }
+function contractMenu(seed, tier) {
+  toMenu(); sk.s ||= { hull: 'wick', fit: {}, owned: [], parts: 0, done: {} }; const m = contract(seed, tier), day = seed === today() && tier === dayTier(seed), days = save.best.days || {}; let streak = 0; for (let d = today() - (days[today()] ? 0 : 1); days[d]; d--) streak++;
+  open('shade', p => {
+    head(p, m.name, m.where, menuTitle); const g = $('div', 'brief'), t = $('div', 'text'); t.append($('p', '', m.brief[0]), $('p', '', day ? 'Everyone has this contract today. Any ship and any fitting is allowed. The week starts easy and ends hard.' : 'A contract made for you. Any ship and any fitting is allowed.'));
+    if (day && (days[seed] || streak)) t.append($('p', 'where', (days[seed] ? `Your best time today is ${time(days[seed])}. ` : '') + (streak > 1 ? `You have done ${streak} days in a row.` : '')));
+    const r = $('div', 'row'), b = btn('Fly', () => fly(m, sk.s), 'act'); b.dataset.focus = 1; r.append(b, btn('Make another', () => contractMenu(1e6 + Math.floor(Math.random() * 1e6), tier), 'act cold')); t.append(r); t.append($('h2', 'sub', 'Level')); const l = $('div', 'ships'); for (let i = 1; i <= 5; i++) l.append(btn(String(i), () => contractMenu(day ? 1e6 + Math.floor(Math.random() * 1e6) : seed, i), i === tier ? 'on' : '')); t.append(l); g.append(t, loadout(sk.s, null, true)); p.append(g);
+  }, menuTitle);
+}
+function shipsMenu(id = 'wick') {
+  setHero(id); open('shade', p => {
+    head(p, 'Ships', '', menuTitle); const l = $('div', 'pick shiplist'), t = $('div', 'about'); const show = h => { setHero(h); const s = HULLS[h]; t.innerHTML = `<h2>${s.name}</h2><p class="where">${s.role}, ${s.team ? 'the Quiet' : 'Hearth'}</p><p>${s.text}</p><p class="where">Hull ${s.hp}. ${s.accel ? (s.accel * 1000 / 9.81).toFixed(1) + ' g. ' : 'No engine. '}${Math.round(s.C * 1000)} MJ/K. ${s.rad ? Math.round(s.rad * 2 / 1000) + ',000 m\u00b2 of radiator. ' : 'No radiators. '}${s.weapons.length ? s.weapons.map(w => WEAPONS[w].name).join(', ') + '.' : 'No weapons.'}</p>`; [...l.children].forEach(b => b.classList.toggle('on', b.dataset.h === h)); };
+    for (const h of Object.keys(HULLS)) { const b = btn(`<b>${HULLS[h].name}</b><small>${HULLS[h].role}</small>`, () => show(h)); b.dataset.h = h; l.append(b); } p.append(l, t); show(id);
   }, menuTitle);
 }
 function options(ret) {
@@ -153,26 +176,29 @@ function fly(m, s = slot()) {
 function pause() {
   if (mode !== 'play' || game.paused || screen) return; game.paused = true; document.body.classList.remove('play'); input.active = false; input.reset();
   const resume = () => { close(); game.paused = false; input.active = true; input.reset(); document.body.classList.add('play'); };
-  const show = () => open('full mid', p => { const b = $('div', 'box'); b.append($('h1', '', 'Paused')); const m = $('nav', 'menu'); const r = btn('Resume', resume); r.dataset.focus = 1; m.append(r, btn('Start again', () => { const { m, s } = current; fly(m, s); }), btn('How heat works', () => manual(show)), btn('Settings', () => options(show)), btn(current.m.skirmish ? 'Leave the fight' : 'Leave the mission', () => current.m.skirmish ? skirmishMenu() : campaign())); b.append(m); p.append(b); }, resume); show();
+  const show = () => open('full mid', p => { const b = $('div', 'box'); b.append($('h1', '', 'Paused')); const m = $('nav', 'menu'); const r = btn('Resume', resume); r.dataset.focus = 1; m.append(r, btn('Start again', () => { const { m, s } = current; fly(m, s); }), btn('How heat works', () => manual(show)), btn('Settings', () => options(show)), btn(current.m.skirmish ? 'Leave the fight' : 'Leave the mission', () => current.m.contract ? contractMenu(current.m.seed, current.m.tier) : current.m.skirmish ? skirmishMenu() : campaign())); b.append(m); p.append(b); }, resume); show();
 }
 input.onEsc = () => { if (screen && back) back(); else if (mode === 'play' && !screen) pause(); };
 input.onBlur = () => { if (mode === 'play' && game.run?.state === 'play' && !window.__test) pause(); };
 
 function result() {
   const run = game.run, { m, s } = current, win = run.state === 'win', p = run.player; input.active = false; document.body.classList.remove('play'); hud.show(false);
-  let earned = 0; const ghost = run.unseen;
-  if (m.skirmish) { if (m.foe === 'night') { const n = run.cleared || 0; if (n > (save.best.night || 0)) save.best.night = n; store(); } }
-  else if (win) { const d = s.done[m.id]; if (!d) earned += m.reward; const opt = run.objectives.some(o => o.opt) ? run.objectives.filter(o => o.opt).every(o => o.state === 'done') : ghost; if (opt && !(d && d.opt)) earned += 1; s.parts += earned; s.done[m.id] = { time: d ? Math.min(d.time, run.time) : run.time, ghost: (d && d.ghost) || ghost, opt: (d && d.opt) || opt }; if (run.flags.taperDown && m.id === 'firelit') s.taperLost = false; if (run.flags.ending) s.ending = run.flags.ending; store(); }
+  let earned = 0, got3 = null;
+  if (m.contract) { if (win && m.seed === today() && m.tier === dayTier(m.seed)) { const c = save.best.days ||= {}; c[m.seed] = Math.min(c[m.seed] || 1e9, run.time); store(); } }
+  else if (m.skirmish) { if (m.foe === 'night') { const n = run.cleared || 0; if (n > (save.best.night || 0)) save.best.night = n; store(); } }
+  else if (win) { const d = s.done[m.id] || { time: 1e9, marks: {} }; if (!s.done[m.id]) earned += m.reward; d.marks ||= {}; got3 = m.tutorial ? null : earnMarks(m, run); for (const k in got3) if (got3[k] && !d.marks[k]) { d.marks[k] = 1; earned++; } s.parts += earned; d.time = Math.min(d.time, run.time); s.done[m.id] = d; if (run.flags.ending) s.ending = run.flags.ending; store(); }
   const next = MISSIONS[MISSIONS.findIndex(q => q.id === m.id) + 1], got = Object.keys(UNLOCK).find(h => UNLOCK[h] === m.id);
   open(win ? 'shade mid' : 'full mid', q => {
     const b = $('div', 'box'); b.append($('h1', '', m.foe === 'night' ? `${run.cleared || 0} ${run.cleared === 1 ? 'wave' : 'waves'}` : win ? 'Done' : 'Lost'), $('p', '', run.reason));
     const st = p.stats, row = (a, c) => `<li><span>${a}</span>${c}</li>`; b.append($('ul', 'tally', row('Time', time(run.time)) + row('Seen for', run.seenTime < 0.5 ? 'never' : time(run.seenTime)) + row('Highest temperature', Math.round(st.peakT).toLocaleString('en-US') + ' K') + row('Heat radiated', Math.round(st.dumped).toLocaleString('en-US') + ' GJ') + row('Shots and hits', `${st.shots} and ${st.hits}`) + (earned ? row('Parts for fittings', '+' + earned) : '')));
+    if (got3) b.append($('ul', 'tally marks', MARKS.map(([k, f]) => `<li class="${got3[k] ? 'on' : ''}"><span><u class="${got3[k] ? 'on' : ''}"></u>${f(m)}</span>${got3[k] ? 'Yes' : 'No'}</li>`).join('')));
     if (win && got && !m.skirmish) b.append($('p', '', `You can now fly the ${HULLS[got].name}. ${HULLS[got].text}`)); if (!win && !m.skirmish) b.append($('p', 'where', tip(run)));
     const r = $('div', 'row'); const add = (t, f, c) => { const x = btn(t, f, c); if (!r.children.length) x.dataset.focus = 1; r.append(x); };
-    if (m.skirmish) { add('Fight again', () => fly(skirmish(sk.field, sk.foe, Math.floor(Math.random() * 1e6)), s), 'act'); add('Change the fight', skirmishMenu, 'act cold'); }
+    if (m.contract) { add('Fly it again', () => fly(contract(m.seed, m.tier), s), 'act'); add('Another contract', () => contractMenu(1e6 + Math.floor(Math.random() * 1e6), m.tier), 'act cold'); add('Menu', menuTitle, 'act cold'); }
+    else if (m.skirmish) { add('Fight again', () => fly(skirmish(sk.field, sk.foe, Math.floor(Math.random() * 1e6)), s), 'act'); add('Change the fight', skirmishMenu, 'act cold'); }
     else if (win) { if (next) add('Next: ' + next.name, () => { toMenu(); briefing(next); }, 'act'); add('Campaign', campaign, 'act cold'); } else { add('Try again', () => fly(m, s), 'act'); add('Change the ship', () => { toMenu(); briefing(m); }, 'act cold'); add('Campaign', campaign, 'act cold'); }
     b.append(r); q.append(b);
-  }, m.skirmish ? skirmishMenu : campaign);
+  }, m.contract ? menuTitle : m.skirmish ? skirmishMenu : campaign);
 }
 function tip(run) {
   const p = run.player; if (p.lastHit?.kind === 'heat') return 'Watch the bar at the bottom. At 90% stop shooting, cast a block, or open the panel that faces away from them.'; if (p.lastHit?.kind === 'dart') return 'A dart goes to the hottest thing it sees. Cast a block to one side, fold your radiators and stop the engine.'; if (p.lastHit?.kind === 'beam') return 'You cannot dodge a lance. Put a rock between you and the Pall, or get close and make it turn.';

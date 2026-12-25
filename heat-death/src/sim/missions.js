@@ -1,4 +1,4 @@
-import { hyp } from './util.js';
+import { hyp, Rng } from './util.js';
 import { WEAPONS } from './data.js';
 
 // Hearth: you, Tallow (the tender) and Taper (a sister ship). The Quiet: Vesper and its ships.
@@ -481,6 +481,44 @@ export function skirmish(field, foe, seed) {
         const p = r.player; p.blocks = Math.min(p.spec.blocks + 1, p.blocks + 1); if (p.spec.weapons.includes('dart')) p.darts = Math.min(p.spec.darts + 2, p.darts + 2); p.hp = Math.min(p.hpMax, p.hp + p.hpMax * 0.22); p.radHp = p.radHp.map(q => Math.min(1, q + 0.3)); p.gas = Math.min(p.spec.gas, p.gas + 0.3);
         w.emit('resupply', {});
         yield r.wait(5);
+      }
+    },
+  };
+}
+
+// Contracts: short missions that a seed builds. The same seed gives the same contract, so each day has one for everyone.
+const FOE_COST = { mote: 1, shade: 3, pall: 3, cairn: 2, sexton: 5 };
+function foes(rng, budget, pool) { const out = []; let g = 0; while (budget > 0 && g++ < 40) { const h = rng.pick(pool); if (FOE_COST[h] <= budget) { out.push(h); budget -= FOE_COST[h]; } else if (pool.every(p => FOE_COST[p] > budget)) break; } return out; }
+const PLACE = [['The', 'Old', 'Far', 'Lost', 'Last', 'Low', 'Long', 'Broken'], ['Meridian', 'Anvil', 'Lamp', 'Harbor', 'Orchard', 'Candle', 'Ferry', 'Granary', 'Bell', 'Kitchen', 'Ladder', 'Mill']];
+export function contract(seed, tier = 1) {
+  const g = new Rng(seed * 7919 + 13), type = g.pick(['hunt', 'walk', 'convoy', 'guard']), field = type === 'hunt' ? g.pick(['rocks', 'ash', 'fire', 'grain']) : g.pick(['rocks', 'ash', 'fire']), T_ = tier;
+  const place = g.pick(PLACE[0]) + ' ' + g.pick(PLACE[1]), base = skirmish(field, 'one', seed);
+  const TEXT = { hunt: ['Clear the field', 'Ships of the Quiet are waiting here. Nobody else is close enough to go.'], walk: ['Listen', 'There is a relay on the far side. Reach it, stay near it and listen. You do not have to fight.'], convoy: ['Stop the Urn', 'A heat tanker crosses the field with an escort. It must not reach the other side.'], guard: ['Keep it alive', 'A tender has to cool here with all panels open. Keep it alive until it is done.'] }[type];
+  return {
+    ...base, id: 'contract', name: place, where: `${TEXT[0]}, ${FIELDS[field].name.toLowerCase()}, level ${tier}`, contract: true, seed, tier, type, field, brief: [TEXT[1]], radius: 44,
+    start: type === 'guard' ? { x: -3, y: -3, a: 0.4, T: 340 } : type === 'convoy' ? { x: -4, y: -24, a: 1.57, T: 340 } : { ...base.start, x: type === 'walk' ? -36 : -26, vx: type === 'walk' ? 0.25 : 0 },
+    setup(r, w) {
+      base.setup(r, w); if (type === 'walk' || type === 'guard') belt(w, 8, -26, -24, 26, 24, 0.9, 2.6, [[-36, 0, 6], [0, 0, 8], [32, 0, 6]]);
+      if (type === 'guard') { w.rocks = w.rocks.filter(k => hyp(k.x, k.y) > k.r + 6); r.t = r.friend('tender', 0, 0, { passive: true, radOpen: true, hold: true }, { T: 1500, a: 0.4, name: 'Tender' }); r.t.ai.path = null; }
+      if (type === 'convoy') { w.rocks = w.rocks.filter(k => Math.abs(k.y - 6) > k.r + 3); r.urn = r.enemy('urn', -40, 6, { path: [[0, 6], [48, 6]], speed: 0.23, passive: true, breathe: 32, exhale: 10 }, { a: 0, vx: 0.2 }); }
+      if (type === 'walk') { const n = w.rng; for (let i = 0; i < 2 + T_; i++) { const x = -18 + 44 * (i + 0.5) / (2 + T_), y = n.range(-13, 13); r.enemy('mote', x, y, { path: [[x, y], [x + n.range(-5, 5), y + n.range(-7, 7)], [x + n.range(-5, 5), y + n.range(-7, 7)]], speed: 0.12 }); } for (let i = 0; i < Math.ceil(T_ / 2); i++) r.enemy('cairn', n.range(-8, 18), n.range(8, 18) * (i % 2 ? 1 : -1)); w.rocks = w.rocks.filter(k => w.ships.every(s => hyp(s.x - k.x, s.y - k.y) > k.r + 2.5)); }
+    },
+    *script(r, w) {
+      const p = r.player, n = w.rng; yield r.wait(0.8);
+      if (type === 'hunt') {
+        const list = foes(n, 2 + T_ * 2, T_ < 2 ? ['mote', 'shade'] : T_ < 4 ? ['mote', 'shade', 'pall'] : ['mote', 'shade', 'pall', 'sexton']), gm = w.wells.length ? w.wells[0].gm : 0;
+        const e = list.map((h, i) => { const a = n.range(-1.5, 1.5), d = n.range(18, 32), x = Math.cos(a) * d, y = Math.sin(a) * d, v = gm ? Math.sqrt(gm / d) : 0; return r.enemy(h, x, y, gm ? { orbit: { x: 0, y: 0, gm, r: 12 + i * 4 } } : { path: [[x, y], [x + n.range(-12, 6), y + n.range(-12, 12)], [x + n.range(-12, 6), y + n.range(-12, 12)]], speed: 0.3 }, { vx: -Math.sin(a) * v, vy: Math.cos(a) * v }); });
+        e.forEach((s, i) => { r.objective('e' + i, 'Destroy the ' + s.spec.name, { ship: s, area: 11, goal: 'kill' }); r.go((function* () { yield () => !s.alive; r.done('e' + i); })()); }); yield allDead(e); yield r.wait(1.5); r.win('The field is empty.');
+      } else if (type === 'walk') {
+        r.objective('go', 'Drift within 3 km of the relay', { x: 32, y: 0, r: 3, goal: 'goto', stealth: true }); r.objective('ghost', 'Optional: do not let them get a track on you', { opt: true }); r.go((function* () { yield () => r.seenTime > 1.5; r.miss('ghost'); })());
+        yield () => near(p, 32, 0, 3.2); r.done('go'); const ob = r.objective('listen', 'Stay within 4 km and listen', { x: 32, y: 0, r: 4, goal: 'hold', progress: 0 }); let t = 0; yield () => { if (near(p, 32, 0, 4)) t += 1 / 60; ob.progress = Math.min(1, t / 12); return t >= 12; }; r.done('listen'); r.win('You heard enough.');
+      } else if (type === 'convoy') {
+        const list = foes(n, 1 + T_ * 2, T_ < 3 ? ['shade', 'mote'] : ['shade', 'pall', 'mote']); list.forEach((h, i) => r.enemy(h, -40 + n.range(-4, 5), 6 + (i % 2 ? 1 : -1) * (4 + i), { follow: r.urn, off: [n.range(-4, 5), (i % 2 ? 1 : -1) * (4 + i * 0.7)] }, { a: 0, vx: 0.2 }));
+        r.objective('urn', 'Destroy the Urn before it leaves the field', { ship: r.urn, always: true, goal: 'kill' }); r.go((function* () { yield () => r.urn.alive && r.urn.x > 41; r.lose('The Urn left the field.'); })()); yield () => !r.urn.alive; r.done('urn'); yield r.wait(2); r.win('The Urn is gone.');
+      } else {
+        const W = 130 + T_ * 20, ob = r.objective('t', 'Keep the tender alive until it is cool', { ship: r.t, always: true, goal: 'guard', progress: 0, clock: W }); r.go((function* () { yield () => !r.t.alive; r.lose('The tender is lost.'); })());
+        r.go((function* () { for (let k = 0; ; k++) { yield r.wait(k ? 42 : 5); if (w.t > W - 30) return; const list = foes(n, 1 + T_ + k, T_ < 3 ? ['mote', 'shade'] : ['mote', 'shade', 'pall']), a0 = n.range(-3.1, 3.1); list.slice(0, 3).forEach((h, i) => { const a = a0 + i * 0.25, s = r.enemy(h, Math.cos(a) * 36, Math.sin(a) * 36, { path: [[0, 0]], speed: 0.7 }, { T: 560, a: a + 3.14 }); s.ai.last = { x: 0, y: 0, vx: 0, vy: 0, t: w.t }; s.ai.quarry = r.t; }); } })());
+        yield () => { ob.clock = Math.max(0, W - w.t); ob.progress = w.t / W; return w.t > W; }; r.done('t'); r.win('The tender is cool.');
       }
     },
   };

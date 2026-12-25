@@ -49,6 +49,10 @@ p { max-width: 62ch; }
 .missions button:hover:not(:disabled) b { color: #ffd650; } .missions button:disabled b { color: #435661; font-weight: 500; }
 .missions .next b { color: #fff; } .missions .next i { color: var(--hot); }
 
+u { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #4d6673; margin-left: 7px; text-decoration: none; vertical-align: -1px; } u.on { background: linear-gradient(135deg, #dc4a3a, #fdd650); border-color: #fa8f1e; }
+.marks { list-style: none; margin-top: 20px; color: var(--dim); } .marks u { margin: 0 11px 0 0; } .tally.marks li.on span { color: var(--ink); }
+.shiplist { max-width: 620px !important; grid-template-columns: repeat(3, 1fr) !important; } .about { margin-top: 26px; max-width: 56ch; } .about h2 { font-size: 28px; font-stretch: 112%; color: #fff; } .about p + p { margin-top: 10px; }
+
 /* briefing */
 .brief { display: grid; grid-template-columns: minmax(0, 56ch) minmax(300px, 420px); gap: clamp(32px, 6vw, 110px); justify-content: space-between; align-items: start; }
 .brief .text p + p { margin-top: 14px; } .brief .text p { font-size: 18px; line-height: 1.5; }

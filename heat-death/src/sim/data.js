@@ -79,7 +79,7 @@ export const HULLS = {
     weapons: [], darts: 0, len: 1.7, range: 20, hot: 1500,
   },
   vesper: {
-    name: 'Vesper', role: 'The Quiet\'s first mind', team: 1,
+    name: 'Vesper', role: 'First mind', team: 1,
     text: 'The oldest ship that still thinks. It built your hull, so it knows what you do when you are hot.',
     accel: 0.11, turn: 1.9, hp: 200, C: 0.2, Tmax: 1600, rad: 50000, leak: 0.4e-5,
     engHeat: 1.1, plume: 0.22, gas: 1.5, blocks: 8, idle: 0.045, r: 0.45, sens: 1.3,

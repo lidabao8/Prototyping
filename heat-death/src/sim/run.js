@@ -48,7 +48,7 @@ export class Run {
   step() {
     if (this.state !== 'play') { this.world.step(DT); return; }
     const w = this.world, p = this.player;
-    w.step(DT); this.time = w.t;
+    w.step(DT); this.time = w.t; this.low = Math.min(this.low ?? 1, p.hp / p.hpMax);
     if (!p.alive && this.state === 'play') { this.lose(this.world.ships.length && p.lastHit?.kind === 'heat' ? 'Your own heat destroyed you.' : 'Your ship is lost.'); return; }
     const q = exposure(w, p);
     this.seenNow = q;
