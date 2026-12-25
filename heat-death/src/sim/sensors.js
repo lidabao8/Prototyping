@@ -55,6 +55,7 @@ export function updateTracks(world, dt) {
       if (t === o || !t.alive || t.team === o.team) continue;
       let k = o.tracks.get(t.id);
       let snr = snrOf(world, o, t, src);
+      if (o.isPlayer) (o.raw ||= new Map()).set(t.id, snr);
       // A hot block near a ship that went dark takes the track with it.
       if (k && k.decoy) {
         const b = k.decoy;

@@ -98,6 +98,7 @@ export class Ship {
     } else this.gas = Math.min(s.gas, this.gas + 0.0025 * dt * (s.gas > 0 ? 1 : 0));
     const g = this.pull = world.gravityAt(this.x, this.y);
     this.vx += g[0] * dt; this.vy += g[1] * dt;
+    for (const q of world.wells) { const r = hyp(this.x - q.x, this.y - q.y); if (r < 1.7) this.damage(world, 9 * (1.7 / Math.max(r, 0.4)) ** 3 * dt, null, 'tide'); }
     if (s.fixed) { this.vx = this.vy = 0; }
     this.x += this.vx * dt; this.y += this.vy * dt;
 

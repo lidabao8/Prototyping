@@ -39,7 +39,7 @@ export const HULLS = {
   mote: {
     name: 'Mote', role: 'Picket drone', team: 1,
     text: 'A cheap sensor drone. It has no radiators to open, so it always glows a little. It tells the others what it sees.',
-    accel: 0.12, turn: 2.6, hp: 26, C: 0.05, Tmax: 1300, rad: 0, leak: 1.3e-5,
+    accel: 0.12, turn: 2.6, hp: 26, C: 0.05, Tmax: 1300, rad: 0, leak: 2.6e-5,
     engHeat: 0.5, plume: 0.1, gas: 0, blocks: 0, idle: 0.012, r: 0.28, sens: 1.15,
     weapons: ['pop'], darts: 0, len: 0.6, range: 7,
   },

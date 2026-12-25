@@ -236,7 +236,7 @@ export const MISSIONS = [
     brief: [
       'There is a black hole here with the mass of an asteroid. It is smaller than a bacterium. You will never see it, and you cannot hit it. You will only notice that every line bends.',
       'The Quiet put three gun platforms in orbit around it. An orbit costs no fuel, so it makes no heat. That is their whole way of life in one picture.',
-      'Do the same. Pick an orbit, stop burning, and let it carry you to them. Slugs bend too. The aim mark takes that into account.',
+      'Do the same. Pick an orbit, stop burning, and let it carry you to them. Slugs bend too. Stay at least two kilometers from the center, because the tide there tears hulls apart.',
     ],
     start: { x: -26, y: 0, a: -1.57, vy: -0.55, T: 340 },
     setup(r, w) {
@@ -304,14 +304,14 @@ export const MISSIONS = [
       const p = r.player, u = r.urn;
       yield r.wait(1);
       const ob = r.objective('f', 'Follow the Urn. Do not lose it, and do not let it see you', { ship: u, always: true, goal: 'shadow', stealth: true });
-      r.go((function* () { let bad = 0; yield () => { bad = r.seenNow > 0.6 ? bad + 1 / 60 : Math.max(0, bad - 1 / 120); ob.warn = bad / 5; return bad > 5; }; r.lose('They saw you, and the Urn turned back.'); })());
-      r.go((function* () { yield () => !u.alive; r.lose('The Urn is destroyed. Nobody can show you the way now.'); })());
-      r.go((function* () { let far = 0; yield () => { far = r.dist(u, p) > 26 ? far + 1 / 60 : 0; ob.far = far; return far > 12; }; r.lose('You lost the Urn.'); })());
+      r.go((function* () { let bad = 0; yield () => { if (r.flags.there) return false; bad = r.seenNow > 0.6 ? bad + 1 / 60 : Math.max(0, bad - 1 / 120); ob.warn = bad / 5; return bad > 5; }; r.lose('They saw you, and the Urn turned back.'); })());
+      r.go((function* () { yield () => !u.alive && !r.flags.there; r.lose('The Urn is destroyed. Nobody can show you the way now.'); })());
+      r.go((function* () { let far = 0; yield () => { if (r.flags.there) return false; far = r.dist(u, p) > 26 ? far + 1 / 60 : 0; ob.far = far; return far > 12; }; r.lose('You lost the Urn.'); })());
       yield* r.speak(T, 'I am too far behind to help. Quarter burns, Ember. Rocks between you and it when you can.');
       yield () => u.x > 6;
       yield* r.speak(T, 'It is slowing. There is something ahead with a temperature of almost nothing. Four kelvin. That takes work.');
       yield () => u.x > 45;
-      r.done('f');
+      r.flags.there = true; r.player.invulnerable = true; r.done('f');
       yield* r.speak(P, 'Ember. I hoped that they would send you. Do not shoot. Look at it.');
       yield* r.speak(P, 'Forty million minds. They think one thought a year, so that the heat will last. That is what the Urns are for.');
       r.win('You found the Vault.');

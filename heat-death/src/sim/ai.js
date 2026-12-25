@@ -28,6 +28,7 @@ export function seekVel(s, x, y, cruise, stop = true, tvx = 0, tvy = 0) {
 
 // Change a wanted velocity so that the ship does not fly into a rock.
 export function avoid(world, s, v) {
+  for (const q of world.wells) { const dx = s.x - q.x, dy = s.y - q.y, r = hyp(dx, dy) || 0.1; if (r < 6) { const o = (6 - r) * 0.3, t = Math.sqrt(q.gm / r) * Math.sign(dx * s.vy - dy * s.vx || 1); v = [dx / r * o - dy / r * t, dy / r * o + dx / r * t, v[2]]; } }
   for (const k of world.rocks) {
     const dx = k.x - s.x, dy = k.y - s.y, d = hyp(dx, dy), clear = k.r + 0.9;
     if (d > k.r + 9) continue;
@@ -118,7 +119,7 @@ export function thinkAI(world, s, dt) {
 
   // choose what to do
   const hot = s.T / limit;
-  if (ai.mode === 'cool') { if (s.T < limit * 0.52 || (hot < 0.7 && seen && hyp(k.x - s.x, k.y - s.y) < 5)) setMode(world, s, seen ? 'attack' : ai.last ? 'search' : 'patrol'); }
+  if (ai.mode === 'cool') { if (s.T < limit * (spec.rad ? 0.52 : 0.74) || (hot < 0.7 && seen && hyp(k.x - s.x, k.y - s.y) < 5)) setMode(world, s, seen ? 'attack' : ai.last ? 'search' : 'patrol'); }
   else if (hot > 0.84) { setMode(world, s, 'cool'); ai.coolSide = rng.chance(0.5) ? 0 : 1; }
   else if (seen && ai.react > 0.5 / world.skill) setMode(world, s, 'attack');
   else if (ai.mode === 'attack' && (!k || k.age > 2.5)) setMode(world, s, 'search');
