@@ -12,7 +12,7 @@
     start(m, saved) {
       this.m = m; this.w = saved ? LL.replay(m, saved.sent, saved.i) : new LL.World(m);
       this.sel = this.w.probes.length === 1 && m.id !== 'first' ? this.w.probes[0].id : null; this.draft = []; this.rf = null; this.tool = m.tools.includes('go') ? 'go' : m.tools.find(t => AIM[t]) || 'go'; this.edit = -1; this.playing = false; this.rate = 1; this.ffwd = false; this.acc = 0;
-      this.cam = new LL.Cam(); this.fitted = false; this.fx = []; this.newsSeen = this.w.news.length; this.radio = null; this.dirty = true; this.belief = null; this.modal = null; this.ended = 0; this.hoverTrack = false; this.hist = false; this.dimT = 0; this.logOpen = false; this.shown = null; this.sentAny = this.w.sent.length;
+      this.cam = new LL.Cam(); this.fitted = false; this.fx = []; this.newsSeen = this.w.news.length; this.radio = null; this.radioQ = []; this.dirty = true; this.belief = null; this.modal = null; this.ended = 0; this.hoverTrack = false; this.hist = false; this.dimT = 0; this.logOpen = false; this.shown = null; this.sentAny = this.w.sent.length;
     },
     save() { if (!this.m || this.w.outcome) { LL.store.current = null; } else LL.store.current = { id: this.m.id, seed: this.m.seed, i: this.w.i, sent: this.w.sent.map(s => ({ i: s.i, id: s.id, prog: s.prog, reflex: s.reflex })) }; LL.persist(); },
     probe() { return this.w.probes.find(p => p.id === this.sel); },
@@ -29,7 +29,7 @@
     remaining(p) { const b = this.belief && !this.beliefDraft ? this.belief : LL.predict(this.w), q = b.probes.find(x => x.id === p.id), l = this.latest(p).prog; if (!q) return l; const last = q.snaps.filter(s => s.i * DT <= this.w.t + LL.dist(p, this.w.station)).pop(); return last && last.prog === l ? l.slice(last.pc) : l; },
     rewind(k) { // go back to just before message k was sent
       const sent = this.w.sent.slice(), s = sent[k]; const w = LL.replay(this.m, sent.slice(0, k), s ? s.i : 0);
-      this.w = w; this.newsSeen = w.news.length; this.playing = false; this.ffwd = false; this.radio = null; this.fx = []; this.ended = 0; this.shown = null; this.modal = null; this.sel = null; if (s) { this.select(s.id); this.draft = s.prog.map(o => Object.assign({}, o)); this.rf = s.reflex; } this.dirty = true; LL.sfx('back'); this.save();
+      this.w = w; this.newsSeen = w.news.length; this.playing = false; this.ffwd = false; this.radio = null; this.radioQ = []; this.fx = []; this.ended = 0; this.shown = null; this.modal = null; this.sel = null; if (s) { this.select(s.id); this.draft = s.prog.map(o => Object.assign({}, o)); this.rf = s.reflex; } this.dirty = true; LL.sfx('back'); this.save();
     },
     add(op) { this.draft.push(op); this.dirty = true; this.edit = op.op === 'wait' || op.op === 'shield' ? this.draft.length - 1 : this.edit; LL.sfx('add'); },
     addSimple(k) {
@@ -63,7 +63,7 @@
       const w = this.w; let stop = false, snd = null;
       while (this.newsSeen < w.news.length) {
         const n = w.news[this.newsSeen++]; this.dirty = true; const big = n.type === 'goal' || n.type === 'lost' || n.type === 'job' || n.type === 'radio' || n.sig === 'flash' || n.type === 'gone';
-        if (n.type === 'chat') { if (!this.radio || this.radio.type === 'chat') { this.radio = n; this.radioT = ui.time; } snd = snd || 'radio'; continue; } if (n.type === 'radio') { this.radio = n; snd = 'radio'; stop = true; } else if (n.type === 'lost' || n.type === 'gone') { snd = 'lost'; stop = true; } else if (n.sig === 'flash') { snd = 'flash'; stop = true; this.fx.push({ k: 'flash', t: 0 }); } else if (n.type === 'goal') snd = snd === 'lost' ? snd : 'goal'; else snd = snd || 'news';
+        if (n.type === 'chat') { if (!this.radio || this.radio.type === 'chat') { this.radio = n; this.radioT = ui.time; } snd = snd || 'radio'; continue; } if (n.type === 'radio') { if (this.radio && this.radio.type === 'radio') this.radioQ.push(n); else this.radio = n; snd = 'radio'; stop = true; } else if (n.type === 'lost' || n.type === 'gone') { snd = 'lost'; stop = true; } else if (n.sig === 'flash') { snd = 'flash'; stop = true; this.fx.push({ k: 'flash', t: 0 }); } else if (n.type === 'goal') snd = snd === 'lost' ? snd : 'goal'; else snd = snd || 'news';
         if (n.x !== undefined && n.ent !== 'station') this.fx.push({ k: 'light', t: 0, x: n.x, y: n.y, bad: n.type === 'lost' });
         const quiet = n.type === 'toa' && (n.sig === 'mark' || n.n > 3) || n.type === 'order';
         if (this.ffwd && !quiet) stop = true;
@@ -288,7 +288,7 @@
         if (ui.button('log', x + wd - 30, y + 4, 26, 22, '', { icon: this.logOpen ? 'x' : 'up', iconSize: 6, kind: this.logOpen ? 'ghost' : 'blue', tip: 'All news (L)' })) this.logOpen = !this.logOpen; if (this.logOpen && !this.logWas) (ui.scroll.log = ui.scroll.log || { y: 0, h: 0 }).to = 1e6; this.logWas = this.logOpen;
       }
       if (this.radio && this.radio.type === 'chat' && ui.time - this.radioT > 5 + this.radio.text.length / 14) this.radio = null;
-      if (this.radio && !this.logOpen) { const rw = Math.min(wd, 480), th = LL.paraH(g, this.radio.text, rw - 28, 16, { lh: 22 }), rh = th + 74, ry = y - rh - 10; ui.block(x, ry, rw, rh); LL.card(g, x, ry, rw, rh, { fill: '#fffef6' }); LL.text(g, this.radio.who, x + 14, ry + 24, 15, C.ink2, { w: 800 }); LL.para(g, this.radio.text, x + 14, ry + 48, rw - 28, 16, C.ink, { lh: 22 }); if (ui.button('radio', x + rw - 94, ry + rh - 38, 80, 28, this.radio.type === 'chat' ? 'Close' : 'Understood', { size: 13, pad: 2, kind: 'main' })) this.radio = null; }
+      if (this.radio && !this.logOpen) { const rw = Math.min(wd, 480), th = LL.paraH(g, this.radio.text, rw - 28, 16, { lh: 22 }), rh = th + 74, ry = y - rh - 10; ui.block(x, ry, rw, rh); LL.card(g, x, ry, rw, rh, { fill: '#fffef6' }); LL.text(g, this.radio.who, x + 14, ry + 24, 15, C.ink2, { w: 800 }); LL.para(g, this.radio.text, x + 14, ry + 48, rw - 28, 16, C.ink, { lh: 22 }); if (ui.button('radio', x + rw - 94, ry + rh - 38, 80, 28, this.radio.type === 'chat' ? 'Close' : 'Understood', { size: 13, pad: 2, kind: 'main' })) { this.radio = this.radioQ.shift() || null; if (this.radio) LL.sfx('radio'); } }
       // chart tools
       const bx = W - 40 - (this.probe() ? 324 : 0), by = H - 40; if (ui.button('fit', bx, by, 32, 32, '', { icon: 'fit', kind: 'blue', iconSize: 8, tip: 'Show the full map (0)' })) this.fitted = false; ui.block(bx - 40, by, 72, 32); if (ui.button('ghosts', bx - 38, by, 32, 32, '', { icon: 'pass', kind: 'blue', iconSize: 8, on: LL.settings.ghosts, tip: 'Show forecasts for everything (G)' })) LL.settings.ghosts = !LL.settings.ghosts;
       if (!this.probe() && !w.outcome) LL.text(g, 'Select a probe', W - 60, 40, 15, C.dim, { a: 'right' });

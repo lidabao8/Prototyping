@@ -174,7 +174,7 @@
     },
     {
       id: 'flash', act: 1, title: 'The flash', place: 'Ceres',
-      tools: ['go', 'wait', 'shield', 'reflex', 'stop'], view: { x: 14, y: 6, r: 48 }, deadline: 1500,
+      tools: ['go', 'wait', 'shield', 'reflex', 'stop'], view: { x: 14, y: 6, r: 48 }, deadline: 1740,
       brief: [
         'The Sun is active. Three Kestrels must each watch it for 8 hours, and a storm is likely today.',
         'A solar storm has two parts. The flash moves at light speed. The particles follow at 0.4 c, and they kill a probe that has no shield up. At any one place they fly by for 2 hours.',
