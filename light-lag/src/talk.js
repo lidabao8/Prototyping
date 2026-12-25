@@ -14,7 +14,7 @@
     head: [[30, 'Marit', 'Ines saw it pass. She says that it is painted. I read that line to the whole room.'], [700, 'Dov', 'It should have turned by now if it wants to. We would not know yet.'], ['took close pictures (1', 'Dov', 'First picture. Oh. Oh, that is big.']],
     slow: [['Kestrel 14 on the Visitor', 'Dov', 'It holds on. Its clock already runs behind ours. I set a second watch on my wall.'], [1335, 'Marit', '22:00 has passed. Either it spoke or it did not. We find out in five and a half hours.']],
     stones: [[100, 'Marit', 'I do not like this order. I gave it anyway. If somebody has a better idea, speak now.'], [500, 'Dov', 'It says "help" again and again. I had it as "coming". One small sign was wrong, and I had it wrong for two weeks.']],
-    reply: [[20, 'Marit', 'Everyone at Jupiter is in the shelters. The shelters will not be enough.'], [420, 'Dov', 'If this works, it is the first thing that we ever say to anybody. "Three". It is a good word.']]
+    reply: [[20, 'Marit', 'Everyone at Jupiter is in the shelters. The shelters will not be enough.'], [420, 'Dov', 'If this works, it is the first thing that we ever say to anybody. "Three". It is a good word.'], ['The station heard the call', 'Dov', 'It called. The probes heard it too, or they will soon. I can\'t look.']]
   };
   LL.HINTS = {
     first: 'Click Kestrel 1, click Hektor, click Jupiter depot, and press Send message. Then press F to skip from news to news.',
@@ -28,7 +28,7 @@
     head: 'Send the Kestrels to the near part of the track at once, at 0.6 c. When the track moves, at about 15:00, send them to the new track again. Places to the left of Triton give you the most time.',
     slow: 'One message is enough: Catch, Wait (ship clock), Mark. Start with a wait of 5 hours, and change it until "Mark is sent" shows 22:00.',
     stones: 'When the news comes, select each Kestrel and send Stop. The order takes up to two hours to arrive, so do not read the messages twice.',
-    reply: 'No flight is necessary. Give each Kestrel a Wait and a Mark, and set all three so that the mark reaches the Visitor at 09:20.',
+    reply: 'No flight is necessary. Give each Kestrel a Wait and a Mark, and set all three so that the mark reaches the Visitor at 09:20. For the call: give the farthest Kestrel a wait of 1 minute, and make the other two waits longer until all three marks arrive at the same time.',
     pods: 'Pod A is faster and moves away. Take it first. Four steps fit in one message: Catch, Go, Catch, Go.',
     thunder: 'The mark must reach Alpha 30 minutes before Beta. So the place must be 30 light-minutes nearer to Alpha than to Beta. Try the left side, a little below Alpha.',
     storm: 'Pass a point above the Sun at 0.1 c, and then shield for a bit more than 3 hours. The probe drifts through the storm. Then go to Hektor.',

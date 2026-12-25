@@ -11,7 +11,7 @@
   const G = LL.G = {
     start(m, saved) {
       this.m = m; this.w = saved ? LL.replay(m, saved.sent, saved.i) : new LL.World(m);
-      this.sel = this.w.probes.length === 1 && m.id !== 'first' ? this.w.probes[0].id : null; this.draft = []; this.rf = null; this.tool = m.tools.includes('go') ? 'go' : m.tools.find(t => AIM[t]) || 'go'; this.edit = -1; this.playing = false; this.rate = 1; this.ffwd = false; this.acc = 0;
+      this.sel = this.w.probes.length === 1 && m.id !== 'first' ? this.w.probes[0].id : null; this.draft = []; this.rf = null; this.tool = m.tools.includes('go') ? 'go' : m.tools.find(t => AIM[t]) || 'go'; this.edit = -1; this.playing = false; this.rate = 3; this.av = 10; this.touched = {}; this.ffwd = false; this.acc = 0;
       this.cam = new LL.Cam(); this.fitted = false; this.fx = []; this.newsSeen = this.w.news.length; this.radio = null; this.radioQ = []; this.dirty = true; this.belief = null; this.modal = null; this.ended = 0; this.hoverTrack = false; this.hist = false; this.dimT = 0; this.logOpen = false; this.shown = null; this.sentAny = this.w.sent.length;
     },
     save() { if (!this.m || this.w.outcome) { LL.store.current = null; } else LL.store.current = { id: this.m.id, seed: this.m.seed, i: this.w.i, sent: this.w.sent.map(s => ({ i: s.i, id: s.id, prog: s.prog, reflex: s.reflex })) }; LL.persist(); },
@@ -55,9 +55,20 @@
       const w = this.w; if (w.outcome) { if (this.ended < 1.4) { this.ended += dt; if (this.ended >= 1.4) { this.playing = this.ffwd = false; this.finish(); } } return; }
       if (this.modal || (!this.playing && !this.ffwd)) return;
       const cap = this.m.endT || 6000; let n;
-      if (this.ffwd) n = Math.min(64, Math.ceil(dt * 900 / DT)); else { this.acc += dt * RATES[this.rate] / DT; n = Math.min(400, Math.floor(this.acc)); this.acc -= n; }
+      if (this.ffwd) n = Math.min(64, Math.ceil(dt * 900 / DT)); else { this.acc += dt * (this.rate === 3 ? this.auto(dt) : RATES[this.rate]) / DT; n = Math.min(400, Math.floor(this.acc)); this.acc -= n; }
       for (let i = 0; i < n && !w.outcome; i++) { w.step(); if (w.news.length > this.newsSeen && this.takeNews()) break; if (w.t >= cap) { this.playing = this.ffwd = false; break; } }
       if (ui.time - (this.saveT || 0) > 5) { this.saveT = ui.time; this.save(); }
+    },
+    // Automatic speed: slow enough to see a message travel, fast when nothing happens.
+    auto(dt) {
+      const w = this.w, b = this.belief, S = w.station, t = w.t; let v = 60;
+      if (b) {
+        let D = 0, next = 1e9;
+        for (const p of b.probes) { const o = w.sent.filter(s => s.id === p.id).pop(), q = o && b.signals.find(s => s.id === o.sid), g = q && q.got[p.id]; if (g !== undefined) { const h = p.hist.at(g), back = g + Math.hypot(h.x - S.x, h.y - S.y); if (t < back + 1) D = Math.max(D, back - o.t); } for (const r of p.reports) { if (r.type === 'order' || r.type === 'toa') continue; const a = r.t + Math.hypot(r.x - S.x, r.y - S.y); if (a > t && a < next) next = a; } }
+        if (D) v = LL.clamp(D / 7, 4, 60); else if (next < 1e9) v = LL.clamp((next - t) / 1.2, 12, 100);
+      }
+      if (ui.time - (this.newsT || -9) < 0.9) v = Math.min(v, 12);
+      this.av += (v - this.av) * Math.min(1, dt * 5); return this.av;
     },
     takeNews() { // returns true when time must stop
       const w = this.w; let stop = false, snd = null;
@@ -68,7 +79,7 @@
         const quiet = n.type === 'toa' && (n.sig === 'mark' || n.n > 3) || n.type === 'order';
         if (this.ffwd && !quiet) stop = true;
       }
-      if (snd) LL.sfx(snd);
+      if (snd) { LL.sfx(snd); this.newsT = ui.time; }
       if (stop) { this.ffwd = false; if (LL.settings.pauseNews) this.playing = false; }
       return stop;
     },
@@ -95,7 +106,7 @@
       if (ui.key('Escape')) { if (this.logOpen) this.logOpen = false; else if (this.draft.length) { this.draft = []; this.edit = -1; this.dirty = true; LL.sfx('del'); } else this.modal = 'menu'; }
       if (!(ui.showFocus && ui.focus)) { if (ui.key(' ')) this.togglePlay(); if (ui.key('Enter')) this.send(); }
       if (ui.key('f')) this.skip(); if (ui.key('l')) this.logOpen = !this.logOpen; if (ui.key('g')) { LL.settings.ghosts = !LL.settings.ghosts; } if (ui.key('0') || ui.key('Home')) this.fitted = false;
-      if (ui.key('.')) { this.rate = Math.min(2, this.rate + 1); } if (ui.key(',')) this.rate = Math.max(0, this.rate - 1);
+      if (ui.key('.')) { this.rate = this.rate === 3 ? 2 : Math.min(2, this.rate + 1); } if (ui.key(',')) this.rate = this.rate === 3 ? 0 : Math.max(0, this.rate - 1); if (ui.key('a')) this.rate = 3;
       if (ui.key('Backspace') && this.draft.length) { this.draft.pop(); this.edit = -1; this.dirty = true; LL.sfx('del'); }
       const ps = w => w.probes.filter(p => !p.known.dead && !p.fixed), list = ps(this.w); for (const [k, d] of [['q', -1], ['e', 1]]) if (ui.key(k) && list.length) { const i = list.findIndex(p => p.id === this.sel); this.select(list[(i + d + list.length) % list.length].id); }
       this.toolList().forEach((t, i) => { if (ui.key(String(i + 1))) this.pick(t); });
@@ -148,9 +159,9 @@
       if (this.curves) for (const [A, B, d] of this.curves.list) M.hyperbola(g, cam, A, B, d, 'rgba(255,255,255,0.75)');
       M.flares(g, cam, w, t, true, W, H);
       M.bodies(g, cam, w, ui.s, this.hover && this.hover.body && this.hover.body.id);
-      for (const e of w.things) { if (w.held(e)) continue; const s = w.seen(e); if (!s) continue; M.trail(g, cam, e.hist, s.t); M.track(g, cam, w, e, W, H); if (e.plume && s.live) this.plume(g, e, s); }
+      for (const e of w.things) { if (w.held(e)) continue; const s = w.seen(e); if (!s) continue; M.trail(g, cam, e.hist, s.t); M.track(g, cam, w, e, W, H); if (e.plume && s.live && !(e.plumeOff && s.t >= e.plumeOff)) this.plume(g, e, s); }
       if (b) {
-        M.signals(g, cam, b.signals.filter(s => s.id !== 9e5), t);
+        M.signals(g, cam, b.signals.filter(s => s.id !== 9e5), t); this.answers(g, b);
         for (const p of b.probes) { const on = p.id === this.sel; if (!on && !gh) continue; M.future(g, cam, p.hist, t, on ? 'rgba(255,255,255,0.95)' : 'rgba(169,200,224,0.55)', on ? 1.8 : 1.2); }
         if (b.draft && b.draft.got !== undefined && sel) { const q = b.probes.find(p => p.id === this.sel).hist.at(b.draft.got), x = cam.X(q.x), y = cam.Y(q.y); g.strokeStyle = C.light; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 6, 0, 7); g.moveTo(x - 9, y); g.lineTo(x + 9, y); g.stroke(); }
       }
@@ -166,6 +177,17 @@
       for (const p of w.probes) { const s = w.seen(p); if (s) this.sprite(g, p, s, p.cls, 11); }
       this.labels(g, W, H); this.effects(g, dt);
     },
+    // The answer that should be on its way: a dashed ring from each probe that has your order by now.
+    answers(g, b) {
+      const w = this.w, S = w.station, cam = this.cam, t = w.t;
+      for (const p of b.probes) {
+        const o = w.sent.filter(s => s.id === p.id).pop(), q = o && b.signals.find(s => s.id === o.sid), at = q && q.got[p.id]; if (at === undefined || at > t) continue;
+        const h = p.hist.at(at, {}), D = Math.hypot(h.x - S.x, h.y - S.y), R = t - at, x = cam.X(h.x), y = cam.Y(h.y);
+        if (!this.touched[o.sid]) { this.touched[o.sid] = 1; if (R < 20) { this.fx.push({ k: 'touch', t: 0, x: h.x, y: h.y }); LL.sfx('touch'); } }
+        if (R > D + 8 || !w.clear(S.x, S.y, h.x, h.y)) continue; const dir = Math.atan2(-(S.y - h.y), S.x - h.x);
+        g.save(); g.globalAlpha = LL.clamp((D + 8 - R) / 8, 0, 1) * 0.9; g.strokeStyle = C.light; g.lineWidth = 1.6; g.setLineDash([4, 5]); g.beginPath(); g.arc(x, y, Math.max(2, R * cam.k), dir - 0.75, dir + 0.75); g.stroke(); g.restore();
+      }
+    },
     plume(g, e, s) { const cam = this.cam, a = Math.atan2(-s.vy, s.vx), L = e.plume * cam.k, x = cam.X(s.x), y = cam.Y(s.y); g.save(); g.translate(x, y); g.rotate(a); const gr = g.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, 'rgba(255,240,190,0.75)'); gr.addColorStop(1, 'rgba(255,106,69,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(16, -2); g.lineTo(L, -L * 0.07); g.lineTo(L, L * 0.07); g.lineTo(16, 2); g.fill(); g.restore(); },
     sprite(g, e, s, icon, r) {
       const cam = this.cam, x = cam.X(s.x), y = cam.Y(s.y), v = Math.hypot(s.vx, s.vy), sel = e.id === this.sel, F = LL.FLAG;
@@ -180,7 +202,7 @@
       for (const e of w.probes.concat(w.things)) { const s = w.seen(e); if (s && !w.held(e)) M.boxes.push([cam.X(s.x) - 9, cam.Y(s.y) - 9, 18, 18]); }
       if (b && this.beliefDraft) { const p = b.probes.find(q => q.id === this.sel); if (p) this.finishes().forEach((t, i) => { if (t !== null) { const q = p.hist.at(t); M.boxes.push([cam.X(q.x) - 9, cam.Y(q.y) - 9, 18, 18]); } }); }
       for (const p of w.probes) { const s = w.seen(p); if (!s) continue; const age = w.t - s.t, x = cam.X(s.x), y = cam.Y(s.y); place(x + 4, y, s.dead ? [p.name, 'lost'] : p.id === this.sel || (this.hover && this.hover.probe === p) || (w.probes.length <= 3 && !this.beliefDraft) ? [p.name, s.live ? 'seen ' + LL.dur(age) + ' late' : 'no signal'] : [p.name]); }
-      for (const e of w.things) { const s = w.seen(e); if (!s || w.held(e) || s.dead) continue; const v = Math.hypot(s.vx, s.vy); place(cam.X(s.x) + 4, cam.Y(s.y), [e.name, (s.live ? 'seen ' + LL.dur(w.t - s.t) + ' late' : 'last seen ' + LL.dur(w.t - s.t) + ' ago') + (v > 0.003 ? ', ' + v.toFixed(2) + ' c' : '')]); }
+      for (const e of w.things) { const s = w.seen(e); if (!s || w.held(e) || s.dead) continue; const v = Math.hypot(s.vx, s.vy); place(cam.X(s.x) + 4, cam.Y(s.y), [e.name, (s.live ? 'seen ' + LL.dur(w.t - s.t) + ' late' : 'last seen ' + LL.dur(w.t - s.t) + ' ago') + (v > 0.003 ? ', ' + v.toFixed(2) + ' c' : '')].concat(apparent(s, w.station, v))); }
       // step numbers and arrival times on the draft path
       if (b && this.beliefDraft) {
         const p = b.probes.find(q => q.id === this.sel), F = this.finishes(); let n = 0; const seen = {};
@@ -195,6 +217,7 @@
     effects(g, dt) {
       const cam = this.cam, S = this.w.station, sx = cam.X(S.x), sy = cam.Y(S.y);
       for (const f of this.fx) { f.t += dt; if (f.k === 'light') { const q = LL.clamp(f.t / 0.7, 0, 1); if (q >= 1 && f.t > 1.1) { f.dead = 1; continue; } const x = cam.X(f.x), y = cam.Y(f.y), a = LL.lerp(0, 1, Math.max(0, q - 0.35)), k0 = Math.max(0, q - 0.35), k1 = q; g.strokeStyle = f.bad ? C.danger : C.light; g.lineWidth = 2.5; g.globalAlpha = f.t > 0.7 ? 1 - (f.t - 0.7) / 0.4 : 1; g.beginPath(); g.moveTo(LL.lerp(x, sx, k0), LL.lerp(y, sy, k0)); g.lineTo(LL.lerp(x, sx, k1), LL.lerp(y, sy, k1)); g.stroke(); if (f.t > 0.6) { g.beginPath(); g.arc(sx, sy, 10 + (f.t - 0.6) * 50, 0, 7); g.stroke(); } g.globalAlpha = 1; }
+        else if (f.k === 'touch') { if (f.t > 0.9) { f.dead = 1; continue; } const x = cam.X(f.x), y = cam.Y(f.y); g.save(); g.globalAlpha = 1 - f.t / 0.9; g.strokeStyle = C.light; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 8 + f.t * 26, 0, 7); g.stroke(); g.restore(); }
         else if (f.k === 'send') { if (f.t > 0.5) f.dead = 1; g.globalAlpha = Math.max(0, 1 - f.t * 2); g.fillStyle = C.light; g.beginPath(); g.arc(sx, sy, 12 + f.t * 40, 0, 7); g.fill(); g.globalAlpha = 1; }
         else if (f.k === 'flash') { if (f.t > 1.2) f.dead = 1; if (LL.settings.motion) { g.fillStyle = 'rgba(255,248,225,' + 0.35 * Math.max(0, 1 - f.t / 1.2) + ')'; g.fillRect(0, 0, ui.W, ui.H); } } }
       this.fx = this.fx.filter(f => !f.dead);
@@ -202,13 +225,15 @@
 
     // ---- panels
     top(g, W, L) {
-      const w = this.w, x0 = L.l + 16, cw = 372, x = Math.round(L.map.x + L.map.w / 2 - cw / 2), y = 8; ui.block(x, y, cw, 48); LL.card(g, x, y, cw, 48);
+      const w = this.w, x0 = L.l + 16, cw = 424, x = Math.round(L.map.x + L.map.w / 2 - cw / 2), y = 8; ui.block(x, y, cw, 48); LL.card(g, x, y, cw, 48);
       LL.digits(g, LL.clock(w.t), x + 12, y + 34, 26, C.ink, 800);
-      const bx = x + cw - 226; if (ui.button('play', bx, y + 8, 40, 32, '', { icon: this.playing || this.ffwd ? 'pause' : 'play', kind: 'main', iconSize: 8, tip: this.playing ? 'Pause (Space)' : 'Start time (Space)', disabled: !!w.outcome })) this.togglePlay();
-      ['play', 'play2', 'play3'].forEach((ic, i) => { if (ui.button('rate' + i, bx + 46 + i * 34, y + 8, 35, 32, '', { icon: ic, iconSize: 7, on: this.rate === i && !this.ffwd, tip: RATES[i] + ' minutes each second (, and .)' })) { this.rate = i; this.ffwd = false; this.playing = true; } });
-      if (ui.button('skip', bx + 154, y + 8, 64, 32, 'News', { icon: 'next', iconSize: 7, size: 13, on: this.ffwd, pad: 2, tip: 'Skip to the next news (F)', disabled: !!w.outcome })) this.skip();
+      const bx = x + cw - 278; if (ui.button('play', bx, y + 8, 40, 32, '', { icon: this.playing || this.ffwd ? 'pause' : 'play', kind: 'main', iconSize: 8, tip: this.playing ? 'Pause (Space)' : 'Start time (Space)', disabled: !!w.outcome })) this.togglePlay();
+      if (ui.button('rate3', bx + 46, y + 8, 50, 32, 'Auto', { size: 13, pad: 2, on: this.rate === 3 && !this.ffwd, tip: 'Time runs slowly when a message travels, and fast when nothing happens (A)' })) { this.rate = 3; this.ffwd = false; this.playing = true; }
+      ['play', 'play2', 'play3'].forEach((ic, i) => { if (ui.button('rate' + i, bx + 98 + i * 34, y + 8, 35, 32, '', { icon: ic, iconSize: 7, on: this.rate === i && !this.ffwd, tip: RATES[i] + ' minutes each second (, and .)' })) { this.rate = i; this.ffwd = false; this.playing = true; } });
+      if (ui.button('skip', bx + 206, y + 8, 64, 32, 'News', { icon: 'next', iconSize: 7, size: 13, on: this.ffwd, pad: 2, tip: 'Skip to the next news (F)', disabled: !!w.outcome })) this.skip();
       if (this.m.watch) LL.text(g, (w.score.pts || 0) + ' points. The watch ends at ' + LL.clock(this.m.endT), x + cw / 2, y + 66, 13, C.dim, { a: 'center', w: 600 });
-      if (this.m.deadline) { const left = this.m.deadline - w.t; LL.text(g, 'Time limit ' + LL.clock(this.m.deadline), x + cw / 2, y + 66, 13, left < 120 ? C.danger : C.dim, { a: 'center', w: 600 }); }
+      if (this.m.limitText) LL.text(g, this.m.limitText(w), x + cw / 2, y + 66, 13, C.light, { a: 'center', w: 600 });
+      else if (this.m.deadline) { const left = this.m.deadline - w.t; LL.text(g, 'Time limit ' + LL.clock(this.m.deadline), x + cw / 2, y + 66, 13, left < 120 ? C.danger : C.dim, { a: 'center', w: 600 }); }
     },
     left(g, W, H, L) {
       const w = this.w, x = 8, wd = L.l - 8; ui.block(x, 8, wd, 44); LL.card(g, x, 8, wd, 44); if (ui.button('menu', x + 6, 14, 34, 32, '', { icon: 'menu', iconSize: 8, tip: 'Menu (Esc)' })) this.modal = 'menu'; LL.text(g, this.m.title, x + 50, 36, 18, C.ink, { w: 800 });
@@ -220,11 +245,16 @@
         ui.ring('card:' + p.id, x, y, wd, h); if (used) this.select(p.id); y += h + 5;
       }
       // goals
-      y += 4; const allG = w.goals.filter(q => !q.hidden), goals = this.m.watch ? allG.filter(q => !q.failed).slice(0, 5) : allG, tw = wd - 40; let gh = 30; const hs = goals.map(q => LL.paraH(g, this.goalText(q), tw, 14, { lh: 18, w: 600 })); gh += hs.reduce((a, b) => a + b + 5, 0); const co = this.coach(), ch = co ? LL.paraH(g, co, wd - 24, 14, { lh: 19 }) + 16 : 0; gh += ch;
+      y += 4; const allG = w.goals.filter(q => !q.hidden), goals = this.m.watch ? allG.filter(q => !q.failed).slice(0, 5) : allG, tw = wd - 40; let gh = 30; const hs = goals.map(q => LL.paraH(g, this.goalText(q), tw, 14, { lh: 18, w: 600 })); gh += hs.reduce((a, b) => a + b + 5, 0); const mk = this.marks(), mh = mk.length ? mk.length * 18 + 30 : 0; gh += mh; const co = this.coach(), ch = co ? LL.paraH(g, co, wd - 24, 14, { lh: 19 }) + 16 : 0; gh += ch;
       ui.block(x, y, wd, gh); LL.card(g, x, y, wd, gh); LL.text(g, this.m.watch ? (goals.length ? 'Jobs' + (allG.length > goals.length ? ' (first ' + goals.length + ')' : '') : 'No jobs yet') : 'Goals', x + 12, y + 21, 14, C.ink2, { w: 600 }); let yy = y + 30;
       goals.forEach((q, i) => { g.strokeStyle = q.known ? C.goodInk : C.ink; g.lineWidth = 1.4; g.strokeRect(x + 12.5, yy + 3.5, 12, 12); if (q.known) LL.glyph(g, 'check', x + 18.5, yy + 9.5, 7, C.goodInk); LL.para(g, this.goalText(q), x + 32, yy + 14, tw, 14, q.known ? C.goodInk : C.ink, { lh: 18, w: 600 }); yy += hs[i] + 5; });
+      if (mh) { g.fillStyle = C.rule; g.fillRect(x + 12, yy + 3, wd - 24, 1); LL.text(g, 'Forecast: marks arrive at', x + 12, yy + 20, 13, C.ink2); mk.forEach((q, i) => { LL.text(g, q[0], x + 12, yy + 38 + i * 18, 13, C.ink, { w: 600 }); LL.text(g, q[1], x + wd - 12, yy + 38 + i * 18, 13, C.ink, { a: 'right', w: 800 }); }); yy += mh; }
       if (co) { g.fillStyle = '#fff3c4'; g.fillRect(x + 6, yy + 2, wd - 12, ch - 6); LL.para(g, co, x + 12, yy + 18, wd - 24, 14, C.ink, { lh: 19 }); }
       this.leftEnd = y + gh;
+    },
+    marks() { // when the coming mark of each probe reaches the listener, so that the player can compare them
+      const f = [].concat(this.m.focus || [])[0], b = this.belief, w = this.w; if (!f || !b || Array.isArray(this.m.focus)) return []; const t = w.t, out = [];
+      for (const p of w.probes) { const s = b.signals.filter(q => q.kind === 'mark' && q.src === p.id && (q.got[f] === undefined || q.got[f] > t)).pop(); if (s && s.got[f] !== undefined) out.push([p.name, LL.clock(s.got[f])]); } return out;
     },
     goalText(q) { if (q.kind === 'data' && !q.plain) { const w = this.w, b = w.ent(q.at); return q.text + (q.known ? '' : ' (' + Math.floor(this.dataKnown(q) / 60) + ' of ' + q.need / 60 + ' h)'); } if ((q.kind === 'scan' || q.kind === 'stones' || q.kind === 'assign') && !q.known) return q.text + ' (' + (q.kind === 'scan' ? this.w.news.filter(n => n.type === 'scan').length : q.have) + ' of ' + (q.kind === 'stones' ? 5 : q.need) + ')'; return q.text; },
     dataKnown(q) { // minutes of data whose light has arrived; follows the light delay
@@ -233,7 +263,7 @@
     state(p) {
       const w = this.w, k = p.known, s = this.known(p), age = LL.dur(w.t - k.tr); if (k.dead) return { text: 'Lost', bad: true }; if (!k.live) return { text: 'No signal for ' + age, bad: true };
       const o = w.sent.filter(q => q.id === p.id).pop(); if (o && s.order < o.sid) { const q = this.belief && this.belief.signals.find(q => q.id === o.sid), g = q && q.got[p.id]; if (g === undefined && q && q.over) return { text: 'Your order did not arrive', bad: true }; return { text: g !== undefined && g <= w.t ? 'Order there, no answer yet' : 'Order on its way' }; }
-      if (p.fixed) return { text: 'Listens. ' + LL.dur(LL.dist(p, w.station)) + ' away' }; if (s.stack) return { text: 'Reflex: ' + LL.opName(s.prog[s.pc] || { op: 'stop' }) }; const op = s.prog[s.pc]; return { text: op ? LL.opName(op) : s.reflex ? 'Ready, reflex set' : 'Ready' };
+      if (p.fixed) return { text: 'Listens. ' + LL.dur(LL.dist(p, w.station)) + ' away' }; if (s.stack) return { text: 'Reflex: ' + LL.opName(s.prog[s.pc] || { op: 'stop' }) }; const op = s.prog[s.pc]; if (op && op.op === 'ram' && this.belief) { const q = this.belief.probes.find(z => z.id === p.id), r = q && q.reports.find(z => z.type === 'hit'); if (r) return { text: 'Hits ' + op.name + ' at ' + LL.clock(r.t), bad: r.t - w.t < 120 }; } return { text: op ? LL.opName(op) : s.reflex ? 'Ready, reflex set' : 'Ready' };
     },
     right(g, W, H, L) {
       const p = this.probe(); if (!p) return; const x = W - 324, wd = 316, w = this.w; let y = 8; const lim = this.m.orderLimit, noMore = lim && w.sent.length >= lim;
@@ -264,13 +294,14 @@
       if (o.op === 'go' || o.op === 'catch' || o.op === 'ram') { LL.text(g, 'Top speed', x + 4, y + 17, 12, C.ink2); const v = ui.seg('cr' + i, x + 66, y, wd - 70, 25, LL.CRUISES.map(c => [c, c + ' c']), o.cruise || 0.3, { size: 12 }); if (v !== (o.cruise || 0.3)) { o.cruise = v; this.cruise = v; set(); } }
       if (o.op === 'shield') { const v = this.nudge('sh' + i, x + 14, y, o.d, [-60, -10, 10, 60], g, LL.dur(o.d)); if (v !== o.d) { o.d = LL.clamp(v, 10, 2000); set(); } }
       if (o.op === 'wait') {
-        let yy = y; if (!this.m.noClock) { const v = ui.seg('wk' + i, x + 2, yy, wd - 6, 25, [['clock', 'Until'], ['dt', 'For'], ['hear', 'Until a mark']], o.kind, { size: 12 }); if (v !== o.kind) { o.kind = v; if (v === 'dt' && !o.d) o.d = 60; if (v === 'clock' && !o.t) o.t = Math.ceil(this.w.t / 10) * 10 + 60; if (v === 'hear') o.sig = 'mark'; set(); } yy += 30; }
+        let yy = y; if (!this.m.noClock) { const v = ui.seg('wk' + i, x + 2, yy, wd - 6, 25, [['clock', 'Until'], ['dt', 'For'], ['hear', this.m.call ? 'Until the call' : 'Until a mark']], o.kind, { size: 12 }); if (v !== o.kind) { o.kind = v; if (v === 'dt' && !o.d) o.d = 60; if (v === 'clock' && !o.t) o.t = Math.ceil(this.w.t / 10) * 10 + 60; if (v === 'hear') o.sig = this.m.call ? 'call' : 'mark'; set(); } yy += 30; }
         if (o.kind === 'clock') { const v = this.nudge('wt' + i, x - 1, yy, o.t, [-60, -10, -1, 1, 10, 60], g, LL.clock(o.t).replace('day ', 'd')); if (v !== o.t) { o.t = Math.max(0, v); set(); } } else if (o.kind === 'dt') { const v = this.nudge('wd' + i, x - 1, yy, o.d, [-60, -10, -1, 1, 10, 60], g, LL.dur(o.d)); if (v !== o.d) { o.d = Math.max(1, v); set(); } }
       }
     },
     cover() { return ['Shield is enough up to', LL.dur(Math.max(0, (this.rf.ops[0].d - 120) / 1.5)) + ' from the Sun']; },
     forecast(p) { // lines under the program
       const b = this.belief, out = []; if (!b || !this.beliefDraft) { if (this.rf) out.push(this.cover()); return out; } const d = b.draft, q = b.probes.find(z => z.id === p.id); if (!d || !q) return out;
+      if (b.assume && this.draft.some(o => o.sig === 'call')) out.push(['If it calls at ' + LL.clock(b.assume.t) + ':', '']);
       if (d.got === undefined) { out.push(['The order will not arrive: no clear line.', '', true]); return out; } out.push(['Order arrives', LL.clock(d.got)]); if (this.rf) out.push(this.cover());
       const F = this.finishes(), last = F[F.length - 1]; if (last) { const e = q.hist.at(last); out.push(['You see the end', LL.clock(last + Math.hypot(e.x - this.w.station.x, e.y - this.w.station.y))]); } else if (F.length) out.push(['Not finished in this forecast', '', true]);
       out.push(['Fuel at the end', Math.round(100 * q.fuel / p.fuel0) + '%', q.fuel <= 0]);
@@ -303,6 +334,8 @@
       else if (k === 'win') { const st = LL.starsFor(this.m, w), t = this.m.done || 'Done.', th = LL.paraH(g, t, wd - 48, 17, { lh: 24 }); let [x, y] = box(th + 250 + st.length * 28, 'Complete'); LL.para(g, t, x, y + 26, wd - 48, 17, C.ink, { lh: 24 }); y += th + 30; st.forEach((s, i) => { LL.glyph(g, 'star', x + 10, y + 6 + i * 28, 9, s.ok ? '#c69200' : C.rule, s.ok); LL.text(g, s.text, x + 30, y + 12 + i * 28, 15, s.ok ? C.ink : C.ink2, { w: s.ok ? 600 : 400 }); }); y += st.length * 28 + 14; if (B('w:next', x, y, LL.app.nextLabel(this.m), { kind: 'main' })) LL.app.afterWin(this.m); if (B('w:true', x, y + 48, 'See what really happened')) LL.app.go('debrief'); if (B('w:again', x, y + 96, 'Play it again')) this.rewind(0); }
     }
   };
+  // How fast does the picture of a thing seem to come? Each new picture has a shorter way to go.
+  const apparent = (s, S, v) => { const vr = (s.vx * (S.x - s.x) + s.vy * (S.y - s.y)) / (Math.hypot(S.x - s.x, S.y - s.y) || 1); return v > 0.35 && vr > 0.35 && s.live ? ['its picture moves at ' + (vr / (1 - vr)).toFixed(1) + ' c'] : []; };
   const fitText = LL.fitText = (g, s, w, size, wt) => { if (LL.width(g, s, size, wt) <= w) return s; while (s.length > 1 && LL.width(g, s + '…', size, wt) > w) s = s.slice(0, -1); return s.trimEnd() + '…'; };
   const fitLines = LL.fitLines = (g, s, w, size, n) => { const L = LL.wrap(g, s, w, size); return L.length <= n ? s : L.slice(0, n).join(' ').replace(/.{3}$/, '…'); };
 })(typeof window !== 'undefined' ? window : globalThis);

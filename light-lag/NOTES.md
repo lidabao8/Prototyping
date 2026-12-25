@@ -19,12 +19,18 @@ Rule: the screen shows only what the station can know. Never draw `w.t` position
 
 ## Checks
 The tools need Node 22. The ones that draw also need `@napi-rs/canvas` (`LL_CANVAS=/path/to/it`).
-- `node tools/test.cjs [word]`: 13 checks of the rules (light speed, clocks, forecast, saves, stars).
+- `node tools/test.cjs [word]`: 14 checks of the rules (light speed, clocks, forecast, saves, stars).
 - `node tools/solve.cjs [id]`: scripted players for all 20 missions.
 - `node tools/play.cjs [id]`: the same players, but through the real buttons. `LL_OUT=folder` saves pictures.
 - `node tools/flow.cjs`: saves, going back, losing, settings, ending.
 - `node tools/fuzz.cjs seed seconds`: random clicks and keys.
 - `node tools/boot.cjs [bundle.html]`: starts the page code with a stand-in browser.
+
+## Round 2 (Dec 25)
+- Automatic clock speed is the default: slow while a message travels, fast when nothing happens. A dashed ring shows the expected answer.
+- "The reply" has a second part: the Visitor calls at an unknown time, and the probes must answer by themselves, together.
+- The goals card compares the forecast arrival of all marks. Cards show when an interceptor hits. Fast objects show the speed of their picture.
+- One last letter and the count of messages after the ending.
 
 ## Not checked
 No real browser was available. Look first at: text sharpness, frame rate, sound and music levels, full screen, touch.

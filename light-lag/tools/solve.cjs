@@ -16,6 +16,7 @@ function markFor(w, id, pre, focus, T) {
   return [...pre, waitC(t), mark];
 }
 LL.markFor = markFor;
+const answer = d => [{ op: 'wait', kind: 'hear', sig: 'call' }, { op: 'wait', kind: 'dt', d }, mark];
 const S = module.exports = {
   *first(w) { w.send('k1', [go(w, 'hektor'), go(w, 'jup')]); },
   *where(w) { w.send('k2', [{ op: 'go', x: 17, y: -26.95 }]); },
@@ -47,7 +48,10 @@ const S = module.exports = {
   *picture(w) { const s = w.seen(w.ent('s')), x = 40, y = s.y + s.vy / s.vx * (x - s.x); w.send('k1', [{ op: 'go', x, y, cruise: 0.45 }]); },
   *herd(w) { w.send('k1', [{ op: 'go', x: 108, y: 16, cruise: 0.3 }]); },
   *oneear(w) { yield 60; w.send('k1', [{ op: 'go', x: 20, y: 40, cruise: 0.45 }]); yield 420; w.send('k1', [{ op: 'go', x: 58, y: 32, cruise: 0.45 }]); },
-  *reply(w) { const T = 560; for (const k of ['k1', 'k2', 'k3']) w.send(k, markFor(w, k, [], 'vis', T)); }
+  *reply(w) { const T = 560; for (const k of ['k1', 'k2', 'k3']) w.send(k, markFor(w, k, [], 'vis', T));
+    while (!w.goals[0].known) yield w.t + 1; yield w.t + 3;
+    const reach = (k, d) => { const b = LL.predict(w, { id: k, prog: answer(d) }), s = b.signals.filter(q => q.kind === 'mark' && q.src === k && q.t > w.t).pop(); return s && s.got.vis; }, base = ['k1', 'k2', 'k3'].map(k => [k, reach(k, 1)]), M = Math.max(...base.map(q => q[1]));
+    for (const [k] of base) { let d = 1; for (let i = 0; i < 9; i++) d = Math.max(1, Math.round(d + (M - reach(k, d)) * 0.95)); w.send(k, answer(d)); } }
 };
 S.run = function (m, gen, limit) {
   const w = new LL.World(m), g = (gen || S[m.id])(w); let r = g.next();

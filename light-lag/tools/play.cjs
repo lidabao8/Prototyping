@@ -16,7 +16,7 @@ function enter(h, id, prog, rf) {
       const d = G.draft[i]; if (!d) throw new Error('no step ' + i + ' ' + o.op + ' tool ' + G.tool + ' hover ' + JSON.stringify(G.hover && Object.keys(G.hover)));
       if (o.op === 'go' && Math.hypot(d.x - o.x, d.y - o.y) > 1.2) throw new Error('step ' + i + ' went to ' + d.x + ',' + d.y + ' not ' + o.x + ',' + o.y); if (o.id && d.id !== o.id) throw new Error('wrong target');
       const c = o.cruise || 0.3; if (d.cruise !== c) { step(h, i); h.click('cr' + i + ':' + LL.CRUISES.indexOf(c)); }
-    } else if (o.op === 'wait') { h.click('tool:' + (G.m.noClock ? 'waitdt' : 'wait')); const d = G.draft[i]; step(h, i); if (o.kind === 'clock') nudge(h, 'wt' + i, () => d.t, o.t); else { if (d.kind !== 'dt') h.click('wk' + i + ':1'); nudge(h, 'wd' + i, () => d.d, o.d); } }
+    } else if (o.op === 'wait') { h.click('tool:' + (G.m.noClock ? 'waitdt' : 'wait')); const d = G.draft[i]; step(h, i); if (o.kind === 'hear') h.click('wk' + i + ':2'); else if (o.kind === 'clock') nudge(h, 'wt' + i, () => d.t, o.t); else { if (d.kind !== 'dt') h.click('wk' + i + ':1'); nudge(h, 'wd' + i, () => d.d, o.d); } }
     else if (o.op === 'shield') { h.click('tool:shield'); const d = G.draft[i]; step(h, i); nudge(h, 'sh' + i, () => d.d, o.d); }
     else h.click('tool:' + o.op);
   });

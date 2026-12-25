@@ -161,10 +161,10 @@
       } else {
         n.heard[s.kind] = this.t; n.heardLast = s;
         if (n.kind === 'probe') {
-          if (s.kind === 'pulse' || s.kind === 'mark') this.report(n, 'toa', n.name + ' heard ' + (s.kind === 'pulse' ? 'pulse ' + s.n : 'a mark'), { sig: s.kind, n: s.n, at, sid: s.id });
+          if (s.kind === 'pulse' || s.kind === 'mark' || s.kind === 'call') this.report(n, 'toa', n.name + ' heard ' + (s.kind === 'pulse' ? 'pulse ' + s.n : s.kind === 'call' ? 'the call' : 'a mark'), { sig: s.kind, n: s.n, at, sid: s.id });
           this.snap(n);
         } else if (n.kind === 'thing' && n.onHear) n.onHear(this, n, s, at);
-        else if (n.id === 'station' && !this.belief) this.news.push({ t: this.t, type: 'toa', sig: s.kind, n: s.n, at, ent: 'station', sid: s.id, src: s.src, x: n.x, y: n.y, tr: at, text: s.kind === 'flash' ? 'Solar flash seen' : s.kind === 'pulse' ? 'The station heard pulse ' + s.n : 'The station heard a mark' });
+        else if (n.id === 'station' && !this.belief) this.news.push({ t: this.t, type: 'toa', sig: s.kind, n: s.n, at, ent: 'station', sid: s.id, src: s.src, x: n.x, y: n.y, tr: at, text: s.kind === 'flash' ? 'Solar flash seen' : s.kind === 'call' ? 'The station heard the call of the Visitor' : s.kind === 'pulse' ? 'The station heard pulse ' + s.n : 'The station heard a mark' });
       }
     }
 
@@ -321,6 +321,7 @@
         else if (e.plan === 'brake' && this.t > 0) this.thrust(e, -e.ux, -e.uy); // a burn that everyone can predict
         e.x += e.vx * DT; e.y += e.vy * DT;
       }
+      const as = this.assume; if (as && !as.done && this.t >= as.t) { const e = this.things.find(q => q.id === as.id); as.done = true; if (e) this.emit('call', e, {}); }
       this.signalStep();
       this.flareStep();
       this.record();

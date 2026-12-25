@@ -21,7 +21,7 @@
     },
     sync(w, g) { // marks from different probes that reach one place together
       const hits = {};
-      for (const s of w.signals) if (s.kind === 'mark' && s.got[g.at] !== undefined) (hits[s.src] = hits[s.src] || []).push(s.got[g.at]);
+      for (const s of w.signals) if (s.kind === 'mark' && s.got[g.at] !== undefined && (!g.answer || (w.ent(s.src).heard.call || 1e9) < s.t)) (hits[s.src] = hits[s.src] || []).push(s.got[g.at]);
       const ids = Object.keys(hits); g.have = 0;
       for (const id of ids) for (const t0 of hits[id]) {
         const n = ids.filter(q => hits[q].some(t => t >= t0 - 1e-6 && t <= t0 + g.tol)).length;
@@ -120,10 +120,10 @@
       goals: [{ id: 'a', kind: 'visit', at: 'hektor', text: 'Kestrel 1 at Hektor' }, { id: 'b', kind: 'visit', at: 'jup', after: 'a', text: 'Then Kestrel 1 at Jupiter depot' }],
       stars: { orders: 1, time: 700 },
       coach: [
-        { text: 'Click Kestrel 1 on the map, or its card at the left.', done: c => c.sel === 'k1' },
+        { text: 'Click Kestrel 1 on the map, or its card at the left.', done: c => c.sel === 'k1' || c.sent > 0 },
         { text: 'Click Hektor. This adds the step "Go to Hektor" to your message.', done: c => c.draft.some(o => o.to === 'hektor') || c.sent > 0 },
         { text: 'You can add more steps to the same message. Click Jupiter depot too, then press Send (Enter).', done: c => c.sent > 0 },
-        { text: 'The yellow ring is your message. It moves at the speed of light. Press Space to start time, or F to skip to the next news.', done: c => c.w.t > 30 },
+        { text: 'The yellow ring is your message. It moves at the speed of light, and the dashed ring is the answer on its way back. Press Space to start time, or F to skip to the next news.', done: c => c.w.t > 30 },
         { text: 'The solid probe is what you see: old light. The dashed outline is where the computer expects the probe now.', done: c => c.w.goals[0].known },
         { text: 'You see each arrival only when its light comes back to you.', done: c => false }
       ],
@@ -350,7 +350,8 @@
     },
     {
       id: 'reply', act: 3, title: 'The reply', place: 'Ceres',
-      tools: ['go', 'wait', 'mark', 'stop'], view: { x: 235, y: 4, r: 285 }, focus: 'vis', deadline: 1000, lateText: 'The flame crossed the settlements at Jupiter.',
+      tools: ['go', 'wait', 'mark', 'stop'], view: { x: 235, y: 4, r: 285 }, focus: 'vis', deadline: 2300, lateText: 'It called, and no three answers came together.', call: { id: 'vis', t: 1062, assume: 1020 },
+      limitText: w => w.goals[0].known ? 'It will call once, after 17:00' : 'The flame reaches Jupiter at 14:00',
       brief: [
         'The Visitor is braking. Its flame points forward, at us, and it is longer than an orbit. At 14:00 the flame sweeps across Jupiter, where 40,000 people live.',
         'It does not know. When its builders last looked at Jupiter, nobody lived there.',
@@ -359,15 +360,25 @@
       map: { station: CERES, bodies: [SUN, body('mars', 'Mars', 'mars', 12.7, 150), body('ceres', 'Ceres', 'rock', 23, 0), body('jup', 'Jupiter', 'jupiter', 43.3, 14), body('saturn', 'Titan', 'saturn', 79.7, -40)], shadows: SHADOW,
         probes: [K('k1', 1, 20, 34), K('k2', 2, 62, -46), K('k3', 3, 70, 28)],
         things: [{ id: 'vis', name: 'Visitor', icon: 'visitor', x: 520, y: 40, vx: -0.596, vy: -0.046, a: 0.0006, plan: 'brake', plume: 90 }] },
-      goals: [{ id: 'a', kind: 'sync', at: 'vis', need: 3, tol: 3, before: 840, text: 'Three marks reach the Visitor together' }],
-      stars: { orders: 3, time: 800 },
+      goals: [{ id: 'a', kind: 'sync', at: 'vis', need: 3, tol: 3, before: 840, text: 'Three marks reach the Visitor together' }, { id: 'b', kind: 'sync', at: 'vis', need: 3, tol: 4, answer: true, hidden: true, after: 'a', text: 'Three answers to its call arrive together' }],
+      step(w) {
+        const a = w.goals[0], c = w.m.call, v = w.ent('vis');
+        if (a.done && !v.plumeOff) v.plumeOff = w.t;
+        if (w.t === c.t && a.done) w.emit('call', v, {});
+        if (w.t >= 1000 && !a.known) a.failKnown = 'The flame crossed the settlements at Jupiter.';
+        if (a.known && !w.flags.ask) { w.say('Marit', 'The flame moved away from Jupiter! It heard us. It heard us almost four hours ago.', 'ask'); w.goals[1].hidden = false; }
+        if (a.known && w.t >= a.knownT + 2) w.say('Dov', 'It sent a drawing: three dots, and then a question. I think it asks if we are only an echo. It will call once, some time after 17:00. An echo comes back late from each place. If three answers come back together, somebody is there. We can\'t know when it calls, so the probes must answer by themselves.', 'ask2');
+      },
+      stars: { orders: 6, time: 1700 },
       coach: [
         { text: 'The Visitor moves and slows down. The forecast shows when each mark reaches it.', done: c => c.draft.some(o => o.op === 'mark') || c.w.sent.length > 0 },
         { text: 'Choose one moment, and set each Wait to match it.', done: c => c.w.sent.length >= 3 },
-        { text: 'If they were not together, send new orders. Watch the clock.', done: c => false }
+        { text: 'If they were not together, send new orders. Watch the clock.', done: c => c.w.goals[0].known },
+        { text: 'Give each Kestrel three steps: Wait "Until the call", Wait "For" some minutes, Mark. The forecast assumes a call at 17:00.', done: c => c.w.sent.length >= 6 },
+        { text: 'The Kestrel that is farthest from the Visitor answers at once. The others must wait for it.', done: c => false }
       ],
       par: null,
-      done: 'The flame moved. It took four seconds, and we saw it five hours later.'
+      done: 'An echo is never on time. We were.'
     }
   ];
   function stone(id, name, to, x, y) {

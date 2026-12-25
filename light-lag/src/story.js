@@ -48,9 +48,13 @@
       'I looked it up. In the winter of 2080 the power failed on half of the Earth. My grandmother told me about it. For five months the cities were dark. From 20 light-years away you can see that, if you look with care. They saw it in 2100. They built all this in four years.',
       'The winter ended in 2081. They sent help to people who did not need it any more. They could not know. They sent it anyway.'] }
   };
+  LL.LETTERS.reply = { lag: '3 days', date: '2 July 2138', title: 'Three marks', body: [
+      'Your three marks went by us today, in order, one after the other. From here they were not together at all. They were only together for the one who had to hear them. I think that is what a good letter is.',
+      'Our telescope works. I looked at 82 Eridani for eight hours. There is a coast with lights, and they are brighter than last year. Last year, that is, twenty years ago. I want to believe that they are well.',
+      'We turn around in spring. Each letter will be a little faster than the one before. Set up the board. You play white this time, because I am the one who comes home.'] };
   LL.ENDING = [
-    ['Marit', 'The flame has turned away. Jupiter is safe. Everybody in this room is making a noise that I can\'t write in the log.'],
-    ['Dov', 'It answered. Three marks, from three places along its hull, all in the same moment. It knows that somebody is here.'],
+    ['Marit', 'Three answers, all in the same minute, and nobody in this room touched a button. Everybody here is making a noise that I can\'t write in the log.'],
+    ['Dov', 'It knows that we are not an echo. It sent one more drawing. It is a hand, with six fingers. It is open.'],
     ['Marit', 'It is 57 years late, and it came 20 light-years to bring blankets. We should say something. You have the desk.']
   ];
   LL.REPLIES = [

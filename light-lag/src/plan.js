@@ -2,14 +2,14 @@
 (function (root) {
   const LL = root.LL, DT = LL.DT;
 
-  LL.SIGNAMES = { flash: 'a solar flash', mark: 'a mark', pulse: 'a pulse' };
+  LL.SIGNAMES = { flash: 'a solar flash', mark: 'a mark', pulse: 'a pulse', call: 'the call' };
   LL.reflexName = rf => 'on ' + (LL.SIGNAMES[rf.when] || rf.when) + ', ' + rf.ops.map(LL.opName).join(', ').toLowerCase();
   LL.opName = function (o) {
     switch (o.op) {
       case 'go': return (o.pass ? 'Pass ' : 'Go to ') + (o.name || 'point');
       case 'catch': return 'Catch ' + (o.name || 'target');
       case 'ram': return 'Intercept ' + (o.name || 'target');
-      case 'wait': return o.kind === 'clock' ? 'Wait until ' + LL.clock(o.t) : o.kind === 'dt' ? 'Wait ' + LL.dur(o.d) + ' (ship clock)' : 'Wait for ' + LL.SIGNAMES[o.sig];
+      case 'wait': return o.kind === 'clock' ? 'Wait until ' + LL.clock(o.t) : o.kind === 'dt' ? 'Wait ' + LL.dur(o.d) + ', its clock' : 'Wait for ' + LL.SIGNAMES[o.sig];
       case 'shield': return 'Shield for ' + LL.dur(o.d);
       case 'mark': return 'Send a mark';
       case 'stop': return 'Stop';
@@ -58,6 +58,8 @@
     }
     for (const f of w.flares) if (LL.flareKnown(w, f)) { b.flares.push({ t0: f.t0, x: f.x, y: f.y, beta: f.beta, dur: f.dur, hit: {}, seen: {}, front: true }); }
     for (const f of b.flares) if (f.t0 < i0 * DT) { f.lit = true; b.signals.push({ id: b.sid++, kind: 'flash', src: 'sun', t: f.t0, x: f.x, y: f.y, em: [{ x: f.x, y: f.y, t: f.t0, n: 'sun', passed: {} }], got: { sun: f.t0 } }); }
+    const call = w.m.call && w.goals.some(g => g.id === 'b' && !g.hidden) ? w.m.call : null; // a call that is still to come: the forecast assumes a time
+    if (call) { const known = w.news.some(n => n.sig === 'call'); b.assume = { id: call.id, t: known ? call.t : Math.max(call.assume, w.t + 30) }; }
     b.i = i0; b.t = i0 * DT; b.i0 = i0;
     for (const p of b.probes) if (p.activeFrom <= b.i) { p.hist.push(p, 0); p.hist.fuel.push(p.fuel); p.hist.tau.push(p.tau); }
     for (const e of b.things) if (e.activeFrom <= b.i) e.hist.push(e, 0);

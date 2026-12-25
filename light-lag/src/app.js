@@ -18,13 +18,13 @@
     resume() { const c = LL.store.current; if (!c) return; const m = c.seed !== undefined && c.seed !== null ? LL.watchMission(c.seed) : LL.mission(c.id); if (!m) { LL.store.current = null; return; } this.play(m, c); },
     leave(m) { this.go(m.watch ? 'watch' : 'campaign'); },
     won(m, w, st) {
-      const S = LL.store; if (m.watch) { const p = w.score.pts || 0; S.watch.runs++; if (p > S.watch.best) { S.watch.best = p; S.watch.seed = m.seed; } return; } const n = st.filter(s => s.ok).length, o = S.done[m.id];
+      const S = LL.store; if (m.watch) { const p = w.score.pts || 0; S.watch.runs++; if (p > S.watch.best) { S.watch.best = p; S.watch.seed = m.seed; } return; } const n = st.filter(s => s.ok).length, o = S.done[m.id]; if (m.act && !m.extra && !o) { S.sent = (S.sent || 0) + w.sent.length; S.light = Math.round((S.light || 0) + w.sent.reduce((a, s) => { const q = w.signals.find(z => z.id === s.sid); return a + (q && q.got[s.id] ? q.got[s.id] - s.t : 0); }, 0)); }
       S.done[m.id] = { stars: Math.max(n, o ? o.stars : 0), t: Math.min(w.outcome.t, o ? o.t : 1e9), orders: Math.min(w.sent.length, o ? o.orders : 1e9) };
       if (m.id === 'stones') S.stones = Math.max(S.stones || 0, w.score.stones);
     },
-    nextLabel(m) { if (m.id === 'reply') return 'Answer the Visitor'; return LL.LETTERS[m.id] ? 'Read the letter from Ines' : 'Continue'; },
+    nextLabel(m) { if (m.id === 'reply') return 'Speak to the Visitor'; return LL.LETTERS[m.id] ? 'Read the letter from Ines' : 'Continue'; },
     afterWin(m) { if (m.id === 'reply') return this.go('ending'); if (LL.LETTERS[m.id]) { this.go('letters', { id: m.id, next: true }); } else this.leave(m); },
-    tune() { const s = this.screen; if (s === 'game' || s === 'debrief' || s === 'brief') { const a = (s === 'brief' ? this.arg.m : G.m).act || 2; return 'act' + a; } return s === 'ending' ? 'end' : 'title'; },
+    tune() { const s = this.screen; if (s === 'game' || s === 'debrief' || s === 'brief') { const a = (s === 'brief' ? this.arg.m : G.m).act || 2; return 'act' + a; } return s === 'ending' || (this.arg && this.arg.end) ? 'end' : 'title'; },
     // one frame. W and H are in interface units.
     frame(g, W, H, dt) {
       this.t += dt; LL.audio.vol.music = LL.settings.music; LL.audio.vol.sfx = LL.settings.sfx; LL.audio.play(this.tune());
@@ -158,7 +158,8 @@
     const board = LL.boardAt(L.id), bs = board ? 232 : 0, x = lw + 76, w = Math.min(680 + (bs ? bs + 30 : 0), W - x - 40), y = 32, h = H - 64 - 0; LL.card(g, x, y, w, h); LL.text(g, a.title, x + 36, y + 56, 28, C.ink, { w: 800 }); LL.text(g, 'Perennial, ' + a.date + '. This letter traveled ' + a.lag + '.', x + 36, y + 80, 14, C.ink2);
     if (board) LL.drawBoard(g, board, x + w - bs - 36, y + 118, bs); const tw = w - (bs ? bs + 40 : 0);
     ui.area('letter', x + 20, y + 94, tw - 40, h - 170, y0 => { let yy = y0 + 28; for (const p of a.body) yy = LL.para(g, p, x + 36, yy, tw - 84, 18, C.ink, { lh: 27 }) + 14; LL.text(g, 'Ines', x + 36, yy + 4, 19, C.ink, { w: 600 }); yy += 28;  return yy - y0; });
-    if (next) { if (ui.button('lnext', x + 36, y + h - 62, 240, 42, 'Next mission', { kind: 'main', size: 17 }) || ui.key('Enter')) { const i = LL.MISSIONS.findIndex(m => m.id === L.id); A.go('brief', { m: LL.MISSIONS[i + 1] }); } if (ui.button('lback', x + 288, y + h - 62, 140, 42, 'Campaign') || ui.key('Escape')) A.go('campaign'); }
+    if (A.arg.end) { if (ui.button('lend', x + 36, y + h - 62, 240, 42, 'The end', { kind: 'main', size: 17 }) || ui.key('Enter') || ui.key('Escape')) A.go('title'); }
+    else if (next) { if (ui.button('lnext', x + 36, y + h - 62, 240, 42, 'Next mission', { kind: 'main', size: 17 }) || ui.key('Enter')) { const i = LL.MISSIONS.findIndex(m => m.id === L.id); A.go('brief', { m: LL.MISSIONS[i + 1] }); } if (ui.button('lback', x + 288, y + h - 62, 140, 42, 'Campaign') || ui.key('Escape')) A.go('campaign'); }
     else if (ui.button('lback', x + 36, y + h - 62, 140, 42, 'Back') || ui.key('Escape')) A.go(A.prev === 'title' ? 'title' : 'campaign');
   };
 
@@ -194,9 +195,10 @@
     LL.PASSED.forEach(([d, n], i) => { const last = i === LL.PASSED.length - 1, x = X(d), y = sy + (last ? 0 : Math.sin(i * 2.4) * H * 0.2 - H * 0.03), on = ly >= d - 1e-6; if (i === 0) { if (on && t < 11) LL.text(g, n, sx + 40, sy - 56, 15, 'rgba(233,241,244,' + LL.clamp((11 - t) / 2, 0, 1) + ')'); return; } g.globalAlpha = on ? 1 : 0.35; g.fillStyle = C.line; const r = last ? 6 : 3.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); if (on) { g.strokeStyle = C.line; g.lineWidth = 1; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.78; g.beginPath(); g.moveTo(x + Math.cos(a) * (r + 3), y + Math.sin(a) * (r + 3)); g.lineTo(x + Math.cos(a) * (r + 8), y + Math.sin(a) * (r + 8)); g.stroke(); } } LL.text(g, n, x, y + 26, last ? 16 : 13, C.line, { a: 'center', w: 600 }); g.globalAlpha = 1; });
     if (t < T + 2) { g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip(); g.strokeStyle = C.light; g.lineWidth = 2.5; g.globalAlpha = LL.clamp((T + 2 - t) / 2, 0, 1); g.beginPath(); g.arc(sx, sy, Math.max(16, X(ly) - sx), -0.9, 0.9); g.stroke(); g.globalAlpha *= 0.12; g.lineWidth = 16; g.beginPath(); g.arc(sx, sy, Math.max(10, X(ly) - sx - 8), -0.9, 0.9); g.stroke(); g.restore(); }
     const days = ly * 365.25; LL.text(g, ly < 0.02 ? (days * 24 < 48 ? Math.round(days * 24) + ' hours' : Math.round(days) + ' days') : ly < 2 ? (ly * 12).toFixed(0) + ' months' : ly.toFixed(1) + ' years', cx, 70, 30, C.line, { a: 'center', w: 800 }); LL.text(g, '"' + E.pick.text + '"', cx, 104, 18, C.light, { a: 'center' });
-    if (t > T + 1.5) { const n = Math.min(3, Math.floor((t - T - 1.5) / 5) + 1); for (let i = 0; i < n; i++) { const a = LL.clamp((t - T - 1.5 - i * 5) / 1.5, 0, 1); g.globalAlpha = a; LL.text(g, LL.EPILOGUE[i], cx, H - 158 + i * 28, 18, C.line, { a: 'center' }); g.globalAlpha = 1; }
-      const st = LL.store.stones; if (n >= 3 && st) { LL.text(g, st === 5 ? 'All five stones arrived. The children on Hektor sleep under the wrong-size blankets.' : st + ' of the five stones arrived. Nobody told them about the others yet.', cx, H - 158 + 3 * 28, 16, C.dim, { a: 'center' }); }
-      if (t > T + 14 && ui.button('e:done', cx - 100, H - 58, 200, 40, 'The end', { kind: 'light' })) A.go('title'); }
+    if (t > T + 1.5) { const n = Math.min(3, Math.floor((t - T - 1.5) / 5) + 1); for (let i = 0; i < n; i++) { const a = LL.clamp((t - T - 1.5 - i * 5) / 1.5, 0, 1); g.globalAlpha = a; LL.text(g, LL.EPILOGUE[i], cx, H - 186 + i * 28, 18, C.line, { a: 'center' }); g.globalAlpha = 1; }
+      const st = LL.store.stones, lt = LL.store.light || 0; if (n >= 3 && lt > 60) LL.text(g, 'You sent ' + LL.store.sent + ' messages in the campaign. Light carried them for ' + LL.dur(lt) + '.', cx, H - 186 + 4 * 28 - 4, 16, C.dim, { a: 'center' });
+      if (n >= 3 && st) { LL.text(g, st === 5 ? 'All five stones arrived. The children on Hektor sleep under the wrong-size blankets.' : st + ' of the five stones arrived. Nobody told them about the others yet.', cx, H - 186 + 3 * 28, 16, C.dim, { a: 'center' }); }
+      if (t > T + 14 && ui.button('e:done', cx - 100, H - 58, 200, 40, 'One more letter', { kind: 'light' })) A.go('letters', { id: 'reply', end: true }); }
     else if (ui.button('e:skip', W - 130, H - 58, 90, 36, 'Skip', { kind: 'blue', size: 14 })) E.t = T + 1.5;
   };
 

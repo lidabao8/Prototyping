@@ -39,6 +39,7 @@
     lost() { const b = buf(1.8); tone(b, 0, 330, 0.5, 0.2, { r: 0.9, glide: 0.5, h: [1, 0.4, 0.3] }); noise(b, 0, 1.4, 0.35, t => 0.25 * (1 - t) + 0.01, 0.002, 4, t => (1 - t) * (1 - t)); return b; },
     flash() { const b = buf(2.4); noise(b, 0, 2.2, 0.55, t => 0.6 * (1 - t) + 0.02, 0.02, 8, t => Math.pow(1 - t, 1.6)); tone(b, 0, 1760, 0.1, 0.1, { r: 1.4, glide: 0.7 }); return b; },
     radio() { const b = buf(0.5); noise(b, 0, 0.1, 0.25, 0.5, 0.2, 21); tone(b, 0.1, 988, 0.05, 0.1, { r: 0.08 }); tone(b, 0.19, 784, 0.06, 0.1, { r: 0.12 }); return b; },
+    touch() { const b = buf(0.5); tone(b, 0, 1568, 0.02, 0.08, { r: 0.18 }); tone(b, 0.06, 2093, 0.02, 0.06, { r: 0.3 }); return b; },
     page() { const b = buf(0.35); noise(b, 0, 0.3, 0.3, t => 0.25 + 0.3 * t, 0.12, 31, t => Math.sin(Math.PI * Math.sqrt(t))); return b; },
     back() { const b = buf(0.9); tone(b, 0, 880, 0.5, 0.12, { r: 0.3, glide: 0.4 }); noise(b, 0, 0.8, 0.2, t => 0.05 + 0.4 * t, 0.05, 13, t => t * (1 - t) * 3); return b; }
   };
