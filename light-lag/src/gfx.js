@@ -72,7 +72,7 @@
     const m = mk(W, H), q = m.getContext('2d'), u = H / 720; // brush mask, one thin row at a time
     const curve = (n, seed) => { const v = [], z = LL.rng(seed); for (let i = 0; i < 400; i++) v.push(z() * 2 - 1); return t => { const p = t / n, i = Math.floor(p), f = p - i, k = f * f * (3 - 2 * f); return v[i % 400] * (1 - k) + v[(i + 1) % 400] * k; }; };
     const La = curve(70 * u, 1), Lb = curve(13 * u, 2), Lc = curve(3 * u, 3), Ra = curve(60 * u, 4), Rb = curve(11 * u, 5), Rc = curve(3 * u, 6);
-    q.fillStyle = '#000'; for (let y = 0; y < box.h; y++) { const x0 = box.x + (La(y) * 13 + Lb(y) * 7 + Lc(y) * 3) * u, x1 = box.x + box.w + (Ra(y) * 16 + Rb(y) * 9 + Rc(y) * 3) * u; q.fillRect(x0, box.y + y, x1 - x0, 1.2); }
+    q.fillStyle = '#000'; for (let y = 0; y < box.h; y++) { const x0 = box.x + (La(y) * 13 + Lb(y) * 7 + Lc(y) * 3) * u, x1 = box.x + box.w + (Ra(y) * 16 + Rb(y) * 9 + Rc(y) * 3) * u; q.fillRect(x0, box.y + y, x1 - x0, 1); }
     const top = curve(260 * u, 7), top2 = curve(24 * u, 8), bot = curve(300 * u, 9), bot2 = curve(28 * u, 10);
     q.globalCompositeOperation = 'destination-out'; for (let x = 0; x < W; x++) { const a = (6 + top(x) * 5 + top2(x) * 1.6) * u, b = (6 + bot(x) * 5 + bot2(x) * 1.6) * u; q.fillRect(x, box.y - 2, 1.2, a + 2); q.fillRect(x, box.y + box.h - b, 1.2, b + 4); }
     const streak = (x, y, l, w, al) => { const gr = q.createLinearGradient(x, 0, x + l, 0); gr.addColorStop(0, 'rgba(0,0,0,' + al + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = gr; q.fillRect(Math.min(x, x + l), y, Math.abs(l), w); };
@@ -82,10 +82,11 @@
     g.drawImage(m, 0, 0); shc = c; shk = k; return c;
   };
   // Paper card.
+  let pat = null, patFor = null;
   LL.card = function (g, x, y, w, h, o) {
     o = o || {};
     g.save(); g.shadowColor = 'rgba(2,16,36,0.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = o.fill || C.paper; g.fillRect(x, y, w, h); g.restore();
-    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); g.fillStyle = g.createPattern(LL.tiles().paper, 'repeat'); g.fillRect(0, 0, w, h); g.restore();
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); if (patFor !== g) { patFor = g; pat = g.createPattern(LL.tiles().paper, 'repeat'); } g.fillStyle = pat; g.fillRect(0, 0, w, h); g.restore();
   };
 
   // ---- engraved bodies. All are symbols: at true scale they would be invisible.

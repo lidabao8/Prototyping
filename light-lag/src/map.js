@@ -88,11 +88,12 @@
       const st = Math.max(1, Math.floor((n - a) / 300)); g.save(); g.strokeStyle = col; g.lineWidth = lw || 1.4; g.setLineDash(dash || [6, 5]); g.beginPath();
       for (let i = a; i <= n; i += st) i > a ? g.lineTo(cam.X(h.x[i]), cam.Y(h.y[i])) : g.moveTo(cam.X(h.x[i]), cam.Y(h.y[i])); g.lineTo(cam.X(h.x[n]), cam.Y(h.y[n])); g.stroke(); g.restore();
     },
-    track(g, cam, w, e, W, H) { // predicted track of a thing, with clock marks
+    track(g, cam, w, e, W, H, quiet) { // predicted track of a thing, with clock marks
       const s = w.seen(e); if (!s || s.dead || e.carrier) return; const v = Math.hypot(s.vx, s.vy); if (v < 0.004) return;
       const step = LL.niceStep(58 / (cam.k * v), [10, 20, 30, 60, 120, 180, 240, 480, 960]), end = w.t + 40 * step;
       g.save(); g.fillStyle = 'rgba(233,241,244,0.75)';
       const sub = step / 6; for (let t = Math.ceil(s.t / sub) * sub; t < end; t += sub) { const p = LL.thingAt(w, e, t), x = cam.X(p.x), y = cam.Y(p.y); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue; g.beginPath(); g.arc(x, y, 1.1, 0, TAU); g.fill(); }
+      if (quiet) { g.restore(); return; }
       const a = Math.atan2(-s.vy, s.vx), nx = -Math.sin(a), ny = Math.cos(a);
       for (let t = Math.ceil(w.t / step) * step, last = null; t < end; t += step) { const p = LL.thingAt(w, e, t), x = cam.X(p.x), y = cam.Y(p.y); if (last && Math.hypot(x - last[0], y - last[1]) < 30) break; last = [x, y]; if (x < 0 || y < 0 || x > W || y > H) continue; g.strokeStyle = 'rgba(233,241,244,0.8)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x - nx * 4, y - ny * 4); g.lineTo(x + nx * 4, y + ny * 4); g.stroke(); const sg = ny > 0 ? 1 : -1; LL.text(g, LL.clock(t), x + nx * 14 * sg, y + ny * 14 * sg + 4, 11, C.dim, { a: 'center' }); }
       g.restore();
@@ -138,7 +139,8 @@
     const by = {}; for (const n of w.news) if (n.type === 'toa' && n.sig === 'pulse') (by[n.n] = by[n.n] || {})[n.ent] = { x: n.x, y: n.y, at: n.at };
     const ns = Object.keys(by).map(Number).filter(n => Object.keys(by[n]).length >= 2).sort((a, b) => Object.keys(by[b]).length >= 3 !== Object.keys(by[a]).length >= 3 ? (Object.keys(by[b]).length >= 3) - (Object.keys(by[a]).length >= 3) : b - a);
     if (!ns.length) return { n: 0, ears: 0, list: [] };
-    const L = Object.values(by[ns[0]]), list = []; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) list.push([L[i], L[j], L[i].at - L[j].at]);
+    const L = Object.values(by[ns[0]]), list = [], me = by[ns[0]].station; if (me) { for (const q of L) if (q !== me && list.length < 3) list.push([me, q, me.at - q.at]); return { n: ns[0], ears: L.length, list }; }
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) list.push([L[i], L[j], L[i].at - L[j].at]);
     return { n: ns[0], ears: L.length, list };
   };
 })(typeof window !== 'undefined' ? window : globalThis);

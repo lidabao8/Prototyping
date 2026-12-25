@@ -60,7 +60,7 @@
   ];
   // Stars that the reply passes. Distances in light-years.
   LL.PASSED = [
-    [0.0008, 'the orbit of Neptune... and Ines hears it three days later'], [4.25, 'Proxima Centauri'], [5.96, 'Barnard\'s Star'], [7.86, 'Wolf 359'], [8.6, 'Sirius'], [10.5, 'Epsilon Eridani'], [11.9, 'Tau Ceti'], [16.3, '40 Eridani'], [20.0, '82 Eridani']
+    [0.0005, 'It passes Neptune after 4 hours. Ines hears it 3 days later.'], [4.25, 'Proxima Centauri'], [5.96, 'Barnard\'s Star'], [7.86, 'Wolf 359'], [8.6, 'Sirius'], [10.5, 'Epsilon Eridani'], [11.9, 'Tau Ceti'], [16.3, '40 Eridani'], [20.0, '82 Eridani']
   ];
   LL.EPILOGUE = [
     'Your message arrives in 2158. Somebody there reads it on an ordinary morning.',

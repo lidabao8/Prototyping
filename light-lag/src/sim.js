@@ -326,7 +326,7 @@
       this.record();
       if (this.belief) return;
       if (this.m.step) this.m.step(this);
-      this.goalStep(); this.look(); this.deliver();
+      this.goalStep(); this.look(); this.deliver(); if (this.i % 4 === 0) this.chat();
     }
     thrust(e, dux, duy) { // engine of a thing
       let d = Math.hypot(dux, duy); const max = e.a * DT; if (d < 1e-9) return;
@@ -409,6 +409,10 @@
       const bad = this.goals.find(g => g.failKnown);
       if (bad) this.outcome = { win: false, t: this.t, why: bad.failKnown };
       else if (this.m.deadline && this.t >= this.m.deadline && !this.outcome) this.outcome = { win: false, t: this.t, why: 'Time ran out. ' + (this.m.lateText || '') };
+    }
+    chat() { // lines that do not stop the clock
+      const L = root.LL.TALK && root.LL.TALK[this.m.id]; if (!L) return;
+      L.forEach((c, i) => { const k = 'talk' + i; if (this.flags[k]) return; if (typeof c[0] === 'number' ? this.t >= c[0] : this.news.some(n => n.text.includes(c[0]))) { this.flags[k] = 1; this.news.push({ t: this.t, tr: this.t, type: 'chat', who: c[1], text: c[2] }); } });
     }
     say(who, text, key) { // a message from a person at the station
       if (key) { if (this.flags[key]) return; this.flags[key] = 1; }

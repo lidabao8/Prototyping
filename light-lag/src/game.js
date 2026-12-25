@@ -63,7 +63,7 @@
       const w = this.w; let stop = false, snd = null;
       while (this.newsSeen < w.news.length) {
         const n = w.news[this.newsSeen++]; this.dirty = true; const big = n.type === 'goal' || n.type === 'lost' || n.type === 'job' || n.type === 'radio' || n.sig === 'flash' || n.type === 'gone';
-        if (n.type === 'radio') { this.radio = n; snd = 'radio'; stop = true; } else if (n.type === 'lost' || n.type === 'gone') { snd = 'lost'; stop = true; } else if (n.sig === 'flash') { snd = 'flash'; stop = true; this.fx.push({ k: 'flash', t: 0 }); } else if (n.type === 'goal') snd = snd === 'lost' ? snd : 'goal'; else snd = snd || 'news';
+        if (n.type === 'chat') { if (!this.radio || this.radio.type === 'chat') { this.radio = n; this.radioT = ui.time; } snd = snd || 'radio'; continue; } if (n.type === 'radio') { this.radio = n; snd = 'radio'; stop = true; } else if (n.type === 'lost' || n.type === 'gone') { snd = 'lost'; stop = true; } else if (n.sig === 'flash') { snd = 'flash'; stop = true; this.fx.push({ k: 'flash', t: 0 }); } else if (n.type === 'goal') snd = snd === 'lost' ? snd : 'goal'; else snd = snd || 'news';
         if (n.x !== undefined && n.ent !== 'station') this.fx.push({ k: 'light', t: 0, x: n.x, y: n.y, bad: n.type === 'lost' });
         const quiet = n.type === 'toa' && (n.sig === 'mark' || n.n > 3) || n.type === 'order';
         if (this.ffwd && !quiet) stop = true;
@@ -130,8 +130,8 @@
       if (this.drag && ui.down) { const dx = ui.mx - this.drag.x, dy = ui.my - this.drag.y; if (Math.hypot(dx, dy) > 6) this.drag.moved = true; if (this.drag.moved) { cam.x = this.drag.cx - dx / cam.k; cam.y = this.drag.cy + dy / cam.k; } }
       if (on) {
         const x = cam.ux(ui.mx), y = cam.uy(ui.my), h = this.hover = this.find(ui.mx, ui.my); if (!h || h.thing) this.snap = this.snapTrack(x, y); if (this.snap) this.hoverTrack = true;
-        const op = (h && h.probe) ? null : this.opAt(h, x, y, this.snap); if (op) ui.cursor = 'crosshair'; if (h) ui.cursor = 'pointer';
-        if (op && !(this.drag && this.drag.moved) && this.changedOp(op, was) && ui.time - (this.hoverT || 0) > 0.07) { this.dirty = true; this.hoverT = ui.time; } this.hoverOp = op;
+        const op = (h && h.probe) ? null : this.opAt(h, x, y, this.snap), lastOp = this.draft[this.draft.length - 1]; if (op) ui.cursor = 'crosshair'; if (h) ui.cursor = 'pointer';
+        if (op && !(this.drag && this.drag.moved) && this.changedOp(op, was) && ui.time - (this.hoverT || 0) > 0.07) { this.dirty = true; this.hoverT = ui.time; } this.hoverOp = op && lastOp && lastOp.op === op.op && lastOp.x !== undefined && Math.hypot(lastOp.x - op.x, lastOp.y - op.y) < 12 / cam.k ? null : op; // no second forecast on top of the last step
         if (ui.release && this.drag && !this.drag.moved) { if (h && h.probe) { this.select(h.probe.id); LL.sfx('click'); } else if (op) { const n = this.edit; this.add(op); this.edit = n; this.hoverOp = null; } else if (h && h.thing && this.probe()) this.note = { t: ui.time, text: 'Choose Catch or Intercept to follow a moving object.' }; else if (!this.probe()) this.note = { t: ui.time, text: 'Select a probe first.' }; }
         if (ui.right) { if (this.draft.length) { this.draft.pop(); this.edit = -1; this.dirty = true; LL.sfx('del'); } }
       }
@@ -207,6 +207,7 @@
       const bx = x + cw - 226; if (ui.button('play', bx, y + 8, 40, 32, '', { icon: this.playing || this.ffwd ? 'pause' : 'play', kind: 'main', iconSize: 8, tip: this.playing ? 'Pause (Space)' : 'Start time (Space)', disabled: !!w.outcome })) this.togglePlay();
       ['play', 'play2', 'play3'].forEach((ic, i) => { if (ui.button('rate' + i, bx + 46 + i * 34, y + 8, 35, 32, '', { icon: ic, iconSize: 7, on: this.rate === i && !this.ffwd, tip: RATES[i] + ' minutes each second (, and .)' })) { this.rate = i; this.ffwd = false; this.playing = true; } });
       if (ui.button('skip', bx + 154, y + 8, 64, 32, 'News', { icon: 'next', iconSize: 7, size: 13, on: this.ffwd, pad: 2, tip: 'Skip to the next news (F)', disabled: !!w.outcome })) this.skip();
+      if (this.m.watch) LL.text(g, (w.score.pts || 0) + ' points. The watch ends at ' + LL.clock(this.m.endT), x + cw / 2, y + 66, 13, C.dim, { a: 'center', w: 600 });
       if (this.m.deadline) { const left = this.m.deadline - w.t; LL.text(g, 'Time limit ' + LL.clock(this.m.deadline), x + cw / 2, y + 66, 13, left < 120 ? C.danger : C.dim, { a: 'center', w: 600 }); }
     },
     left(g, W, H, L) {
@@ -219,8 +220,8 @@
         ui.ring('card:' + p.id, x, y, wd, h); if (used) this.select(p.id); y += h + 5;
       }
       // goals
-      y += 4; const goals = w.goals.filter(q => !q.hidden), tw = wd - 40; let gh = 30; const hs = goals.map(q => LL.paraH(g, this.goalText(q), tw, 14, { lh: 18, w: 600 })); gh += hs.reduce((a, b) => a + b + 5, 0); const co = this.coach(), ch = co ? LL.paraH(g, co, wd - 24, 14, { lh: 19 }) + 16 : 0; gh += ch;
-      ui.block(x, y, wd, gh); LL.card(g, x, y, wd, gh); LL.text(g, 'Goals', x + 12, y + 21, 14, C.ink2, { w: 600 }); let yy = y + 30;
+      y += 4; const allG = w.goals.filter(q => !q.hidden), goals = this.m.watch ? allG.filter(q => !q.failed).slice(0, 5) : allG, tw = wd - 40; let gh = 30; const hs = goals.map(q => LL.paraH(g, this.goalText(q), tw, 14, { lh: 18, w: 600 })); gh += hs.reduce((a, b) => a + b + 5, 0); const co = this.coach(), ch = co ? LL.paraH(g, co, wd - 24, 14, { lh: 19 }) + 16 : 0; gh += ch;
+      ui.block(x, y, wd, gh); LL.card(g, x, y, wd, gh); LL.text(g, this.m.watch ? (goals.length ? 'Jobs' + (allG.length > goals.length ? ' (first ' + goals.length + ')' : '') : 'No jobs yet') : 'Goals', x + 12, y + 21, 14, C.ink2, { w: 600 }); let yy = y + 30;
       goals.forEach((q, i) => { g.strokeStyle = q.known ? C.goodInk : C.ink; g.lineWidth = 1.4; g.strokeRect(x + 12.5, yy + 3.5, 12, 12); if (q.known) LL.glyph(g, 'check', x + 18.5, yy + 9.5, 7, C.goodInk); LL.para(g, this.goalText(q), x + 32, yy + 14, tw, 14, q.known ? C.goodInk : C.ink, { lh: 18, w: 600 }); yy += hs[i] + 5; });
       if (co) { g.fillStyle = '#fff3c4'; g.fillRect(x + 6, yy + 2, wd - 12, ch - 6); LL.para(g, co, x + 12, yy + 18, wd - 24, 14, C.ink, { lh: 19 }); }
       this.leftEnd = y + gh;
@@ -255,7 +256,7 @@
     swap(i, j) { const d = this.draft; [d[i], d[j]] = [d[j], d[i]]; if (this.edit === i) this.edit = j; else if (this.edit === j) this.edit = i; this.dirty = true; },
     editH(o) { return o.op === 'wait' ? (this.m.noClock ? 32 : 62) : o.op === 'shield' || o.op === 'go' || o.op === 'catch' || o.op === 'ram' ? 32 : 0; },
     nudge(id, x, y, v, steps, g, label) { // value with step buttons on both sides
-      const neg = steps.filter(s => s < 0), pos = steps.filter(s => s > 0), bw = 32, lab = steps.length > 4 ? 82 : 96; let X = x; const f = s => (s > 0 ? '+' : '') + (Math.abs(s) >= 60 ? s / 60 + 'h' : s);
+      const neg = steps.filter(s => s < 0), pos = steps.filter(s => s > 0), bw = 32, lab = steps.length > 4 ? 82 : 96; let X = x; const f = s => (s > 0 ? '+' : '') + (Math.abs(s) >= 60 && s % 60 === 0 ? s / 60 + 'h' : s);
       for (const s of neg) { if (ui.button(id + s, X, y, bw, 26, f(s), { size: 12, pad: 1 })) v += s; X += bw + 1; } LL.text(g, label, X + lab / 2, y + 18, 14, C.ink, { a: 'center', w: 800 }); X += lab; for (const s of pos) { if (ui.button(id + s, X, y, bw, 26, f(s), { size: 12, pad: 1 })) v += s; X += bw + 1; } return v;
     },
     editor(g, o, i, x, y, wd) {
@@ -267,7 +268,7 @@
         if (o.kind === 'clock') { const v = this.nudge('wt' + i, x - 1, yy, o.t, [-60, -10, -1, 1, 10, 60], g, LL.clock(o.t).replace('day ', 'd')); if (v !== o.t) { o.t = Math.max(0, v); set(); } } else if (o.kind === 'dt') { const v = this.nudge('wd' + i, x - 1, yy, o.d, [-60, -10, -1, 1, 10, 60], g, LL.dur(o.d)); if (v !== o.d) { o.d = Math.max(1, v); set(); } }
       }
     },
-    cover() { return ['Shield time is enough up to', LL.dur(Math.max(0, (this.rf.ops[0].d - 120) / 1.5)) + ' from the Sun']; },
+    cover() { return ['Shield is enough up to', LL.dur(Math.max(0, (this.rf.ops[0].d - 120) / 1.5)) + ' from the Sun']; },
     forecast(p) { // lines under the program
       const b = this.belief, out = []; if (!b || !this.beliefDraft) { if (this.rf) out.push(this.cover()); return out; } const d = b.draft, q = b.probes.find(z => z.id === p.id); if (!d || !q) return out;
       if (d.got === undefined) { out.push(['The order will not arrive: no clear line.', '', true]); return out; } out.push(['Order arrives', LL.clock(d.got)]); if (this.rf) out.push(this.cover());
@@ -279,14 +280,15 @@
       return out;
     },
     bottom(g, W, H, L, dt) {
-      const w = this.w, x = L.l + 16, wd = Math.min(560, W - L.l - (this.probe() ? 330 : 16) - 24), all = w.news.filter(n => n.type !== 'radio' && !(n.type === 'toa' && n.sig === 'mark')), n = this.logOpen ? Math.min(14, all.length) : Math.min(3, all.length);
+      const w = this.w, x = L.l + 16, wd = Math.min(560, W - L.l - (this.probe() ? 330 : 16) - 24), all = w.news.filter(n => n.type !== 'radio' && n.type !== 'chat' && !(n.type === 'toa' && n.sig === 'mark')), n = this.logOpen ? Math.min(14, all.length) : Math.min(3, all.length);
       const h = this.logOpen ? 14 * 19 + 34 : Math.max(1, n) * 19 + 12, y = H - h - 8; if (all.length || this.logOpen) {
         ui.block(x, y, wd, h); if (this.logOpen) LL.card(g, x, y, wd, h); else { g.fillStyle = 'rgba(5,30,62,0.72)'; g.fillRect(x, y, wd, h); } const col = this.logOpen ? C.ink : C.line, dim = this.logOpen ? C.ink2 : C.dim; if (this.logOpen) LL.text(g, 'All news, oldest first', x + 12, y + 20, 14, C.ink2, { w: 600 });
         const row = (e, yy) => { LL.digits(g, LL.clock(e.t).replace('day ', 'd'), x + 10, yy, 13, dim); LL.text(g, fitText(g, (e.type === 'goal' ? 'Goal done: ' : '') + e.text + (e.t - e.tr > 1.5 && e.type !== 'goal' ? ' (it happened at ' + LL.clock(e.tr) + ')' : ''), wd - 90, 13), x + 72, yy, 13, e.bad ? (this.logOpen ? C.dangerInk : C.danger) : e.type === 'goal' ? (this.logOpen ? C.goodInk : C.good) : col, { w: e.type === 'goal' || e.bad ? 600 : 400 }); };
         if (this.logOpen) ui.area('log', x + 2, y + 28, wd - 6, h - 32, y0 => { all.forEach((e, i) => row(e, y0 + 14 + i * 19)); return all.length * 19 + 4; }); else all.slice(-n).forEach((e, i) => row(e, y + 19 + i * 19));
         if (ui.button('log', x + wd - 30, y + 4, 26, 22, '', { icon: this.logOpen ? 'x' : 'up', iconSize: 6, kind: this.logOpen ? 'ghost' : 'blue', tip: 'All news (L)' })) this.logOpen = !this.logOpen; if (this.logOpen && !this.logWas) (ui.scroll.log = ui.scroll.log || { y: 0, h: 0 }).to = 1e6; this.logWas = this.logOpen;
       }
-      if (this.radio && !this.logOpen) { const rw = Math.min(wd, 480), th = LL.paraH(g, this.radio.text, rw - 28, 16, { lh: 22 }), rh = th + 74, ry = y - rh - 10; ui.block(x, ry, rw, rh); LL.card(g, x, ry, rw, rh, { fill: '#fffef6' }); LL.text(g, this.radio.who, x + 14, ry + 24, 15, C.ink2, { w: 800 }); LL.para(g, this.radio.text, x + 14, ry + 48, rw - 28, 16, C.ink, { lh: 22 }); if (ui.button('radio', x + rw - 94, ry + rh - 38, 80, 28, 'Understood', { size: 13, pad: 2, kind: 'main' })) this.radio = null; }
+      if (this.radio && this.radio.type === 'chat' && ui.time - this.radioT > 5 + this.radio.text.length / 14) this.radio = null;
+      if (this.radio && !this.logOpen) { const rw = Math.min(wd, 480), th = LL.paraH(g, this.radio.text, rw - 28, 16, { lh: 22 }), rh = th + 74, ry = y - rh - 10; ui.block(x, ry, rw, rh); LL.card(g, x, ry, rw, rh, { fill: '#fffef6' }); LL.text(g, this.radio.who, x + 14, ry + 24, 15, C.ink2, { w: 800 }); LL.para(g, this.radio.text, x + 14, ry + 48, rw - 28, 16, C.ink, { lh: 22 }); if (ui.button('radio', x + rw - 94, ry + rh - 38, 80, 28, this.radio.type === 'chat' ? 'Close' : 'Understood', { size: 13, pad: 2, kind: 'main' })) this.radio = null; }
       // chart tools
       const bx = W - 40 - (this.probe() ? 324 : 0), by = H - 40; if (ui.button('fit', bx, by, 32, 32, '', { icon: 'fit', kind: 'blue', iconSize: 8, tip: 'Show the full map (0)' })) this.fitted = false; ui.block(bx - 40, by, 72, 32); if (ui.button('ghosts', bx - 38, by, 32, 32, '', { icon: 'pass', kind: 'blue', iconSize: 8, on: LL.settings.ghosts, tip: 'Show forecasts for everything (G)' })) LL.settings.ghosts = !LL.settings.ghosts;
       if (!this.probe() && !w.outcome) LL.text(g, 'Select a probe', W - 60, 40, 15, C.dim, { a: 'right' });
@@ -294,10 +296,10 @@
     modals(g, W, H) {
       ui.block(0, 0, W, H); g.fillStyle = 'rgba(3,18,40,0.6)'; g.fillRect(0, 0, W, H); const w = this.w, k = this.modal, wd = 430; const box = (h, title) => { const x = (W - wd) / 2, y = (H - h) / 2; LL.card(g, x, y, wd, h); LL.text(g, title, x + 24, y + 42, 26, C.ink, { w: 800 }); return [x + 24, y + 58]; };
       const B = (id, x, y, l, o) => ui.button(id, x, y, wd - 48, 40, l, o);
-      if (k === 'menu') { let [x, y] = box(376, 'Paused'); if (B('m:resume', x, y + 8, 'Continue', { kind: 'main' }) || ui.key('Escape')) this.modal = null; if (B('m:back', x, y + 56, 'Go back to an earlier message', { disabled: !w.sent.length })) this.modal = 'rewind'; if (B('m:restart', x, y + 104, 'Restart this mission')) this.rewind(0); if (B('m:brief', x, y + 152, 'Read the briefing')) this.modal = 'brief'; if (B('m:set', x, y + 200, 'Settings')) LL.app.go('settings', { back: 'game' }); if (B('m:quit', x, y + 248, 'Save and leave')) { this.save(); LL.app.leave(this.m); } }
-      else if (k === 'brief') { const tx = this.m.brief.join('\n\n'), th = LL.paraH(g, tx, wd - 48, 16, { lh: 23 }); let [x, y] = box(th + 140, this.m.title); LL.para(g, tx, x, y + 26, wd - 48, 16, C.ink, { lh: 23 }); if (B('m:ok', x, y + th + 26, 'Continue', { kind: 'main' }) || ui.key('Escape')) this.modal = null; }
+      if (k === 'menu') { let [x, y] = box(424, 'Paused'); if (B('m:resume', x, y + 8, 'Continue', { kind: 'main' }) || ui.key('Escape')) this.modal = null; if (B('m:back', x, y + 56, 'Go back to an earlier message', { disabled: !w.sent.length })) this.modal = 'rewind'; if (B('m:restart', x, y + 104, 'Restart this mission')) this.rewind(0); if (B('m:brief', x, y + 152, 'Read the briefing')) this.modal = 'brief'; if (B('m:hint', x, y + 200, 'Give me a hint', { disabled: !LL.HINTS[this.m.id] })) this.modal = 'hint'; if (B('m:set', x, y + 248, 'Settings')) LL.app.go('settings', { back: 'game' }); if (B('m:quit', x, y + 296, 'Save and leave')) { this.save(); LL.app.leave(this.m); } }
+      else if (k === 'brief' || k === 'hint' || k === 'fhint') { const tx = k !== 'brief' ? LL.HINTS[this.m.id] : this.m.brief.join('\n\n'), th = LL.paraH(g, tx, wd - 48, 16, { lh: 23 }); let [x, y] = box(th + 140, k !== 'brief' ? 'Hint' : this.m.title); LL.para(g, tx, x, y + 26, wd - 48, 16, C.ink, { lh: 23 }); if (B('m:ok', x, y + th + 26, 'Continue', { kind: 'main' }) || ui.key('Escape')) this.modal = k === 'fhint' ? 'fail' : null; }
       else if (k === 'rewind') { const s = w.sent, rows = Math.min(8, s.length); let [x, y] = box(200 + rows * 38, 'Go back to a message'); LL.text(g, 'Time returns to the moment before you sent it.', x, y + 14, 14, C.ink2); ui.area('rw', x, y + 28, wd - 44, rows * 38, y0 => { s.forEach((o, i) => { const p = w.ent(o.id); if (ui.button('rw:' + i, x, y0 + i * 38, wd - 56, 34, fitText(g, LL.clock(o.t) + '  ' + p.name + ': ' + (o.prog.map(LL.opName).join(', ') || 'reflex only'), wd - 80, 14, 600), { a: 'left', size: 14 })) this.want = i; }); return s.length * 38; }); if (this.want !== undefined && this.want !== null) { const i = this.want; this.want = null; this.rewind(i); return; } if (B('m:close', x, y + 40 + rows * 38, 'Close', {}) || ui.key('Escape')) this.modal = w.outcome ? 'fail' : 'menu'; }
-      else if (k === 'fail') { const why = w.outcome.why; const th = LL.paraH(g, why, wd - 48, 17, { lh: 24 }); let [x, y] = box(th + 280, 'Not this time'); LL.para(g, why, x, y + 26, wd - 48, 17, C.ink, { lh: 24 }); y += th + 28; if (B('f:back', x, y, 'Go back to a message', { kind: 'main', disabled: !w.sent.length })) { if (w.sent.length > 1) this.modal = 'rewind'; else return this.rewind(0); } if (B('f:again', x, y + 48, 'Restart')) { this.rewind(0); return; } if (B('f:true', x, y + 96, 'See what really happened')) LL.app.go('debrief'); if (B('f:quit', x, y + 144, 'Leave')) LL.app.leave(this.m); }
+      else if (k === 'fail') { const why = w.outcome.why; const th = LL.paraH(g, why, wd - 48, 17, { lh: 24 }); let [x, y] = box(th + 328, 'Not this time'); LL.para(g, why, x, y + 26, wd - 48, 17, C.ink, { lh: 24 }); y += th + 28; if (B('f:back', x, y, 'Go back to a message', { kind: 'main', disabled: !w.sent.length })) { if (w.sent.length > 1) this.modal = 'rewind'; else return this.rewind(0); } if (B('f:again', x, y + 48, 'Restart')) { this.rewind(0); return; } if (B('f:true', x, y + 96, 'See what really happened')) LL.app.go('debrief'); if (B('f:hint', x, y + 144, 'Give me a hint', { disabled: !LL.HINTS[this.m.id] })) this.modal = 'fhint'; if (B('f:quit', x, y + 192, 'Leave')) LL.app.leave(this.m); }
       else if (k === 'win') { const st = LL.starsFor(this.m, w), t = this.m.done || 'Done.', th = LL.paraH(g, t, wd - 48, 17, { lh: 24 }); let [x, y] = box(th + 250 + st.length * 28, 'Complete'); LL.para(g, t, x, y + 26, wd - 48, 17, C.ink, { lh: 24 }); y += th + 30; st.forEach((s, i) => { LL.glyph(g, 'star', x + 10, y + 6 + i * 28, 9, s.ok ? '#c69200' : C.rule, s.ok); LL.text(g, s.text, x + 30, y + 12 + i * 28, 15, s.ok ? C.ink : C.ink2, { w: s.ok ? 600 : 400 }); }); y += st.length * 28 + 14; if (B('w:next', x, y, LL.app.nextLabel(this.m), { kind: 'main' })) LL.app.afterWin(this.m); if (B('w:true', x, y + 48, 'See what really happened')) LL.app.go('debrief'); if (B('w:again', x, y + 96, 'Play it again')) this.rewind(0); }
     }
   };

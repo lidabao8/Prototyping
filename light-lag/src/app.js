@@ -41,7 +41,7 @@
   // ---- title: the print shows a station, a probe, and a signal that crosses at a constant speed
   S.title = function (g, W, H, dt) {
     const m = Math.min(W, H) * 0.05, box = { x: m + 12, y: m, w: W - 2 * m - 24, h: H - 2 * m };
-    g.drawImage(LL.brushed(Math.round(W * ui.s), Math.round(H * ui.s), { x: box.x * ui.s, y: box.y * ui.s, w: box.w * ui.s, h: box.h * ui.s }), 0, 0, W, H);
+    g.drawImage(LL.brushed(Math.round(W * ui.s), Math.round(H * ui.s), { x: Math.round(box.x * ui.s), y: Math.round(box.y * ui.s), w: Math.round(box.w * ui.s), h: Math.round(box.h * ui.s) }), 0, 0, W, H);
     // scene
     const sx = W * 0.60, sy = H * 0.36, px = W * 0.83, py = H * 0.62, D = Math.hypot(px - sx, py - sy), T = LL.settings.motion ? A.t : 2.2, per = 9, u = (T % per), v = D / 3;
     g.save(); g.beginPath(); g.rect(box.x + 6, box.y + 6, box.w - 14, box.h - 10); g.clip();
@@ -90,8 +90,8 @@
     const m = A.arg.m, back = m.watch ? 'watch' : m.extra ? 'files' : 'campaign'; blue(g, W, H); if (A.pre !== m) { A.pre = m; A.preW = new LL.World(m); }
     const w = A.preW, cw = Math.min(500, W * 0.44), x = 40, cam = new LL.Cam(); cam.fit(m.view, { x: cw + 70, y: 60, w: W - cw - 110, h: H - 120 });
     M.rings(g, cam, w.station, W, H); M.shadow(g, cam, w, W, H); M.zones(g, cam, w); M.bodies(g, cam, w, ui.s);
-    for (const e of w.things) { const s = w.seen(e); if (s) { M.track(g, cam, w, e, W, H); LL.icon(g, e.icon, cam.X(s.x), cam.Y(s.y), 11, Math.atan2(-s.vy, s.vx)); LL.text(g, e.name, cam.X(s.x) + 14, cam.Y(s.y) + 4, 13, C.line, { w: 600 }); } }
-    for (const p of w.probes) { const s = w.seen(p); if (s) { LL.icon(g, p.cls, cam.X(s.x), cam.Y(s.y), 11, 0); LL.text(g, p.name, cam.X(s.x) + 14, cam.Y(s.y) + 4, 13, C.line, { w: 600 }); } }
+    for (const e of w.things) { const s = w.seen(e); if (s) { M.track(g, cam, w, e, W, H, true); LL.icon(g, e.icon, cam.X(s.x), cam.Y(s.y), 11, Math.atan2(-s.vy, s.vx)); LL.text(g, e.name, cam.X(s.x) + 14, cam.Y(s.y) + 4, 13, C.line, { w: 600 }); } }
+    for (const p of w.probes) { const s = w.seen(p); if (s) { LL.icon(g, p.cls, cam.X(s.x), cam.Y(s.y), 11, 0); M.place(g, cam.X(s.x), cam.Y(s.y), [p.name], C.line); } }
     LL.card(g, x, 32, cw, H - 64); let y = 82; LL.text(g, m.title, x + 30, y, 34, C.ink, { w: 800 }); y += 14;
     const foot = 168; ui.area('brief', x + 10, y, cw - 20, H - 32 - y - foot, y0 => { let yy = y0 + 24; for (const p of m.brief) yy = LL.para(g, p, x + 30, yy, cw - 64, 17, C.ink, { lh: 25 }) + 10; return yy - y0; });
     y = H - 32 - foot + 8; g.fillStyle = C.rule; g.fillRect(x + 30, y - 6, cw - 60, 1); const s = m.stars || {}; const t = ['Finish the mission']; if (s.stones) t.push('Save all 5 stones'); else if (s.orders) t.push('Send at most ' + s.orders + (s.orders === 1 ? ' message' : ' messages')); if (s.time) t.push('Finish by ' + LL.clock(s.time)); if (m.watch) { t.length = 0; t.push('The watch ends at ' + LL.clock(m.endT)); }
@@ -190,11 +190,11 @@
     // the message leaves. Time runs faster and faster.
     const t = E.t, T = 34, ly = t < 4 ? 0.0008 * (t / 4) : t < T ? 0.0008 + (20 - 0.0008) * Math.pow((t - 4) / (T - 4), 1.7) : 20, f = Math.sqrt(ly / 20), span = W * 0.74, X = d => sx + span * Math.sqrt(d / 20);
     LL.body(g, 'sun', sx, sy, 13, 0, ui.s); LL.text(g, 'You', sx, sy + 46, 15, C.line, { a: 'center', w: 600 });
-    LL.PASSED.forEach(([d, n], i) => { const last = i === LL.PASSED.length - 1, x = X(d), y = sy + (last ? 0 : Math.sin(i * 2.4) * H * 0.24), on = ly >= d - 1e-6; if (i === 0) { if (on && t < 11) LL.text(g, 'It leaves ' + n + '.', sx + 40, sy - 56, 15, 'rgba(233,241,244,' + LL.clamp((11 - t) / 2, 0, 1) + ')'); return; } g.globalAlpha = on ? 1 : 0.35; g.fillStyle = C.line; const r = last ? 6 : 3.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); if (on) { g.strokeStyle = C.line; g.lineWidth = 1; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.78; g.beginPath(); g.moveTo(x + Math.cos(a) * (r + 3), y + Math.sin(a) * (r + 3)); g.lineTo(x + Math.cos(a) * (r + 8), y + Math.sin(a) * (r + 8)); g.stroke(); } } LL.text(g, n, x, y + 26, last ? 16 : 13, C.line, { a: 'center', w: 600 }); g.globalAlpha = 1; });
+    LL.PASSED.forEach(([d, n], i) => { const last = i === LL.PASSED.length - 1, x = X(d), y = sy + (last ? 0 : Math.sin(i * 2.4) * H * 0.2 - H * 0.03), on = ly >= d - 1e-6; if (i === 0) { if (on && t < 11) LL.text(g, n, sx + 40, sy - 56, 15, 'rgba(233,241,244,' + LL.clamp((11 - t) / 2, 0, 1) + ')'); return; } g.globalAlpha = on ? 1 : 0.35; g.fillStyle = C.line; const r = last ? 6 : 3.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); if (on) { g.strokeStyle = C.line; g.lineWidth = 1; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.78; g.beginPath(); g.moveTo(x + Math.cos(a) * (r + 3), y + Math.sin(a) * (r + 3)); g.lineTo(x + Math.cos(a) * (r + 8), y + Math.sin(a) * (r + 8)); g.stroke(); } } LL.text(g, n, x, y + 26, last ? 16 : 13, C.line, { a: 'center', w: 600 }); g.globalAlpha = 1; });
     if (t < T + 2) { g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip(); g.strokeStyle = C.light; g.lineWidth = 2.5; g.globalAlpha = LL.clamp((T + 2 - t) / 2, 0, 1); g.beginPath(); g.arc(sx, sy, Math.max(16, X(ly) - sx), -0.9, 0.9); g.stroke(); g.globalAlpha *= 0.12; g.lineWidth = 16; g.beginPath(); g.arc(sx, sy, Math.max(10, X(ly) - sx - 8), -0.9, 0.9); g.stroke(); g.restore(); }
     const days = ly * 365.25; LL.text(g, ly < 0.02 ? (days * 24 < 48 ? Math.round(days * 24) + ' hours' : Math.round(days) + ' days') : ly < 2 ? (ly * 12).toFixed(0) + ' months' : ly.toFixed(1) + ' years', cx, 70, 30, C.line, { a: 'center', w: 800 }); LL.text(g, '"' + E.pick.text + '"', cx, 104, 18, C.light, { a: 'center' });
-    if (t > T + 1.5) { const n = Math.min(3, Math.floor((t - T - 1.5) / 5) + 1); for (let i = 0; i < n; i++) { const a = LL.clamp((t - T - 1.5 - i * 5) / 1.5, 0, 1); g.globalAlpha = a; LL.text(g, LL.EPILOGUE[i], cx, H - 170 + i * 32, 18, C.line, { a: 'center' }); g.globalAlpha = 1; }
-      const st = LL.store.stones; if (n >= 3 && st) { LL.text(g, st === 5 ? 'All five stones arrived. The children on Hektor sleep under the wrong-size blankets.' : st + ' of the five stones arrived. Nobody told them about the others yet.', cx, H - 170 + 3 * 32, 16, C.dim, { a: 'center' }); }
+    if (t > T + 1.5) { const n = Math.min(3, Math.floor((t - T - 1.5) / 5) + 1); for (let i = 0; i < n; i++) { const a = LL.clamp((t - T - 1.5 - i * 5) / 1.5, 0, 1); g.globalAlpha = a; LL.text(g, LL.EPILOGUE[i], cx, H - 158 + i * 28, 18, C.line, { a: 'center' }); g.globalAlpha = 1; }
+      const st = LL.store.stones; if (n >= 3 && st) { LL.text(g, st === 5 ? 'All five stones arrived. The children on Hektor sleep under the wrong-size blankets.' : st + ' of the five stones arrived. Nobody told them about the others yet.', cx, H - 158 + 3 * 28, 16, C.dim, { a: 'center' }); }
       if (t > T + 14 && ui.button('e:done', cx - 100, H - 58, 200, 40, 'The end', { kind: 'light' })) A.go('title'); }
     else if (ui.button('e:skip', W - 130, H - 58, 90, 36, 'Skip', { kind: 'blue', size: 14 })) E.t = T + 1.5;
   };
@@ -203,7 +203,9 @@
   S.watch = function (g, W, H) {
     blue(g, W, H); head(g, W, 'Open watch', 'title'); const w = 560, x = 40, b = LL.store.watch; LL.card(g, x, 100, w, 330); let y = LL.para(g, 'One shift of 48 hours on a new map. Jobs come in as you work: cargo that drifts, places to visit, pulses to find, and storms. Each job gives points. A lost probe costs 200.\nThe same number gives the same map, so you can play against a friend.', x + 30, 142, w - 60, 17, C.ink, { lh: 26 });
     this.seed = this.seed || 1 + Math.floor((ui.time * 7919) % 9000); LL.text(g, 'Map number', x + 30, y + 26, 16, C.ink2); const v = G.nudge('ws', x + 150, y + 8, this.seed, [-100, -10, -1, 1, 10, 100], g, String(this.seed)); this.seed = LL.clamp(v, 1, 9999); if (ui.button('w:rnd', x + 460, y + 8, 76, 26, 'New', { size: 13, pad: 2 })) this.seed = 1 + Math.floor(LL.rng(Math.floor(ui.time * 1000))() * 9998);
-    if (ui.button('w:go', x + 30, y + 62, w - 60, 46, 'Take the watch', { kind: 'main', size: 18 })) A.go('brief', { m: LL.watchMission(this.seed) }); LL.text(g, b.best ? 'Best score: ' + b.best + ' (map ' + b.seed + ')' : 'No score yet', x + 30, 412, 15, C.ink2);
+    if (ui.button('w:go', x + 30, y + 62, w - 60, 46, 'Take the watch', { kind: 'main', size: 18 })) A.go('brief', { m: LL.watchMission(this.seed) }); if (!this.wm || this.wm.seed !== this.seed) { this.wm = LL.watchMission(this.seed); this.ww = new LL.World(this.wm); }
+    if (W > 900) { const cam = new LL.Cam(), q = this.ww; cam.fit(this.wm.view, { x: x + w + 40, y: 90, w: W - x - w - 80, h: H - 130 }); g.save(); g.beginPath(); g.rect(x + w + 24, 84, W - x - w - 48, H - 110); g.clip(); M.rings(g, cam, q.station, W, H); M.shadow(g, cam, q, W, H); M.bodies(g, cam, q, ui.s); for (const p of q.probes) LL.icon(g, p.cls, cam.X(p.x), cam.Y(p.y), 9, 0); g.restore(); }
+    LL.text(g, b.best ? 'Best score: ' + b.best + ' (map ' + b.seed + ')' : 'No score yet', x + 30, 412, 15, C.ink2);
   };
   LL.screens = S;
 })(typeof window !== 'undefined' ? window : globalThis);
