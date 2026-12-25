@@ -43,10 +43,10 @@ export const MISSIONS = [
       r.done('stop');
       p.T = Math.max(p.T, 1050);
       yield* r.speak(T, 'I have put some of my heat into your sink. Now get rid of it. Each radiator shines to one side only.');
-      r.objective('rad', 'Open one radiator with {port} or {star}, and cool the sink below 700 K', { goal: 'cool' });
+      r.objective('rad', 'Open one radiator with {port} or {star}, and cool the sink below 800 K', { goal: 'cool' });
       yield () => p.radOpen[0] > 0.9 || p.radOpen[1] > 0.9;
       yield* r.speak(T, 'Look at the line now. One side is bright for a hundred kilometers. The other side is still dark. Point the bright side at nobody.');
-      yield () => p.T < 700;
+      yield () => p.T < 800;
       r.done('rad');
       yield* r.speak(T, 'It cooled fast while it was hot, and then slowly. Power goes with the fourth power of temperature. A hot ship cools in seconds. The last few hundred degrees take minutes.');
       const m = r.enemy('mote', 9 + 15, 6 - 9, { passive: true, hold: true }, { T: 420, name: 'Practice drone' }); m.ai.path = [[24, -3]];

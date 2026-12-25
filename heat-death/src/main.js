@@ -24,6 +24,8 @@ addEventListener('resize', () => { view.resize(); hud.resize(); });
 document.body.classList.add('mouse'); addEventListener('mousemove', () => document.body.classList.add('mouse')); addEventListener('keydown', e => { if (/^(Tab|Arrow)/.test(e.key)) document.body.classList.remove('mouse'); });
 addEventListener('pointerdown', () => audio.start()); addEventListener('keydown', () => audio.start());
 
+document.addEventListener('visibilitychange', () => { if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
+
 // --- screens ---
 function open(cls, build, esc) {
   if (screen) screen.remove(); title = null; back = esc || null;

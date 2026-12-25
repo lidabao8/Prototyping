@@ -31,4 +31,4 @@ About 10^14 years from now, the only possible new star needs two brown dwarfs to
 
 Ships are drawn about ten times too large. Slugs count as a hit within about 350 meters, as a cloud of fragments. Engines give 10 g for minutes. The fight is in a plane. Field sizes and speeds are chosen so that a fight takes minutes.
 
-The physics formulas and the fact that merging brown dwarfs can make a star come from Claude's own knowledge. Nobody looked them up for this game.
+The end of normal star formation near 10^14 years, and new stars from brown dwarf collisions after it, are in Adams and Laughlin, "A Dying Universe" (https://arxiv.org/pdf/astro-ph/9701131). The formulas for heat, orbits and detection come from Claude's own knowledge, not from a source that was looked up.
