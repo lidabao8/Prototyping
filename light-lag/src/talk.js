@@ -21,7 +21,7 @@
     where: 'Look below the Sun, near the clock mark 05:00 on the track. The probe gets there before the tug.',
     breath: 'Hektor, Jupiter depot, Wait until 12:00, Patroclus. The flight from Jupiter takes more than 4 hours, so the probe arrives after 15:00.',
     flash: 'Send all three reflexes before you start the clock. Four hours of shield is safe everywhere on this map. A little less saves time near the Sun.',
-    far: 'Put Heron 1 above the Sun, about 25 light-minutes from it. At top speed 0.45 c it arrives after about 5 hours. You can send the order for Kestrel 7 earlier than that.',
+    far: 'Put Heron 1 above the Sun, about 25 light-minutes from it. At top speed 0.45 c it arrives after about 8 hours. It gets out of the dark band long before that, so you can send the order for Kestrel 7 after about 4 hours.',
     step: 'Choose 06:40 for all three. The mark from the nearest mirror must leave last.',
     ears: 'After about 2.5 hours you have the curves of one pulse from all three ears. The source is up and to the right of Titan.',
     runner: 'Give each Kestrel two steps. First Pass, with top speed 0.1 c, to a point about 4 light-minutes in front of the Runner. Then Catch, with top speed 0.45 c.',

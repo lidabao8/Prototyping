@@ -196,7 +196,7 @@
     },
     {
       id: 'far', act: 2, title: 'The far side', place: 'Titan',
-      tools: ['go', 'catch', 'wait', 'shield', 'reflex', 'stop'], view: { x: 14, y: 4, r: 74 }, deadline: 1500,
+      tools: ['go', 'catch', 'wait', 'stop'], view: { x: 14, y: 4, r: 74 }, deadline: 1500,
       brief: [
         'You are at Titan now. Kestrel 7 is on the other side of the Sun, and the Sun drowns our radio. No order gets through its noise.',
         'Heron 1 is a relay. It repeats what it hears. Put it where it can see both Titan and Kestrel 7.',
